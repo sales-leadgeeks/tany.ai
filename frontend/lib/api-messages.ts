@@ -5,7 +5,7 @@ import { isApiError } from "./api-client";
 const API_MESSAGES: [RegExp, string][] = [
   [/^(invalid or expired token|authentication required)$/, "Sesi Anda sudah berakhir. Silakan masuk lagi."],
   [/^invalid credentials$/, "Email atau password salah."],
-  [/^too many login attempts$/, "Terlalu banyak percobaan masuk. Tunggu sebentar lalu coba lagi."],
+  [/^too many login attempts$/, "Terlalu banyak percobaan. Tunggu beberapa menit, lalu coba lagi."],
   [/^too many requests$/, "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi."],
   [/^admin access required$/, "Akun ini tidak punya akses admin."],
   [/^(resource|session|job) not found$/, "Data tidak ditemukan. Mungkin sudah dihapus; muat ulang halaman ini."],
@@ -28,6 +28,9 @@ const FIELD_MESSAGES: [RegExp, (match: RegExpMatchArray) => string][] = [
   [/^must be a valid URL$/, () => "URL tidak valid"],
   [/^must be a three-letter currency code$/, () => "Gunakan kode mata uang tiga huruf, misalnya IDR"],
   [/^must be greater than or equal to price_min$/, () => "Harga maksimal harus >= harga minimal"],
+  [/^is incorrect$/, () => "Password salah"],
+  [/^must differ from the current password$/, () => "Harus berbeda dari password saat ini"],
+  [/^is too easy to guess$/, () => "Terlalu mudah ditebak. Hindari kata umum, pola, dan nama Anda"],
   [/^avatar URL host is not approved$/, () => "Host gambar ini tidak diizinkan. Gunakan tombol Unggah."],
 ];
 

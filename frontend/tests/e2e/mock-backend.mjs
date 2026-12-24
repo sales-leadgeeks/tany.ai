@@ -12,7 +12,7 @@ const PORT = Number(process.env.MOCK_API_PORT ?? 4000);
 const JWT_SECRET = process.env.JWT_SECRET ?? "test-secret";
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@example.com";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "e2e-password-123";
-const REFRESH_COOKIE = "__Host_refresh";
+const REFRESH_COOKIE = "__Host-refresh";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function createState() {
@@ -21,6 +21,8 @@ function createState() {
   return {
     chatMode: "ok",
     analyticsEnabled: true,
+    password: ADMIN_PASSWORD,
+    sessionVersion: 0,
     refreshTokens: new Set(),
     jobs: new Map(),
     sessions: new Map(),
@@ -164,10 +166,11 @@ let state = createState();
 // --- HTTP helpers ------------------------------------------------------------
 
 class HttpError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, details) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -201,7 +204,7 @@ function verifyToken(token) {
   const expected = createHmac("sha256", JWT_SECRET).update(`${header}.${body}`).digest("base64url");
   if (expected !== signature) return false;
   const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
-  return payload.exp > Date.now() / 1000 && payload.roles?.includes("admin");
+  return payload.exp > Date.now() / 1000 && payload.ver === state.sessionVersion && payload.roles?.includes("admin");
 }
 
 function issueSession() {
@@ -210,6 +213,7 @@ function issueSession() {
     sub: "66666666-1111-1111-1111-111111111111",
     email: ADMIN_EMAIL,
     roles: ["admin"],
+    ver: state.sessionVersion,
     iat: seconds,
     exp: seconds + 3600,
   });
@@ -230,6 +234,11 @@ function issueSession() {
       "Set-Cookie": `${REFRESH_COOKIE}=${refresh}; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax`,
     },
   );
+}
+
+function endSessions() {
+  state.sessionVersion += 1;
+  state.refreshTokens.clear();
 }
 
 function refreshCookie(req) {
@@ -506,7 +515,7 @@ const routes = [
     "POST",
     "/api/auth/login",
     ({ body }) => {
-      if (body.email !== ADMIN_EMAIL || body.password !== ADMIN_PASSWORD) {
+      if (body.email !== ADMIN_EMAIL || body.password !== state.password) {
         throw new HttpError(401, "UNAUTHORIZED", "invalid credentials");
       }
       return issueSession();
@@ -531,6 +540,32 @@ const routes = [
       return json(204, undefined, {
         "Set-Cookie": `${REFRESH_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
       });
+    },
+  ],
+
+  [
+    "POST",
+    "/api/auth/logout-all",
+    () => {
+      endSessions();
+      return json(204, undefined, {
+        "Set-Cookie": `${REFRESH_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
+      });
+    },
+  ],
+  [
+    "POST",
+    "/api/auth/password",
+    ({ body }) => {
+      if (body.currentPassword !== state.password) {
+        throw new HttpError(400, "VALIDATION_ERROR", "invalid request payload", { currentPassword: "is incorrect" });
+      }
+      if (body.newPassword.includes("password")) {
+        throw new HttpError(400, "VALIDATION_ERROR", "invalid request payload", { newPassword: "is too easy to guess" });
+      }
+      state.password = body.newPassword;
+      endSessions();
+      return issueSession();
     },
   ],
 
@@ -883,7 +918,7 @@ const server = createServer(async (req, res) => {
   try {
     const match = matchRoute(req.method, url.pathname);
     if (!match) throw notFound("route not found");
-    if (url.pathname.startsWith("/api/admin/")) {
+    if (url.pathname.startsWith("/api/admin/") || ["/api/auth/logout-all", "/api/auth/password"].includes(url.pathname)) {
       const token = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
       if (!token || !verifyToken(token)) {
         throw new HttpError(401, "UNAUTHORIZED", "authentication required");
@@ -912,7 +947,7 @@ const server = createServer(async (req, res) => {
     const code = error instanceof HttpError ? error.code : "INTERNAL";
     if (status === 500) console.error("[mock-backend]", req.method, url.pathname, error);
     res.writeHead(status, { ...cors, "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: { code, message: error.message } }));
+    res.end(JSON.stringify({ error: { code, message: error.message, details: error.details } }));
   }
 });
 

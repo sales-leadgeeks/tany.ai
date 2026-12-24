@@ -14,6 +14,10 @@ lewat panel admin (`/admin`).
 Sesi yang berakhir membawa Anda kembali ke halaman login. Akun tanpa peran admin
 melihat halaman "Akses ditolak".
 
+Ganti password sementara Anda di **Pengaturan**. Perangkat lain otomatis keluar
+setelah password diganti. Kalau sebuah perangkat hilang, gunakan **Keluar dari
+semua perangkat** di halaman yang sama.
+
 ## 2. Menu
 
 | Menu | Isi |
@@ -28,7 +32,7 @@ melihat halaman "Akses ditolak".
 | Integrasi | Konten yang diambil dari situs lain |
 | Personalisasi | Seberapa kuat gaya bicara Anda dipakai dalam jawaban |
 | Analitik | Jumlah chat, waktu respons, dan lead per hari |
-| Pengaturan | Tema terang, gelap, atau mengikuti sistem |
+| Pengaturan | Password, sesi, dan tema |
 
 ## 3. Mengubah data
 
@@ -91,7 +95,7 @@ Perubahan langsung terlihat di situs dan dipakai dalam jawaban berikutnya.
 | Gejala | Penyebab | Solusi |
 | --- | --- | --- |
 | "Tipe file ini tidak didukung" | File bukan JPG, PNG, atau WebP | Ubah formatnya. SVG hanya diterima kalau server mengizinkannya. |
-| "Terlalu banyak percobaan masuk" | Batas percobaan login tercapai | Tunggu beberapa menit. |
+| "Terlalu banyak percobaan" | Password salah lima kali berturut-turut | Tunggu; jedanya 30 detik sampai 15 menit. |
 | "Sesi Anda sudah berakhir" | Sesi kedaluwarsa | Masuk lagi. |
 | "Host gambar ini tidak diizinkan" | URL gambar dari situs lain | Gunakan tombol **Unggah**. |
 | Hasil sinkronisasi belum tampil di situs | Situs menyimpan salinan data selama 1 menit | Tunggu sebentar, lalu muat ulang. |

@@ -84,6 +84,19 @@ export const leadSchema = z.object({
   message: z.string().trim().min(10, "Pesan minimal 10 karakter").max(4000, "Pesan maksimal 4000 karakter"),
 });
 
+// The API has the final say on new passwords, e.g. about common words.
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Password saat ini wajib diisi"),
+    newPassword: z.string().min(12, "Minimal 12 karakter").max(72, "Maksimal 72 karakter"),
+    confirmPassword: z.string(),
+  })
+  .refine((values) => values.newPassword === values.confirmPassword, {
+    message: "Tidak sama dengan password baru",
+    path: ["confirmPassword"],
+  });
+
+export type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
 export type LeadFormValues = z.infer<typeof leadSchema>;
 export type LoginFormValues = z.infer<typeof loginSchema>;
 export type ProfileFormValues = z.infer<typeof profileSchema>;

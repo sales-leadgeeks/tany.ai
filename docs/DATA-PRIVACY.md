@@ -48,6 +48,7 @@ Visitor names, emails and IP addresses are not added to prompts.
 | Name, contact details, bio | `profile` | Public by design: shown on the site and used in answers |
 | Email, bcrypt password hash | `users` | Deleted only by an operator |
 | SHA-256 hash of refresh tokens | `refresh_tokens` | Deleted daily after they expire |
+| SHA-256 hash of the address used in a sign-in attempt | `login_throttle` | Deleted after a successful sign-in, or within two days |
 
 ## How deletion works
 

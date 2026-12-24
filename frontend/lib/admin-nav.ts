@@ -34,7 +34,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { href: "/admin/integrations", label: "Integrasi", description: "Sinkronkan proyek dan artikel dari situs lain ke jawaban asisten AI.", icon: Plug },
   { href: "/admin/personalization", label: "Personalisasi", description: "Atur seberapa kuat gaya bicara Anda dipakai dalam jawaban.", icon: Brain },
   { href: "/admin/analytics", label: "Analitik", description: "Volume chat, waktu respons, dan konversi.", icon: BarChart3 },
-  { href: "/admin/settings", label: "Pengaturan", description: "Preferensi tampilan panel admin.", icon: Settings },
+  { href: "/admin/settings", label: "Pengaturan", description: "Password, sesi, dan tampilan.", icon: Settings },
 ];
 
 export function isNavItemActive(pathname: string, href: string): boolean {

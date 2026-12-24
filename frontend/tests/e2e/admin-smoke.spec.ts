@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, login, test } from "./fixtures";
 
 test("skills can be added, reordered, renamed, searched and deleted", async ({ adminPage: page }) => {
   page.on("dialog", (dialog) => dialog.accept());
@@ -128,6 +128,43 @@ test("analytics says when it is switched off", async ({ adminPage: page, mockSta
 
 test("logging out ends the session", async ({ adminPage: page }) => {
   await page.getByRole("button", { name: "Keluar" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("the password can be changed, and other devices are signed out", async ({ adminPage: page, browser }) => {
+  const other = await browser.newPage();
+  await login(other);
+
+  await page.goto("/admin/settings");
+  const change = async (current: string, next: string, repeated = next) => {
+    await page.getByLabel("Password saat ini").fill(current);
+    await page.getByLabel("Password baru", { exact: false }).first().fill(next);
+    await page.getByLabel("Ulangi password baru").fill(repeated);
+    await page.getByRole("button", { name: "Ganti password" }).click();
+  };
+  await change("salah-sekali", "gajah payung menari", "gajah payung");
+  await expect(page.getByText("Tidak sama dengan password baru")).toBeVisible();
+  await change("salah-sekali", "gajah payung menari");
+  await expect(page.getByText("Password salah")).toBeVisible();
+  await change(process.env.E2E_ADMIN_PASSWORD!, "my-password-2026");
+  await expect(page.getByText("Terlalu mudah ditebak")).toBeVisible();
+  await change(process.env.E2E_ADMIN_PASSWORD!, "gajah payung menari");
+  await expect(page.getByText("Password diganti.")).toBeVisible();
+
+  // This device continues, the other one does not.
+  await page.goto("/admin/skills");
+  await expect(page.getByText("Golang")).toBeVisible();
+  await other.goto("/admin/skills");
+  await expect(other.getByText("Sesi Anda sudah berakhir")).toBeVisible();
+  await other.close();
+});
+
+test("signing out everywhere ends this session too", async ({ adminPage: page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/admin/settings");
+  await page.getByRole("button", { name: "Keluar dari semua perangkat" }).click();
   await expect(page).toHaveURL(/\/login/);
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/login/);

@@ -17,22 +17,38 @@ Only the latest release on `main` receives security fixes.
 | `POST /api/v1/chat`, `/api/v1/chat/stream` | Yes, rate limited | Yes |
 | `/api/v1/chats`, `/api/v1/chats/{id}` | Only conversations of the caller's visitor token; anything else is `404` | Same. The admin reads every conversation through `/api/admin/chats` |
 | `POST /api/v1/leads` | Yes, rate limited | Yes |
-| `/api/auth/*` | Yes; login is rate limited | Yes |
+| `/api/auth/login`, `/refresh`, `/logout` | Yes; login is rate limited | Yes |
+| `/api/auth/logout-all`, `/api/auth/password` | No (`401`) | Yes, for the own account |
 | `/api/admin/*` | No (`401`) | Yes. A valid token without the `admin` role gets `403` |
 
 The rules are enforced in `backend/internal/server/server.go` by the `Authn` and
-`AuthzAdmin` middleware. The Next.js middleware also checks the token, but only
+`AuthzAdmin` middleware. `proxy.ts` in the frontend also checks the token, but only
 to redirect early; the API is the boundary.
 
 ## Authentication
 
-- Passwords are hashed with bcrypt (cost 12). Login takes the same time for
-  unknown accounts.
-- Access tokens are HS256 JWTs valid for 15 minutes by default.
+- Passwords are hashed with bcrypt (cost 12). A new password needs at least 12
+  characters and must not contain common words or the account name. There are no
+  composition rules.
+- Login takes the same time and gives the same answer for unknown accounts.
+- After five wrong passwords in a row an account is locked for 30 seconds, and
+  twice as long after each further one, up to 15 minutes. The count is in the
+  database, so it holds across addresses and API instances. Anyone can trigger a
+  lock on a known address, which is why it is short; an admin who is already
+  signed in is not affected.
+- Access tokens are HS256 JWTs valid for 15 minutes by default. Every request
+  also checks the account's session version, so they can be revoked at once.
 - Refresh tokens are random, valid for 7 days by default, stored as SHA-256
-  hashes and replaced on every use.
-- Both live in `HttpOnly`, `SameSite=Lax` cookies, and never reach client
-  JavaScript. They are `Secure` in production.
+  hashes and replaced on every use. Using a replaced token again after 30 seconds
+  ends the whole session: somebody has a copy. A session lasts 30 days at most.
+- Changing the password, or **Keluar dari semua perangkat** in the admin
+  settings, ends every session.
+- Both tokens live in `HttpOnly`, `SameSite=Lax` cookies and never reach client
+  JavaScript. They are `Secure` in production. The refresh cookie has the
+  `__Host-` prefix, so no other subdomain can set it.
+
+Failed logins, locks, reused tokens, password changes and "log out everywhere"
+are logged as `security_event`, without the address or password that was typed.
 
 [ADR-004](docs/ADR/004-jwt-bff-auth.md) explains the design and its limits.
 

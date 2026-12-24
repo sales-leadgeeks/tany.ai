@@ -26,6 +26,7 @@ tagged.
   every list; a guard and a sticky bar for unsaved changes; loading and error
   states per page; a notice when analytics is off.
 - Signing in returns to the page that was asked for, and the password can be shown.
+- Settings: change the password, and log out on every device.
 - axe accessibility checks on every route, on desktop and phone, light and dark.
 
 ### Changed
@@ -61,6 +62,13 @@ tagged.
 - `npm ci` failed because the lockfile was out of sync.
 
 ### Security
+- Helpers that return the admin access token could be called from the browser as
+  Server Actions, which defeated the HttpOnly cookie. They are server-only now.
+- Reusing an old refresh token ends the session, and a session lasts 30 days at
+  most. Admins have to sign in once after the upgrade, because the refresh cookie
+  is now named `__Host-refresh`.
+- Five wrong passwords in a row lock an account for a short, growing time.
+- Ended sessions are refused at once instead of when the access token expires.
 - Conversations can no longer be read, renamed or deleted by anyone who knows
   their ID.
 - Raw client IP addresses are no longer stored in analytics or written to logs;

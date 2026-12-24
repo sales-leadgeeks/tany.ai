@@ -57,9 +57,10 @@ existed have no parent. New rows are checked.
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `users` | Admin accounts | **PII**: `email`, `name`. `password_hash` is bcrypt |
+| `users` | Admin accounts | **PII**: `email`, `name`. `password_hash` is bcrypt. Raising `session_version` invalidates all access tokens |
 | `user_roles` | Roles per user | The API requires `admin` for `/api/admin` |
-| `refresh_tokens` | Active and revoked refresh tokens | Stores the SHA-256 hash, never the token |
+| `refresh_tokens` | Active and revoked refresh tokens | Stores the SHA-256 hash, never the token. `family_id` groups the tokens of one sign-in; `rotated_at` tells an exchanged token from an ended one |
+| `login_throttle` | Recent sign-in attempts per account | The key is the SHA-256 hash of the address that was typed |
 
 ## Personalization
 
