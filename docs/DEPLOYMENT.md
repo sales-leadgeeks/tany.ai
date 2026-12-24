@@ -20,6 +20,7 @@ Nilai yang wajib diisi:
 | API | `POSTGRES_URL` | PostgreSQL 16 dengan ekstensi `pgvector` |
 | API | `JWT_SECRET` | Minimal 32 karakter; harus sama dengan frontend |
 | API | `FRONTEND_ORIGIN` | Origin frontend, dipisah koma, tanpa garis miring di akhir |
+| API | `TRUSTED_PROXIES` | Jaringan proxy di depan API, misalnya `private`. Kosongkan kalau klien terhubung langsung |
 | API | `STORAGE_DRIVER` dan kredensialnya | `supabase` atau `s3` |
 | API | `AI_PROVIDER` dan API key-nya | Tanpa key, API memakai provider mock |
 | Frontend | `NEXT_PUBLIC_API_URL` | URL publik API; dibaca saat build |
@@ -67,8 +68,16 @@ Image dibangun dari `backend/Dockerfile`, atau binary dengan
 | `GET /readyz` | Database bisa dijangkau; `503` kalau belum | Menerima traffic |
 | `GET /healthz` | Gabungan, untuk kompatibilitas | Pemeriksaan manual |
 
-API tidak mempercayai `X-Forwarded-For`. Di belakang reverse proxy, rate limit
-per IP berlaku untuk IP proxy, jadi pasang juga rate limit di edge.
+**Alamat klien.** Rate limit berlaku per alamat klien. API hanya mempercayai
+`X-Forwarded-For` dari jaringan yang terdaftar di `TRUSTED_PROXIES`:
+
+- Di belakang load balancer platform container, isi `private` (rentang alamat
+  privat) atau CIDR proxy-nya. Tanpa ini semua pengunjung berbagi satu batas.
+- Kalau API bisa diakses langsung dari internet, biarkan kosong. Kalau diisi,
+  klien bisa memalsukan alamatnya.
+
+Dengan lebih dari satu instance API, set `RATE_LIMIT_STORE=postgres` supaya
+hitungannya dipakai bersama.
 
 ## 4. Deploy frontend
 

@@ -55,6 +55,9 @@ function describeFailure(error: Error): string {
   if (error instanceof ChatError && error.status === 429) {
     return "Terlalu banyak pertanyaan dalam waktu singkat. Tunggu sebentar, lalu coba lagi.";
   }
+  if (error instanceof ChatError && error.status === 503) {
+    return "Asisten sedang melayani banyak pertanyaan. Coba lagi sebentar lagi.";
+  }
   if (error instanceof ChatError) {
     return "Maaf, terjadi kendala saat memproses pertanyaan Anda.";
   }

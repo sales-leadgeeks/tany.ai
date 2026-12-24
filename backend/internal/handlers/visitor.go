@@ -16,9 +16,9 @@ const VisitorTokenHeader = "X-Visitor-Token"
 // so an unsalted hash is safe to store.
 var visitorTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{32,128}$`)
 
-// visitorOwner returns the owner hash of the caller, or "" for callers without a
+// VisitorOwner returns the owner hash of the caller, or "" for callers without a
 // valid token.
-func visitorOwner(c *gin.Context) string {
+func VisitorOwner(c *gin.Context) string {
 	token := c.GetHeader(VisitorTokenHeader)
 	if !visitorTokenPattern.MatchString(token) {
 		return ""

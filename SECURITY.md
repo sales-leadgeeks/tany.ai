@@ -80,7 +80,11 @@ the example files contain placeholders.
   content, the image has to decode, and the stored name is random. SVG is
   rejected by default; when enabled, it is rebuilt from an allowlist of elements.
 - **Browser:** Nonce-based Content Security Policy, HSTS, no framing.
-- **CORS:** Exact origins from `FRONTEND_ORIGIN`.
-- **Client addresses:** `X-Forwarded-For` is ignored, so it cannot be used to
-  avoid a rate limit.
+- **CORS:** Exact origins from `FRONTEND_ORIGIN`, without credentials and without
+  the `Authorization` header, so browsers cannot call the admin API.
+- **Abuse:** Chat is limited per address and per visitor, questions to 2,000
+  characters, and the prompt to a fixed size. See
+  [ADR-011](docs/ADR/011-application-rate-limiting.md).
+- **Client addresses:** `X-Forwarded-For` counts only when it comes from a network
+  in `TRUSTED_PROXIES`, so it cannot be used to avoid a rate limit.
 - **Visitor data:** See [`docs/DATA-PRIVACY.md`](docs/DATA-PRIVACY.md).

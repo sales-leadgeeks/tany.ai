@@ -19,6 +19,8 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-24 | Remove the root `.env.example`. | Extend it. | It was a stale subset. Compose uses `backend/.env.example`. |
 | 2026-12-24 | The example configuration uses the mock AI provider. | Default to Gemini with a placeholder key. | A placeholder key makes every chat fail on a fresh clone. |
 | 2026-12-24 | Conversations belong to a random visitor token ([ADR 013](ADR/013-visitor-owned-conversations.md)). | Signed cookies; accounts for visitors. | See the ADR. |
+| 2026-12-24 | The rate limiter lets requests through when its store fails. | Refuse them. | The limits protect against abuse, not access. Refusing would turn a slow database into a full outage; sign-in has its own lock that fails closed. |
+| 2026-12-24 | `CORS` answers preflight requests of unknown origins with 403. | Ignore them as before (405). | Easier to recognize in logs when `FRONTEND_ORIGIN` is wrong. |
 | 2026-12-24 | A small Markdown renderer for chat answers instead of a library. | `react-markdown` with a sanitizer. | About 200 lines that only create React elements, so there is no HTML path to sanitize, and nothing extra to download on the public page. |
 | 2026-12-24 | Remove framer-motion; animate with CSS. | Keep it and patch the server-rendered `opacity: 0`. | Content was invisible without JavaScript, and the library was the largest part of the public bundle for effects CSS can do. |
 | 2026-12-24 | Replace the floating contact widget with a contact section, header button and footer. | Keep the widget too. | It covered content and was missing on phones, where most visitors are. |

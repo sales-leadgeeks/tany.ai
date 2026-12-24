@@ -23,6 +23,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/jobs"
 	"github.com/tanydotai/tanyai/backend/internal/middleware"
 	"github.com/tanydotai/tanyai/backend/internal/models"
+	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
 	"github.com/tanydotai/tanyai/backend/internal/retention"
 	"github.com/tanydotai/tanyai/backend/internal/services/ingest"
@@ -50,13 +51,18 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	engine.NoMethod(func(c *gin.Context) {
 		httpapi.RespondError(c, http.StatusMethodNotAllowed, httpapi.ErrorCodeMethodNotAllowed, "method not allowed", nil)
 	})
-	// The application is normally reached through an edge proxy, but its CIDRs
-	// are deployment-specific. Do not trust client-supplied forwarded IP headers
-	// until those CIDRs are explicitly configured at the edge/application.
-	if err := engine.SetTrustedProxies(nil); err != nil {
+	// Without TRUSTED_PROXIES the header is ignored, because any client can send it.
+	if err := engine.SetTrustedProxies(cfg.TrustedProxies); err != nil {
 		return nil, err
 	}
-	engine.Use(middleware.RequestID(), middleware.RequestLogger(), middleware.RecoverWithLog(), middleware.SecurityHeaders(), middleware.CORS())
+	engine.RemoteIPHeaders = []string{"X-Forwarded-For"}
+	engine.Use(middleware.RequestID(), middleware.RequestLogger(), middleware.RecoverWithLog(), middleware.SecurityHeaders(), middleware.CORS(cfg.FrontendOrigins))
+
+	var counters ratelimit.Store = ratelimit.NewMemory()
+	if cfg.RateLimitStore == config.RateLimitStorePostgres {
+		counters = ratelimit.NewPostgres(database)
+	}
+	limiter := ratelimit.New(counters, cfg.JWTSecret)
 
 	aggregator := kb.NewAggregator(database, cfg.KnowledgeCacheTTL)
 	analyticsRepo := analytics.NewRepository(database)
@@ -87,14 +93,15 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	embeddingHandler := embedding.NewHandler(personalizer, aggregator, invalidateKnowledge, jobManager)
 
 	chatHandler := handlers.NewChatHandler(handlers.ChatHandlerConfig{
-		Knowledge:    aggregator,
-		Provider:     provider,
-		ProviderName: cfg.AIProvider,
-		ModelName:    cfg.ChatModel,
-		History:      chatHistoryRepo,
-		Sessions:     sessionRepo,
-		Analytics:    analyticsService,
-		Personalizer: personalizer,
+		Knowledge:     aggregator,
+		Provider:      provider,
+		ProviderName:  cfg.AIProvider,
+		ModelName:     cfg.ChatModel,
+		History:       chatHistoryRepo,
+		Sessions:      sessionRepo,
+		Analytics:     analyticsService,
+		Personalizer:  personalizer,
+		MaxConcurrent: cfg.MaxConcurrentChats,
 	})
 	sessionHandler := handlers.NewSessionHandler(sessionRepo, chatHistoryRepo)
 	leadRepo := repos.NewLeadRepository(database)
@@ -154,12 +161,12 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		return nil, err
 	}
 	uploadsHandler := adminhandlers.NewUploadsHandler(objectStore, cfg.Upload)
-	uploadLimiter := auth.NewRateLimiter(cfg.UploadRateLimitPerMin, cfg.UploadRateLimitBurst, 10*time.Minute)
 	authHandler := authhandlers.NewHandler(authhandlers.Config{
 		Users:             userRepo,
 		Tokens:            tokenService,
 		Throttle:          repos.NewLoginThrottle(database),
-		Limiter:           auth.NewRateLimiter(cfg.LoginRateLimitPerMin, cfg.LoginRateLimitBurst, 10*time.Minute),
+		Limiter:           limiter,
+		LoginLimit:        cfg.Limits.Login,
 		RefreshCookieName: cfg.RefreshCookieName,
 	})
 	authenticated := middleware.Authn(tokenService, userRepo)
@@ -168,21 +175,21 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	engine.GET("/livez", healthHandler.HandleLiveness)
 	engine.GET("/readyz", healthHandler.HandleReadiness)
 
-	knowledgeLimiter := auth.NewRateLimiter(cfg.KnowledgeRateLimitPerMin, cfg.KnowledgeRateLimitBurst, 10*time.Minute)
-	chatLimiter := auth.NewRateLimiter(cfg.ChatRateLimitPerMin, cfg.ChatRateLimitBurst, 10*time.Minute)
-
-	// Contact requests are rare and each one needs a human, so the limit is low.
-	leadLimiter := auth.NewRateLimiter(1, 5, 10*time.Minute)
+	perAddress := func(rule ratelimit.Rule) gin.HandlerFunc {
+		return middleware.RateLimit(limiter, rule, middleware.ClientAddress)
+	}
+	perVisitor := middleware.RateLimit(limiter, cfg.Limits.ChatVisitor, handlers.VisitorOwner)
 
 	api := engine.Group("/api/v1")
 	{
-		api.POST("/chat", middleware.RateLimitByIP(chatLimiter), middleware.JSONLogger("chat"), chatHandler.HandleChat)
-		api.POST("/chat/stream", middleware.RateLimitByIP(chatLimiter), middleware.JSONLogger("chat_stream"), chatHandler.HandleChatStream)
-		api.GET("/knowledge-base", middleware.RateLimitByIP(knowledgeLimiter), middleware.JSONLogger("knowledge_base"), chatHandler.HandleKnowledgeBase)
+		api.POST("/chat", perAddress(cfg.Limits.Chat), perVisitor, middleware.JSONLogger("chat"), chatHandler.HandleChat)
+		api.POST("/chat/stream", perAddress(cfg.Limits.Chat), perVisitor, middleware.JSONLogger("chat_stream"), chatHandler.HandleChatStream)
+		api.GET("/knowledge-base", perAddress(cfg.Limits.Knowledge), middleware.JSONLogger("knowledge_base"), chatHandler.HandleKnowledgeBase)
 
-		api.POST("/leads", middleware.RateLimitByIP(leadLimiter), leadHandler.Create)
+		// Contact requests are rare and each one needs a human, so the limit is low.
+		api.POST("/leads", perAddress(ratelimit.Per("leads", 1, time.Minute, 5)), leadHandler.Create)
 
-		chats := api.Group("/chats", middleware.RateLimitByIP(auth.NewRateLimiter(60, 60, 10*time.Minute)))
+		chats := api.Group("/chats", perAddress(ratelimit.Per("sessions", 60, time.Minute, 60)))
 		{
 			chats.POST("", sessionHandler.CreateSession)
 			chats.GET("", sessionHandler.ListSessions)
@@ -192,7 +199,9 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		}
 	}
 
-	authGroup := engine.Group("/api/auth")
+	// Generous, because all admins arrive from the address of the web server. It
+	// bounds the expensive password hashing; accounts have their own limits.
+	authGroup := engine.Group("/api/auth", perAddress(ratelimit.Per("auth", 120, time.Minute, 120)))
 	{
 		authGroup.POST("/login", authHandler.Login)
 		authGroup.POST("/refresh", authHandler.Refresh)
@@ -274,7 +283,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		}
 		adminGroup.GET("/jobs/:id", jobHandler.Get)
 
-		adminGroup.POST("/uploads", middleware.RateLimitByIP(uploadLimiter), uploadsHandler.Create)
+		adminGroup.POST("/uploads", perAddress(cfg.Limits.Upload), uploadsHandler.Create)
 	}
 
 	httpSrv := &http.Server{

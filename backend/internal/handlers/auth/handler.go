@@ -4,9 +4,7 @@ package auth
 import (
 	"context"
 	"log/slog"
-	"math"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -14,7 +12,9 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/auth"
 	"github.com/tanydotai/tanyai/backend/internal/dto"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
+	"github.com/tanydotai/tanyai/backend/internal/middleware"
 	"github.com/tanydotai/tanyai/backend/internal/models"
+	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
 )
 
@@ -45,7 +45,8 @@ type Config struct {
 	Throttle Throttle
 	// Limiter bounds sign-in attempts per account and address, before any
 	// database or password work.
-	Limiter           *auth.RateLimiter
+	Limiter           *ratelimit.Limiter
+	LoginLimit        ratelimit.Rule
 	RefreshCookieName string
 }
 
@@ -107,8 +108,7 @@ func (h *Handler) checkPassword(c *gin.Context, email string, user models.User, 
 	}
 	if wait > 0 {
 		securityEvent(c, "login_locked", user.ID)
-		c.Header("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-		httpapi.RespondError(c, http.StatusTooManyRequests, httpapi.ErrorCodeTooManyRequests, "too many login attempts", nil)
+		middleware.TooManyRequests(c, wait, "too many login attempts")
 		return false
 	}
 

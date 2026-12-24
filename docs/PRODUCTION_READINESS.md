@@ -68,8 +68,8 @@ See the first unchecked item.
 - [x] P3-03: Logout everywhere.
 - [x] P3-04: Admin password change with current-password confirmation.
 - [x] P3-05: Login brute-force protection (lockout or backoff per account).
-- [ ] P3-06: Every backend handler validates its input.
-- [ ] P3-07: Uploads enforce type and size by sniffing content; SVG off unless sanitized.
+- [x] P3-06: Every backend handler validates its input.
+- [x] P3-07: Uploads enforce type and size by sniffing content; SVG off unless sanitized.
 - [ ] P3-08: API security headers and strict CORS from config.
 - [ ] P3-09: `govulncheck` and `npm audit` clean and enforced as gates.
 - [ ] P3-10: Chat abuse protection — per-session and per-client limits without raw IPs, input and context caps.
@@ -182,3 +182,5 @@ One line per completed item: date, commit, how it was verified.
 - 2026-12-24 P3-03 (514b7cd): handler tests; e2e: a second device lands on the login form
 - 2026-12-24 P3-04 (024113c): handler tests and e2e with wrong, weak and valid passwords
 - 2026-12-24 P3-05 (514b7cd): integration tests for lock, back-off, cap, reset and 40 parallel attempts
+- 2026-12-24 P3-06 (9ba992a): table tests for the binder; integration tests for every content endpoint
+- 2026-12-24 P3-07 (8690eaa): unit tests with disguised, truncated and oversized images and 14 SVG attacks

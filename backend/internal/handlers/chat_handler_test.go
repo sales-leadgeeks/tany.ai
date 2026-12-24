@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 	"github.com/tanydotai/tanyai/backend/internal/ai"
 	"github.com/tanydotai/tanyai/backend/internal/embedding"
 	"github.com/tanydotai/tanyai/backend/internal/models"
@@ -425,4 +426,37 @@ func TestHandleChatStreamMaxTokensKeepsAnswerAndWarns(t *testing.T) {
 	if !strings.Contains(buf.String(), "chat_stream_finish_reason") || !strings.Contains(buf.String(), "MAX_TOKENS") {
 		t.Fatalf("expected finish reason warning, got %q", buf.String())
 	}
+}
+
+func TestHandleChatRefusesWhenTooManyAnswersAreInProgress(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	started, finish := make(chan struct{}), make(chan struct{})
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: &stubKnowledge{}, Provider: blockingProvider{started, finish}, MaxConcurrent: 1})
+	router := gin.New()
+	router.POST("/chat", handler.HandleChat)
+	ask := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/chat", strings.NewReader(`{"question":"Halo"}`)))
+		return rec
+	}
+
+	first := make(chan int)
+	go func() { first <- ask().Code }()
+	<-started
+	busy := ask()
+	require.Equal(t, http.StatusServiceUnavailable, busy.Code)
+	require.NotEmpty(t, busy.Header().Get("Retry-After"))
+
+	close(finish)
+	require.Equal(t, http.StatusOK, <-first)
+	go func() { <-started }()
+	require.Equal(t, http.StatusOK, ask().Code, "the slot is free again")
+}
+
+type blockingProvider struct{ started, finish chan struct{} }
+
+func (p blockingProvider) Generate(context.Context, ai.Request) (ai.Response, error) {
+	p.started <- struct{}{}
+	<-p.finish
+	return ai.Response{Text: "Hai"}, nil
 }

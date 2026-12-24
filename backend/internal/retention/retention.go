@@ -78,6 +78,7 @@ func (s *Service) Run(ctx context.Context) (map[string]int64, error) {
 		// Expired refresh tokens can never be used again.
 		{"refresh_tokens", `DELETE FROM refresh_tokens WHERE expires_at < $1`, s.now().UTC()},
 		// The throttle forgets attempts after an hour by itself.
+		{"rate_limits", `DELETE FROM rate_limits WHERE full_at < $1`, s.now().UTC()},
 		{"login_throttle", `DELETE FROM login_throttle WHERE last_attempt_at < $1`, s.now().UTC().Add(-24 * time.Hour)},
 	} {
 		count, err := s.exec(ctx, table.statement, table.cutoff)

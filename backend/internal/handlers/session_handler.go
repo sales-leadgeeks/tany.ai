@@ -63,7 +63,7 @@ func (h *SessionHandler) CreateSession(c *gin.Context) {
 	if !ok {
 		return
 	}
-	created, err := h.sessions.Create(c.Request.Context(), models.ChatSession{Title: title, OwnerHash: visitorOwner(c)})
+	created, err := h.sessions.Create(c.Request.Context(), models.ChatSession{Title: title, OwnerHash: VisitorOwner(c)})
 	if err != nil {
 		respondSessionError(c, err)
 		return
@@ -74,7 +74,7 @@ func (h *SessionHandler) CreateSession(c *gin.Context) {
 // ListSessions returns the caller's conversations, most recent first. Callers
 // without a visitor token get an empty list.
 func (h *SessionHandler) ListSessions(c *gin.Context) {
-	sessions, err := h.sessions.ListByOwner(c.Request.Context(), visitorOwner(c), maxListedSessions)
+	sessions, err := h.sessions.ListByOwner(c.Request.Context(), VisitorOwner(c), maxListedSessions)
 	if err != nil {
 		respondSessionError(c, err)
 		return
@@ -91,7 +91,7 @@ func (h *SessionHandler) GetMessages(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if _, err := h.sessions.Open(c.Request.Context(), id, visitorOwner(c)); err != nil {
+	if _, err := h.sessions.Open(c.Request.Context(), id, VisitorOwner(c)); err != nil {
 		respondSessionError(c, err)
 		return
 	}
@@ -117,7 +117,7 @@ func (h *SessionHandler) UpdateTitle(c *gin.Context) {
 	if !ok {
 		return
 	}
-	session, err := h.sessions.UpdateTitle(c.Request.Context(), id, visitorOwner(c), title)
+	session, err := h.sessions.UpdateTitle(c.Request.Context(), id, VisitorOwner(c), title)
 	if err != nil {
 		respondSessionError(c, err)
 		return
@@ -131,7 +131,7 @@ func (h *SessionHandler) DeleteSession(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.sessions.Delete(c.Request.Context(), id, visitorOwner(c)); err != nil {
+	if err := h.sessions.Delete(c.Request.Context(), id, VisitorOwner(c)); err != nil {
 		respondSessionError(c, err)
 		return
 	}

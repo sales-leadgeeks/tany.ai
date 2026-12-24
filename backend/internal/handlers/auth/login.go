@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	appauth "github.com/tanydotai/tanyai/backend/internal/auth"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
+	"github.com/tanydotai/tanyai/backend/internal/middleware"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
 )
 
@@ -33,8 +34,8 @@ func (h *Handler) Login(c *gin.Context) {
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if !h.cfg.Limiter.Allow(email + ":" + c.ClientIP()) {
-		httpapi.RespondError(c, http.StatusTooManyRequests, httpapi.ErrorCodeTooManyRequests, "too many login attempts", nil)
+	if wait := h.cfg.Limiter.Take(c.Request.Context(), h.cfg.LoginLimit, email+" "+middleware.ClientAddress(c)); wait > 0 {
+		middleware.TooManyRequests(c, wait, "too many login attempts")
 		return
 	}
 

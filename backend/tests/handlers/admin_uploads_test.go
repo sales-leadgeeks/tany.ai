@@ -20,6 +20,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/config"
 	admin "github.com/tanydotai/tanyai/backend/internal/handlers/admin"
 	"github.com/tanydotai/tanyai/backend/internal/middleware"
+	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
 	"github.com/tanydotai/tanyai/backend/internal/storage"
 )
 
@@ -49,7 +50,7 @@ func (s *storageStub) Put(_ context.Context, key string, content []byte, content
 }
 
 func TestAdminUploadsUnauthorized(t *testing.T) {
-	router, _ := setupUploadRouter(t, &storageStub{}, defaultUploadPolicy(), nil)
+	router, _ := setupUploadRouter(t, &storageStub{}, defaultUploadPolicy(), 10)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/admin/uploads", nil)
 	rec := httptest.NewRecorder()
@@ -60,7 +61,7 @@ func TestAdminUploadsUnauthorized(t *testing.T) {
 
 func TestAdminUploadsForbidden(t *testing.T) {
 	store := &storageStub{}
-	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), nil)
+	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), 10)
 
 	token, err := tokens.GenerateAccessToken(appauth.Subject{ID: uuidFromString(t, "11111111-1111-1111-1111-111111111111"), Email: "user@example.com", Roles: []string{"editor"}})
 	require.NoError(t, err)
@@ -80,7 +81,7 @@ func TestAdminUploadsTooLarge(t *testing.T) {
 	policy := defaultUploadPolicy()
 	policy.MaxBytes = 10
 	store := &storageStub{}
-	router, tokens := setupUploadRouter(t, store, policy, nil)
+	router, tokens := setupUploadRouter(t, store, policy, 10)
 
 	token := mustAdminToken(t, tokens)
 	content := bytes.Repeat([]byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}, 4)
@@ -98,7 +99,7 @@ func TestAdminUploadsTooLarge(t *testing.T) {
 
 func TestAdminUploadsUnsupportedType(t *testing.T) {
 	store := &storageStub{}
-	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), nil)
+	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), 10)
 
 	token := mustAdminToken(t, tokens)
 	body, boundary := multipartBody(t, "file", "test.txt", []byte("hello"), "text/plain")
@@ -115,7 +116,7 @@ func TestAdminUploadsUnsupportedType(t *testing.T) {
 
 func TestAdminUploadsMissingFile(t *testing.T) {
 	store := &storageStub{}
-	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), nil)
+	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), 10)
 
 	token := mustAdminToken(t, tokens)
 	body := &bytes.Buffer{}
@@ -134,7 +135,7 @@ func TestAdminUploadsMissingFile(t *testing.T) {
 
 func TestAdminUploadsSuccess(t *testing.T) {
 	store := &storageStub{}
-	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), nil)
+	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), 10)
 
 	token := mustAdminToken(t, tokens)
 	body, boundary := multipartBody(t, "file", "avatar.png", pngBytes(), "image/png")
@@ -156,7 +157,7 @@ func TestAdminUploadsSvgSanitized(t *testing.T) {
 	policy := defaultUploadPolicy()
 	policy.AllowSVG = true
 	store := &storageStub{}
-	router, tokens := setupUploadRouter(t, store, policy, nil)
+	router, tokens := setupUploadRouter(t, store, policy, 10)
 
 	token := mustAdminToken(t, tokens)
 	svg := []byte(`<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><script>alert('x')</script><rect width="10" height="10" onclick="hack()" href="http://evil"/></svg>`)
@@ -178,7 +179,7 @@ func TestAdminUploadsSvgSanitized(t *testing.T) {
 
 func TestAdminUploadsSvgDeniedByDefault(t *testing.T) {
 	store := &storageStub{}
-	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), nil)
+	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), 10)
 
 	token := mustAdminToken(t, tokens)
 	body, boundary := multipartBody(t, "file", "icon.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), "image/svg+xml")
@@ -195,8 +196,7 @@ func TestAdminUploadsSvgDeniedByDefault(t *testing.T) {
 
 func TestAdminUploadsRateLimited(t *testing.T) {
 	store := &storageStub{}
-	limiter := appauth.NewRateLimiter(1, 1, time.Minute)
-	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), limiter)
+	router, tokens := setupUploadRouter(t, store, defaultUploadPolicy(), 1)
 
 	token := mustAdminToken(t, tokens)
 	body1, boundary := multipartBody(t, "file", "avatar.png", pngBytes(), "image/png")
@@ -224,7 +224,7 @@ type anySession struct{}
 
 func (anySession) SessionVersion(context.Context, uuid.UUID) (int, error) { return 0, nil }
 
-func setupUploadRouter(t *testing.T, store storage.ObjectStorage, policy config.UploadConfig, limiter *appauth.RateLimiter) (*gin.Engine, *appauth.TokenService) {
+func setupUploadRouter(t *testing.T, store storage.ObjectStorage, policy config.UploadConfig, burst int) (*gin.Engine, *appauth.TokenService) {
 	t.Helper()
 
 	tokenService, err := appauth.NewTokenService("this_is_a_super_secret_for_tests_1234567890", time.Hour, time.Hour)
@@ -234,7 +234,7 @@ func setupUploadRouter(t *testing.T, store storage.ObjectStorage, policy config.
 
 	router := gin.New()
 	group := router.Group("/api/admin", middleware.Authn(tokenService, anySession{}), middleware.AuthzAdmin())
-	group.POST("/uploads", middleware.RateLimitByIP(limiter), handler.Create)
+	group.POST("/uploads", middleware.RateLimit(ratelimit.New(ratelimit.NewMemory(), "secret"), ratelimit.Per("upload", 1, time.Minute, burst), middleware.ClientAddress), handler.Create)
 	return router, tokenService
 }
 

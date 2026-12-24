@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
 )
 
 func TestValidateEmbeddingConfig(t *testing.T) {
@@ -53,8 +54,7 @@ func TestLoadDefaults(t *testing.T) {
 	require.Equal(t, 7*24*time.Hour, cfg.RefreshTokenTTL)
 	require.Equal(t, int64(5<<20), cfg.Upload.MaxBytes)
 	require.False(t, cfg.Upload.AllowSVG)
-	require.Equal(t, 6, cfg.ChatRateLimitPerMin)
-	require.Equal(t, 30, cfg.ChatRateLimitBurst)
+	require.Equal(t, ratelimit.Rule{Name: "chat_rate_limit", Interval: 10 * time.Second, Burst: 30}, cfg.Limits.Chat)
 	require.Equal(t, 8*time.Second, cfg.External.HTTPTimeout)
 	require.Equal(t, "noahis.me", cfg.External.SourcesDefault[0].Name)
 	require.Equal(t, "https://project.supabase.co/storage/v1/object/public/assets", cfg.Storage.Supabase.PublicURL)
@@ -97,10 +97,8 @@ func TestLoadOverrides(t *testing.T) {
 	require.Equal(t, 72*time.Hour, cfg.RefreshTokenTTL)
 	require.Equal(t, int64(2<<20), cfg.Upload.MaxBytes)
 	require.Equal(t, []string{"image/png", "image/webp"}, cfg.Upload.AllowedMIME)
-	require.Equal(t, 3, cfg.ChatRateLimitPerMin)
-	require.Equal(t, 12, cfg.ChatRateLimitBurst, "burst follows the window by default")
-	require.Equal(t, 10, cfg.KnowledgeRateLimitPerMin)
-	require.Equal(t, 7, cfg.KnowledgeRateLimitBurst)
+	require.Equal(t, ratelimit.Rule{Name: "chat_rate_limit", Interval: 25 * time.Second, Burst: 12}, cfg.Limits.Chat, "burst follows the window by default")
+	require.Equal(t, ratelimit.Rule{Name: "kb_rate_limit", Interval: 6 * time.Second, Burst: 7}, cfg.Limits.Knowledge)
 	require.Equal(t, 15*time.Second, cfg.KnowledgeCacheTTL)
 	require.Equal(t, 1500*time.Millisecond, cfg.External.HTTPTimeout)
 	require.Equal(t, 1.0, cfg.PersonalizationWeight, "weight is clamped")

@@ -64,16 +64,43 @@ type ChatHandlerConfig struct {
 	Sessions     repos.SessionRepository
 	Analytics    analyticsRecorder
 	Personalizer personalizationProvider
+	// MaxConcurrent bounds the answers being generated at one time. Each one
+	// holds a connection to the provider and memory for minutes.
+	MaxConcurrent int
 }
+
+const (
+	defaultMaxConcurrent = 50
+	busyRetryAfter       = "5"
+)
 
 // ChatHandler exposes HTTP handlers for chat and knowledge base endpoints.
 type ChatHandler struct {
 	cfg ChatHandlerConfig
+	// slots holds one entry per answer being generated.
+	slots chan struct{}
 }
 
 // NewChatHandler constructs a ChatHandler.
 func NewChatHandler(cfg ChatHandlerConfig) *ChatHandler {
-	return &ChatHandler{cfg: cfg}
+	if cfg.MaxConcurrent <= 0 {
+		cfg.MaxConcurrent = defaultMaxConcurrent
+	}
+	return &ChatHandler{cfg: cfg, slots: make(chan struct{}, cfg.MaxConcurrent)}
+}
+
+// occupy reserves a slot for one answer. Refusing at once is better than a queue:
+// the visitor sees what is going on and the server stays responsive.
+func (h *ChatHandler) occupy(c *gin.Context) (release func(), ok bool) {
+	select {
+	case h.slots <- struct{}{}:
+		return func() { <-h.slots }, true
+	default:
+		slog.Warn("chat_busy", "limit", cap(h.slots))
+		c.Header("Retry-After", busyRetryAfter)
+		httpapi.RespondError(c, http.StatusServiceUnavailable, httpapi.ErrorCodeInternal, "too many answers in progress", nil)
+		return nil, false
+	}
 }
 
 // ChatRequest represents the incoming chat payload.
@@ -128,6 +155,11 @@ type outcome struct {
 
 // HandleChat answers a question with a single JSON response.
 func (h *ChatHandler) HandleChat(c *gin.Context) {
+	release, ok := h.occupy(c)
+	if !ok {
+		return
+	}
+	defer release()
 	ex, ok := h.begin(c)
 	if !ok {
 		return
@@ -152,6 +184,11 @@ func (h *ChatHandler) HandleChat(c *gin.Context) {
 
 // HandleChatStream answers a question with Server-Sent Events.
 func (h *ChatHandler) HandleChatStream(c *gin.Context) {
+	release, ok := h.occupy(c)
+	if !ok {
+		return
+	}
+	defer release()
 	ex, ok := h.begin(c)
 	if !ok {
 		return
@@ -260,7 +297,7 @@ func (h *ChatHandler) begin(c *gin.Context) (*exchange, bool) {
 		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load knowledge base", nil)
 		return nil, false
 	}
-	if err := h.openSession(ctx, ex, requested, visitorOwner(c)); err != nil {
+	if err := h.openSession(ctx, ex, requested, VisitorOwner(c)); err != nil {
 		slog.Error("chat_session_failed", "error", err)
 		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to open chat session", nil)
 		return nil, false

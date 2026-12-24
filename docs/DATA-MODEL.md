@@ -60,6 +60,7 @@ existed have no parent. New rows are checked.
 | `users` | Admin accounts | **PII**: `email`, `name`. `password_hash` is bcrypt. Raising `session_version` invalidates all access tokens |
 | `user_roles` | Roles per user | The API requires `admin` for `/api/admin` |
 | `refresh_tokens` | Active and revoked refresh tokens | Stores the SHA-256 hash, never the token. `family_id` groups the tokens of one sign-in; `rotated_at` tells an exchanged token from an ended one |
+| `rate_limits` | Rate-limit counters, only with `RATE_LIMIT_STORE=postgres` | The key is an HMAC of the rule and the client. Unlogged: emptied by a crash |
 | `login_throttle` | Recent sign-in attempts per account | The key is the SHA-256 hash of the address that was typed |
 
 ## Personalization

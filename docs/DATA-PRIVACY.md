@@ -20,8 +20,9 @@ and AI providers.
 
 Setting a period to `0` keeps that data forever.
 
-**Not stored:** IP addresses. Rate limiting holds them in memory for a few
-minutes. Request logs contain only the network part (`/24` or `/48`).
+**Not stored:** IP addresses. Rate limiting counts requests per address for a few
+minutes under a keyed hash, in memory or in the `rate_limits` table. Request logs
+contain only the network part (`/24` or `/48`).
 
 **Not redacted:** Chat text is stored as typed. If a visitor types an email
 address or phone number into the chat, it stays in `chat_history` until the

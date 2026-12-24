@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	appauth "github.com/tanydotai/tanyai/backend/internal/auth"
 	"github.com/tanydotai/tanyai/backend/internal/config"
+	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
 	"github.com/tanydotai/tanyai/backend/internal/server"
 )
 
@@ -108,25 +109,24 @@ func newTestServer(t *testing.T) (*server.Server, *appauth.TokenService, func())
 		WillReturnRows(sqlmock.NewRows([]string{"session_version"}).AddRow(0))
 
 	cfg := config.Config{
-		AppEnv:                   "test",
-		PostgresURL:              "postgres://localhost:5432/test",
-		DBMaxOpenConns:           1,
-		DBMaxIdleConns:           1,
-		DBConnMaxLifetime:        time.Minute,
-		JWTSecret:                strings.Repeat("s", 64),
-		AccessTokenTTL:           15 * time.Minute,
-		RefreshTokenTTL:          7 * 24 * time.Hour,
-		RefreshCookieName:        "__Host-refresh",
-		LoginRateLimitPerMin:     5,
-		LoginRateLimitBurst:      10,
-		UploadRateLimitPerMin:    10,
-		UploadRateLimitBurst:     10,
-		KnowledgeCacheTTL:        time.Minute,
-		KnowledgeRateLimitPerMin: 6,
-		KnowledgeRateLimitBurst:  30,
-		ChatRateLimitPerMin:      6,
-		ChatRateLimitBurst:       30,
-		ChatModel:                "mock-model",
+		AppEnv:            "test",
+		PostgresURL:       "postgres://localhost:5432/test",
+		DBMaxOpenConns:    1,
+		DBMaxIdleConns:    1,
+		DBConnMaxLifetime: time.Minute,
+		JWTSecret:         strings.Repeat("s", 64),
+		AccessTokenTTL:    15 * time.Minute,
+		RefreshTokenTTL:   7 * 24 * time.Hour,
+		RefreshCookieName: "__Host-refresh",
+		KnowledgeCacheTTL: time.Minute,
+		ChatModel:         "mock-model",
+		Limits: config.RateLimits{
+			Login:       ratelimit.Per("login", 5, time.Minute, 10),
+			Upload:      ratelimit.Per("upload", 10, time.Minute, 10),
+			Knowledge:   ratelimit.Per("kb", 30, 5*time.Minute, 30),
+			Chat:        ratelimit.Per("chat", 30, 5*time.Minute, 30),
+			ChatVisitor: ratelimit.Per("visitor", 20, 5*time.Minute, 20),
+		},
 		Upload: config.UploadConfig{
 			MaxBytes:    5 * 1024 * 1024,
 			AllowedMIME: []string{"image/png", "image/jpeg", "image/webp", "image/svg+xml"},

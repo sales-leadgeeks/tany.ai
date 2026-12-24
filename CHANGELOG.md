@@ -64,6 +64,11 @@ tagged.
 - `npm ci` failed because the lockfile was out of sync.
 
 ### Security
+- The API works out client addresses behind a proxy (`TRUSTED_PROXIES`), limits
+  chat per visitor as well as per address, and caps the answers generated at one
+  time. The counters can be shared between instances (`RATE_LIMIT_STORE`).
+- CORS no longer allows credentials, the `Authorization` header, or localhost in
+  production. An invalid `FRONTEND_ORIGIN` stops the API from starting.
 - Uploaded files must decode as an image and stay below 24 megapixels. A file
   with unknown content used to be accepted under the type the client claimed.
   When SVG is enabled, it is rebuilt from an allowlist of elements.

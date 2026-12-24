@@ -1,30 +1,51 @@
 package middleware
 
 import (
+	"math"
 	"net/http"
+	"net/netip"
+	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	appauth "github.com/tanydotai/tanyai/backend/internal/auth"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
+	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
 )
 
-// RateLimitByIP applies a token bucket limiter keyed by client IP address.
-func RateLimitByIP(limiter *appauth.RateLimiter) gin.HandlerFunc {
-	if limiter == nil {
-		return func(c *gin.Context) {
-			c.Next()
-		}
-	}
-
+// RateLimit applies a rule to a client. key returns who the client is; an empty
+// key is not limited.
+func RateLimit(limiter *ratelimit.Limiter, rule ratelimit.Rule, key func(*gin.Context) string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		key := c.ClientIP()
-		if key == "" {
-			key = "unknown"
+		client := key(c)
+		if client == "" {
+			c.Next()
+			return
 		}
-		if !limiter.Allow(key) {
-			httpapi.RespondError(c, http.StatusTooManyRequests, httpapi.ErrorCodeTooManyRequests, "too many requests", nil)
+		if wait := limiter.Take(c.Request.Context(), rule, client); wait > 0 {
+			TooManyRequests(c, wait, "too many requests")
 			return
 		}
 		c.Next()
 	}
+}
+
+// TooManyRequests refuses a request and says when to try again.
+func TooManyRequests(c *gin.Context, wait time.Duration, message string) {
+	c.Header("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
+	httpapi.RespondError(c, http.StatusTooManyRequests, httpapi.ErrorCodeTooManyRequests, message, nil)
+}
+
+// ClientAddress identifies a client by its address. An IPv6 customer controls a
+// whole /64 network, so all of it counts as one client.
+func ClientAddress(c *gin.Context) string {
+	addr, err := netip.ParseAddr(c.ClientIP())
+	if err != nil {
+		return "unknown"
+	}
+	addr = addr.Unmap().WithZone("")
+	if addr.Is4() {
+		return addr.String()
+	}
+	prefix, _ := addr.Prefix(64)
+	return prefix.String()
 }

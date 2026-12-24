@@ -16,6 +16,7 @@ import (
 	appauth "github.com/tanydotai/tanyai/backend/internal/auth"
 	authhandlers "github.com/tanydotai/tanyai/backend/internal/handlers/auth"
 	"github.com/tanydotai/tanyai/backend/internal/middleware"
+	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
 	"github.com/tanydotai/tanyai/backend/internal/testdb"
 	"golang.org/x/crypto/bcrypt"
@@ -39,7 +40,7 @@ type api struct {
 	userID uuid.UUID
 }
 
-func newAPI(t *testing.T, limiter *appauth.RateLimiter) *api {
+func newAPI(t *testing.T, attempts int) *api {
 	a := &api{t: t, db: testdb.New(t), userID: uuid.New(), router: gin.New()}
 	// The real cost takes seconds per attempt under the race detector.
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
@@ -50,11 +51,9 @@ func newAPI(t *testing.T, limiter *appauth.RateLimiter) *api {
 	tokens, err := appauth.NewTokenService(strings.Repeat("a", 64), 15*time.Minute, 7*24*time.Hour)
 	require.NoError(t, err)
 	users := repos.NewUserRepository(a.db)
-	if limiter == nil {
-		limiter = appauth.NewRateLimiter(1000, 1000, time.Minute)
-	}
 	h := authhandlers.NewHandler(authhandlers.Config{
-		Users: users, Tokens: tokens, Throttle: repos.NewLoginThrottle(a.db), Limiter: limiter, RefreshCookieName: cookieName,
+		Users: users, Tokens: tokens, Throttle: repos.NewLoginThrottle(a.db), RefreshCookieName: cookieName,
+		Limiter: ratelimit.New(ratelimit.NewMemory(), "secret"), LoginLimit: ratelimit.Per("login", 1, time.Minute, attempts),
 	})
 	authn := middleware.Authn(tokens, users)
 	a.router.POST("/login", h.Login)
@@ -129,7 +128,7 @@ func (a *api) login(pass string) reply {
 }
 
 func TestLoginSuccess(t *testing.T) {
-	a := newAPI(t, nil)
+	a := newAPI(t, 1000)
 	r := a.call(http.MethodPost, "/login", session{}, map[string]string{"email": " Admin@Example.com", "password": password})
 	require.Equal(t, http.StatusBadRequest, r.Code, "surrounding spaces are not a valid address")
 
@@ -156,7 +155,7 @@ func TestLoginSuccess(t *testing.T) {
 }
 
 func TestLoginInvalidCredentials(t *testing.T) {
-	a := newAPI(t, nil)
+	a := newAPI(t, 1000)
 	wrong := a.login("wrong")
 	require.Equal(t, http.StatusUnauthorized, wrong.Code)
 	require.Empty(t, wrong.Result().Cookies())
@@ -170,13 +169,13 @@ func TestLoginInvalidCredentials(t *testing.T) {
 }
 
 func TestLoginRateLimited(t *testing.T) {
-	a := newAPI(t, appauth.NewRateLimiter(1, 1, time.Minute))
+	a := newAPI(t, 1)
 	require.Equal(t, http.StatusOK, a.login(password).Code)
 	require.Equal(t, http.StatusTooManyRequests, a.login(password).Code)
 }
 
 func TestLoginLocksTheAccountAfterRepeatedFailures(t *testing.T) {
-	a := newAPI(t, nil)
+	a := newAPI(t, 1000)
 	for range 4 {
 		require.Equal(t, http.StatusUnauthorized, a.login("wrong").Code)
 	}
@@ -195,7 +194,7 @@ func TestLoginLocksTheAccountAfterRepeatedFailures(t *testing.T) {
 }
 
 func TestRefreshRotatesTheSession(t *testing.T) {
-	a := newAPI(t, nil)
+	a := newAPI(t, 1000)
 	first := a.login(password).session()
 	second := a.call(http.MethodPost, "/refresh", first, nil).session()
 	require.NotEqual(t, first.refresh, second.refresh)
@@ -207,7 +206,7 @@ func TestRefreshRotatesTheSession(t *testing.T) {
 }
 
 func TestRefreshReuseEndsTheSession(t *testing.T) {
-	a := newAPI(t, nil)
+	a := newAPI(t, 1000)
 	stolen := a.login(password).session()
 	current := a.call(http.MethodPost, "/refresh", stolen, nil).session()
 	a.db.MustExec(`UPDATE refresh_tokens SET rotated_at = rotated_at - INTERVAL '1 minute'`)
@@ -219,7 +218,7 @@ func TestRefreshReuseEndsTheSession(t *testing.T) {
 }
 
 func TestLogoutEndsOneSession(t *testing.T) {
-	a := newAPI(t, nil)
+	a := newAPI(t, 1000)
 	laptop, phone := a.login(password).session(), a.login(password).session()
 
 	r := a.call(http.MethodPost, "/logout", laptop, nil)
@@ -233,7 +232,7 @@ func TestLogoutEndsOneSession(t *testing.T) {
 }
 
 func TestLogoutAllEndsEverySessionAtOnce(t *testing.T) {
-	a := newAPI(t, nil)
+	a := newAPI(t, 1000)
 	laptop, phone := a.login(password).session(), a.login(password).session()
 	require.Equal(t, http.StatusUnauthorized, a.call(http.MethodPost, "/logout-all", session{}, nil).Code)
 
@@ -246,7 +245,7 @@ func TestLogoutAllEndsEverySessionAtOnce(t *testing.T) {
 }
 
 func TestChangePassword(t *testing.T) {
-	a := newAPI(t, nil)
+	a := newAPI(t, 1000)
 	laptop, phone := a.login(password).session(), a.login(password).session()
 	change := func(s session, current, next string) reply {
 		return a.call(http.MethodPost, "/password", s, map[string]string{"currentPassword": current, "newPassword": next})
@@ -268,7 +267,7 @@ func TestChangePassword(t *testing.T) {
 }
 
 func TestChangePasswordLimitsGuesses(t *testing.T) {
-	a := newAPI(t, nil)
+	a := newAPI(t, 1000)
 	s := a.login(password).session()
 	guess := func() int {
 		return a.call(http.MethodPost, "/password", s, map[string]string{"currentPassword": "wrong", "newPassword": "gajah payung menari"}).Code

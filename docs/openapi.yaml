@@ -123,6 +123,8 @@ paths:
           $ref: '#/components/responses/TooManyRequestsError'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceBusyError'
 
   /api/v1/chat/stream:
     parameters:
@@ -174,6 +176,8 @@ paths:
           $ref: '#/components/responses/TooManyRequestsError'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceBusyError'
 
   /api/v1/knowledge-base:
     get:
@@ -1827,6 +1831,10 @@ components:
       name: __Host-refresh
       description: HttpOnly Secure refresh-token cookie. The name can be changed with REFRESH_COOKIE_NAME.
   headers:
+    RetryAfter:
+      description: Seconds to wait before the next attempt.
+      schema:
+        type: integer
     ETag:
       description: Weak entity tag for the current knowledge-base representation.
       schema:
@@ -2082,8 +2090,20 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    ServiceBusyError:
+      description: Too many answers are being generated at the moment.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     TooManyRequestsError:
       description: Rate limit exceeded.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
       content:
         application/json:
           schema:

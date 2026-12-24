@@ -29,6 +29,7 @@ func seedRows(t *testing.T, db *sqlx.DB) {
 		`INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at) VALUES
 			(gen_random_uuid(), '00000000-0000-0000-0000-00000000000a', 'expired', NOW() - INTERVAL '1 hour'),
 			(gen_random_uuid(), '00000000-0000-0000-0000-00000000000a', 'valid', NOW() + INTERVAL '1 hour')`,
+		`INSERT INTO rate_limits (key, full_at) VALUES ('old', NOW() - INTERVAL '1 minute'), ('new', NOW() + INTERVAL '1 hour')`,
 		`INSERT INTO login_throttle (account_hash, attempts, last_attempt_at) VALUES ('old', 3, NOW() - INTERVAL '2 days'), ('new', 1, NOW())`,
 	} {
 		_, err := db.Exec(statement)
@@ -50,15 +51,15 @@ func TestRunDeletesOnlyExpiredRows(t *testing.T) {
 	service := New(db, Policy{ChatDays: 90, LeadDays: 90, AnalyticsDays: 90})
 	deleted, err := service.Run(context.Background())
 	require.NoError(t, err)
-	require.Equal(t, map[string]int64{"chat": 1, "leads": 1, "analytics": 2, "refresh_tokens": 1, "login_throttle": 1}, deleted)
+	require.Equal(t, map[string]int64{"chat": 1, "leads": 1, "analytics": 2, "refresh_tokens": 1, "login_throttle": 1, "rate_limits": 1}, deleted)
 
-	for _, table := range []string{"chat_sessions", "chat_history", "leads", "analytics_events", "analytics_summary", "refresh_tokens", "login_throttle"} {
+	for _, table := range []string{"chat_sessions", "chat_history", "leads", "analytics_events", "analytics_summary", "refresh_tokens", "login_throttle", "rate_limits"} {
 		require.Equal(t, 1, count(t, db, table), table)
 	}
 
 	deleted, err = service.Run(context.Background())
 	require.NoError(t, err)
-	require.Equal(t, map[string]int64{"chat": 0, "leads": 0, "analytics": 0, "refresh_tokens": 0, "login_throttle": 0}, deleted, "a second run is a no-op")
+	require.Equal(t, map[string]int64{"chat": 0, "leads": 0, "analytics": 0, "refresh_tokens": 0, "login_throttle": 0, "rate_limits": 0}, deleted, "a second run is a no-op")
 }
 
 func TestRunKeepsDataWhenPeriodIsZero(t *testing.T) {

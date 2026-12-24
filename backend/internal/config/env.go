@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
 )
 
 var (
@@ -33,11 +35,14 @@ const (
 	defaultKBCacheTTLSeconds    = 60
 	defaultKnowledgeRatePer5Min = 30
 	defaultChatRatePer5Min      = 30
-	defaultAIModel              = "gemini-1.5-pro"
-	defaultAnalyticsRetention   = 90
-	defaultChatRetention        = 90
-	defaultLeadRetention        = 365
-	minJWTSecretLength          = 32
+	// A visitor rarely needs more; several people can share one address.
+	defaultChatVisitorRatePer5Min = 20
+	defaultMaxConcurrentChats     = 50
+	defaultAIModel                = "gemini-1.5-pro"
+	defaultAnalyticsRetention     = 90
+	defaultChatRetention          = 90
+	defaultLeadRetention          = 365
+	minJWTSecretLength            = 32
 	// exampleJWTSecret is published in .env.example, so production refuses it.
 	exampleJWTSecret             = "local-development-secret-replace-before-deploying"
 	defaultExternalHTTPTimeoutMS = 8000
@@ -47,6 +52,12 @@ const (
 	defaultEmbeddingProvider     = "openai"
 	defaultEmbeddingModel        = "text-embedding-3-large"
 	defaultPersonalizationWeight = 0.65
+)
+
+// Values of RATE_LIMIT_STORE.
+const (
+	RateLimitStoreMemory   = "memory"
+	RateLimitStorePostgres = "postgres"
 )
 
 // ValidateEmbeddingConfig verifies the model/dimension contract shared by the
@@ -89,39 +100,52 @@ var defaultExternalAllowlist = []string{"noahis.me", "www.noahis.me", "noahisme.
 // Config contains runtime configuration loaded from environment variables.
 type Config struct {
 	DatabaseConfig
-	AppEnv                   string
-	JWTSecret                string
-	AccessTokenTTL           time.Duration
-	RefreshTokenTTL          time.Duration
-	RefreshCookieName        string
-	LoginRateLimitPerMin     int
-	LoginRateLimitBurst      int
-	Storage                  StorageConfig
-	Upload                   UploadConfig
-	UploadRateLimitPerMin    int
-	UploadRateLimitBurst     int
-	KnowledgeCacheTTL        time.Duration
-	KnowledgeRateLimitPerMin int
-	KnowledgeRateLimitBurst  int
-	ChatRateLimitPerMin      int
-	ChatRateLimitBurst       int
-	ChatModel                string
-	AIProvider               string
-	GoogleGenAIKey           string
-	LeapcellAPIKey           string
-	LeapcellProjectID        string
-	LeapcellTableID          string
-	External                 ExternalConfig
-	EnableAnalytics          bool
-	AnalyticsRetentionDays   int
-	ChatRetentionDays        int
-	LeadRetentionDays        int
-	EnablePersonalization    bool
-	EmbeddingProvider        string
-	EmbeddingModel           string
-	EmbeddingDimension       int
-	EmbeddingCacheTTL        time.Duration
-	PersonalizationWeight    float64
+	AppEnv            string
+	JWTSecret         string
+	AccessTokenTTL    time.Duration
+	RefreshTokenTTL   time.Duration
+	RefreshCookieName string
+	Limits            RateLimits
+	// RateLimitStore is where the counters live: "memory" or "postgres".
+	RateLimitStore string
+	// FrontendOrigins are the browser origins that may call the API.
+	FrontendOrigins []string
+	// TrustedProxies are the networks whose X-Forwarded-For header is believed.
+	TrustedProxies []string
+	// MaxConcurrentChats bounds the answers being generated at one time.
+	MaxConcurrentChats     int
+	Storage                StorageConfig
+	Upload                 UploadConfig
+	KnowledgeCacheTTL      time.Duration
+	ChatModel              string
+	AIProvider             string
+	GoogleGenAIKey         string
+	LeapcellAPIKey         string
+	LeapcellProjectID      string
+	LeapcellTableID        string
+	External               ExternalConfig
+	EnableAnalytics        bool
+	AnalyticsRetentionDays int
+	ChatRetentionDays      int
+	LeadRetentionDays      int
+	EnablePersonalization  bool
+	EmbeddingProvider      string
+	EmbeddingModel         string
+	EmbeddingDimension     int
+	EmbeddingCacheTTL      time.Duration
+	PersonalizationWeight  float64
+}
+
+// RateLimits lists the rules for each kind of request, per client address
+// unless noted otherwise.
+type RateLimits struct {
+	// Login counts per account and address.
+	Login     ratelimit.Rule
+	Upload    ratelimit.Rule
+	Knowledge ratelimit.Rule
+	Chat      ratelimit.Rule
+	// ChatVisitor counts per visitor token.
+	ChatVisitor ratelimit.Rule
 }
 
 // StorageDriver enumerates supported object storage providers.
@@ -209,22 +233,20 @@ func Load() (Config, error) {
 
 	env := &envReader{}
 	cfg := Config{
-		DatabaseConfig:       database,
-		AppEnv:               getEnv("APP_ENV", defaultAppEnv),
-		JWTSecret:            os.Getenv("JWT_SECRET"),
-		AccessTokenTTL:       defaultAccessTTLMin * time.Minute,
-		RefreshTokenTTL:      defaultRefreshTTLDays * 24 * time.Hour,
-		RefreshCookieName:    getEnv("REFRESH_COOKIE_NAME", defaultRefreshCookie),
-		LoginRateLimitPerMin: defaultLoginPerMin,
-		LoginRateLimitBurst:  defaultLoginBurst,
+		DatabaseConfig:     database,
+		AppEnv:             getEnv("APP_ENV", defaultAppEnv),
+		JWTSecret:          os.Getenv("JWT_SECRET"),
+		AccessTokenTTL:     defaultAccessTTLMin * time.Minute,
+		RefreshTokenTTL:    defaultRefreshTTLDays * 24 * time.Hour,
+		RefreshCookieName:  getEnv("REFRESH_COOKIE_NAME", defaultRefreshCookie),
+		RateLimitStore:     strings.ToLower(getEnv("RATE_LIMIT_STORE", RateLimitStoreMemory)),
+		MaxConcurrentChats: defaultMaxConcurrentChats,
 		Storage: StorageConfig{
 			Driver: StorageDriver(strings.ToLower(getEnv("STORAGE_DRIVER", defaultStorageDriver))),
 		},
 		Upload: UploadConfig{
 			AllowedMIME: append([]string{}, defaultAllowedMIMEs...),
 		},
-		UploadRateLimitPerMin:  defaultUploadRatePerMin,
-		UploadRateLimitBurst:   defaultUploadRateBurst,
 		KnowledgeCacheTTL:      defaultKBCacheTTLSeconds * time.Second,
 		ChatModel:              getEnv("AI_MODEL", getEnv("GEMINI_MODEL", defaultAIModel)),
 		AIProvider:             strings.ToLower(getEnv("AI_PROVIDER", "mock")),
@@ -256,8 +278,14 @@ func Load() (Config, error) {
 
 	env.units("ACCESS_TOKEN_TTL_MIN", time.Minute, &cfg.AccessTokenTTL)
 	env.units("REFRESH_TOKEN_TTL_DAY", 24*time.Hour, &cfg.RefreshTokenTTL)
-	env.positiveInt("LOGIN_RATE_LIMIT_PER_MIN", &cfg.LoginRateLimitPerMin)
-	env.positiveInt("LOGIN_RATE_LIMIT_BURST", &cfg.LoginRateLimitBurst)
+	cfg.Limits.Login = readLimit(env, "LOGIN_RATE_LIMIT", "PER_MIN", time.Minute, defaultLoginPerMin, defaultLoginBurst)
+
+	if cfg.RateLimitStore != RateLimitStoreMemory && cfg.RateLimitStore != RateLimitStorePostgres {
+		return Config{}, fmt.Errorf("RATE_LIMIT_STORE must be memory or postgres, got %q", cfg.RateLimitStore)
+	}
+	if err := readNetwork(env, &cfg); err != nil {
+		return Config{}, err
+	}
 
 	uploadMaxMB := defaultUploadMaxMB
 	env.positiveInt("UPLOAD_MAX_MB", &uploadMaxMB)
@@ -267,12 +295,13 @@ func Load() (Config, error) {
 		cfg.Upload.AllowedMIME[i] = strings.ToLower(mime)
 	}
 	env.boolean("ALLOW_SVG", &cfg.Upload.AllowSVG)
-	env.positiveInt("UPLOAD_RATE_LIMIT_PER_MIN", &cfg.UploadRateLimitPerMin)
-	env.positiveInt("UPLOAD_RATE_LIMIT_BURST", &cfg.UploadRateLimitBurst)
+	cfg.Limits.Upload = readLimit(env, "UPLOAD_RATE_LIMIT", "PER_MIN", time.Minute, defaultUploadRatePerMin, defaultUploadRateBurst)
 
 	env.units("KB_CACHE_TTL_SECONDS", time.Second, &cfg.KnowledgeCacheTTL)
-	cfg.KnowledgeRateLimitPerMin, cfg.KnowledgeRateLimitBurst = readWindowLimit(env, "KB", defaultKnowledgeRatePer5Min)
-	cfg.ChatRateLimitPerMin, cfg.ChatRateLimitBurst = readWindowLimit(env, "CHAT", defaultChatRatePer5Min)
+	cfg.Limits.Knowledge = readLimit(env, "KB_RATE_LIMIT", "PER_5MIN", 5*time.Minute, defaultKnowledgeRatePer5Min, 0)
+	cfg.Limits.Chat = readLimit(env, "CHAT_RATE_LIMIT", "PER_5MIN", 5*time.Minute, defaultChatRatePer5Min, 0)
+	cfg.Limits.ChatVisitor = readLimit(env, "CHAT_VISITOR_RATE_LIMIT", "PER_5MIN", 5*time.Minute, defaultChatVisitorRatePer5Min, 0)
+	env.positiveInt("CHAT_MAX_CONCURRENT", &cfg.MaxConcurrentChats)
 
 	env.boolean("ENABLE_ANALYTICS", &cfg.EnableAnalytics)
 	env.nonNegativeInt("ANALYTICS_RETENTION_DAYS", &cfg.AnalyticsRetentionDays)
@@ -310,27 +339,15 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
-// readWindowLimit reads <prefix>_RATE_LIMIT_PER_5MIN and <prefix>_RATE_LIMIT_BURST.
-// The burst defaults to the window size.
-func readWindowLimit(env *envReader, prefix string, per5Min int) (perMinute, burst int) {
-	env.positiveInt(prefix+"_RATE_LIMIT_PER_5MIN", &per5Min)
-	burst = per5Min
-	env.positiveInt(prefix+"_RATE_LIMIT_BURST", &burst)
-	return perMinuteFromWindow(per5Min), burst
-}
-
-func perMinuteFromWindow(per5min int) int {
-	if per5min <= 0 {
-		return 1
+// readLimit reads <prefix>_<period name> and <prefix>_BURST. Without a default
+// the burst is the whole amount for one period.
+func readLimit(env *envReader, prefix, periodName string, period time.Duration, requests, burst int) ratelimit.Rule {
+	env.positiveInt(prefix+"_"+periodName, &requests)
+	if burst == 0 {
+		burst = requests
 	}
-	perMinute := per5min / 5
-	if per5min%5 != 0 {
-		perMinute++
-	}
-	if perMinute <= 0 {
-		perMinute = 1
-	}
-	return perMinute
+	env.positiveInt(prefix+"_BURST", &burst)
+	return ratelimit.Per(strings.ToLower(prefix), requests, period, burst)
 }
 
 func populateStorageConfig(cfg *Config) error {
