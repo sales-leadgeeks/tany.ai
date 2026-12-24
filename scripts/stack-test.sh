@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+#
+# Starts deploy/compose.yml on this machine as in production, with TLS and
+# throwaway secrets, and checks it: the smoke test, signing in, two API instances,
+# an update without downtime, and the restore drill. Everything is removed again.
+#
+# Usage: scripts/stack-test.sh
+#
+#   API_IMAGE, WEB_IMAGE   Images to test. Built from this checkout when not set;
+#                          the web image has to be built for https://api.localhost.
+#   POSTGRES_PORT          A free port for the database (default 5432).
+#
+# Needs Docker, curl, psql and pg_dump, and the ports 80 and 443.
+
+set -euo pipefail
+
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+site=https://localhost api=https://api.localhost
+work="$(mktemp -d)"
+export COMPOSE_PROJECT_NAME="tanyai-test-$$"
+
+if [[ -z "${API_IMAGE:-}" ]]; then
+  API_IMAGE=tanyai-api:test
+  docker build --tag "$API_IMAGE" "$root/backend"
+fi
+if [[ -z "${WEB_IMAGE:-}" ]]; then
+  WEB_IMAGE=tanyai-web:test
+  docker build --tag "$WEB_IMAGE" --build-arg "NEXT_PUBLIC_API_URL=$api" --build-arg "NEXT_PUBLIC_SITE_URL=$site" "$root"
+fi
+
+compose() { docker compose --project-directory "$work" --file "$work/compose.yml" "$@"; }
+secret() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
+
+cleanup() {
+  local status=$?
+  ((status == 0)) || compose logs --tail 20 2>&1 | cut -c1-400 || true
+  compose down --volumes --timeout 5 >/dev/null 2>&1 || true
+  rm -rf "$work"
+  exit "$status"
+}
+trap cleanup EXIT
+
+cp -R "$root/deploy/compose.yml" "$root/deploy/caddy" "$work/"
+password="$(secret)"
+cat >"$work/.env" <<ENV
+COMPOSE_PROFILES=web
+SITE_DOMAIN=localhost
+API_DOMAIN=api.localhost
+API_IMAGE=$API_IMAGE
+WEB_IMAGE=$WEB_IMAGE
+JWT_SECRET=$(secret)
+POSTGRES_PASSWORD=$password
+POSTGRES_PORT=${POSTGRES_PORT:-5432}
+ENV
+cat >"$work/api.env" <<'ENV'
+AI_PROVIDER=mock
+STORAGE_DRIVER=supabase
+SUPABASE_URL=http://127.0.0.1:1
+SUPABASE_BUCKET=none
+SUPABASE_SERVICE_ROLE=none
+ENV
+
+printf '\n==> start\n'
+compose up --detach --wait --wait-timeout 180
+ADMIN_PASSWORD="$(secret)"
+export ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD
+compose run --rm --no-deps -e ADMIN_BOOTSTRAP_PASSWORD="$ADMIN_PASSWORD" --entrypoint /app/seed api
+
+# Caddy signs certificates for localhost itself.
+compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$work/ca.crt"
+export CURL_CA_BUNDLE="$work/ca.crt"
+export NO_PROXY=localhost,.localhost,127.0.0.1 no_proxy=localhost,.localhost,127.0.0.1
+
+printf '\n==> smoke test\n'
+"$root/scripts/smoke-test.sh" "$site" "$api"
+
+printf '\n==> two instances and an update without downtime\n'
+compose up --detach --wait --scale api=2 api
+touch "$work/updating"
+(
+  while [[ -e "$work/updating" ]]; do
+    curl -sS --max-time 20 -o /dev/null -w '%{http_code}\n' "$api/readyz" || true
+    sleep 0.1
+  done >"$work/codes" 2>&1
+) &
+poll=$!
+compose up --detach --wait --scale api=2 --force-recreate --no-deps api
+rm "$work/updating"
+wait "$poll"
+total="$(wc -l <"$work/codes")" good="$(grep -cx 200 "$work/codes" || true)"
+printf '%s of %s requests succeeded during the update\n' "$good" "$total"
+[[ "$good" == "$total" && "$total" -gt 5 ]] || { sort "$work/codes" | uniq -c; exit 1; }
+
+printf '\n==> restore drill\n'
+POSTGRES_URL="postgres://tanyai:$password@127.0.0.1:${POSTGRES_PORT:-5432}/tanyai" "$root/scripts/restore-drill.sh"
+
+printf '\nThe production stack works.\n'

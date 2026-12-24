@@ -22,17 +22,7 @@ The full guide, with rollback steps, is [`DEPLOYMENT.md`](DEPLOYMENT.md).
 ## After
 
 ```bash
-API=https://api.example.com
-SITE=https://example.com
-
-curl -fsS "$API/livez"
-curl -fsS "$API/readyz"
-curl -fsS "$API/api/v1/knowledge-base" | head -c 200
-
-# The response must echo the site's origin, not "*".
-curl -fsS -o /dev/null -D - -X OPTIONS "$API/api/v1/chat" \
-  -H "Origin: $SITE" -H "Access-Control-Request-Method: POST" \
-  | grep -i access-control-allow-origin
+scripts/smoke-test.sh https://example.com https://api.example.com
 ```
 
 - [ ] The home page loads without errors in the browser console.

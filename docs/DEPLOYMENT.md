@@ -58,9 +58,13 @@ tercatat. Keduanya aman diulang:
 
 ## 3. Deploy API
 
-Image dibangun dari `backend/Dockerfile`, atau binary dengan
-`cd backend && go build -o bin/api ./cmd/api`. API mendengarkan di `PORT`
-(default 8080).
+Ada dua cara:
+
+- **Satu server dengan Docker** (disarankan): bagian 5.
+- **Platform container lain:** build image dari `backend/Dockerfile`, jalankan
+  `/app/migrate up` sekali, lalu jalankan image-nya. API mendengarkan di `PORT`
+  (default 8080). Image tidak berisi shell dan berjalan sebagai pengguna 65532.
+  Program lain di dalamnya: `/app/migrate`, `/app/seed`, `/app/external-sync`.
 
 | Probe | Arti | Pakai untuk |
 | --- | --- | --- |
@@ -94,7 +98,50 @@ dibaca saat build. Build ulang setelah mengubahnya.
 Di production, request HTTP dialihkan ke HTTPS berdasarkan `X-Forwarded-Proto`.
 `localhost` dikecualikan supaya build production bisa diuji secara lokal.
 
-## 5. Stack lokal dengan Docker Compose
+Di **Vercel**, pilih `frontend` sebagai root directory dan isi variabel dari
+`frontend/.env.example`. Pilih region fungsi yang dekat dengan API. Di host lain,
+pakai image dari `Dockerfile` di root repository, atau profil `web` di bagian 5.
+Health check: `GET /api/health`.
+
+## 5. Production di satu server
+
+[`deploy/compose.yml`](../deploy/compose.yml) menjalankan PostgreSQL, migrasi, API,
+dan Caddy, yang mengurus sertifikat TLS. Dengan `COMPOSE_PROFILES=web`, frontend
+ikut berjalan di sana.
+
+Kebutuhan: server Linux dengan Docker Engine dan plugin Compose, port 80 dan 443
+terbuka, dan DNS kedua domain mengarah ke server.
+
+```bash
+# Di salinan repository pada server:
+cp deploy/.env.example deploy/.env
+cp deploy/api.env.example deploy/api.env
+chmod 600 deploy/.env deploy/api.env
+# Isi keduanya, lalu build image dengan domain Anda:
+docker build -t tanyai-api backend
+docker build -t tanyai-web --build-arg NEXT_PUBLIC_API_URL=https://api.example.com \
+  --build-arg NEXT_PUBLIC_SITE_URL=https://example.com .
+docker compose -f deploy/compose.yml up -d --wait
+# Sekali saja: akun admin pertama dan data contoh.
+docker compose -f deploy/compose.yml run --rm --no-deps \
+  -e ADMIN_BOOTSTRAP_PASSWORD='<password-kuat>' --entrypoint /app/seed api
+scripts/smoke-test.sh https://example.com https://api.example.com
+```
+
+- **Update:** build atau tarik image baru, lalu ulangi `up -d --wait`. Migrasi
+  berjalan sebelum API yang baru.
+- **Lebih dari satu instance API:** `up -d --scale api=2`. Update setelah itu
+  berjalan tanpa jeda.
+- **Backup:** PostgreSQL hanya bisa diakses dari server itu sendiri di
+  `127.0.0.1:5432`. Jadwalkan [`backup-db.sh`](../scripts/README.md), simpan
+  salinannya di luar server, dan jalankan `scripts/restore-drill.sh` berkala.
+- **Metrik:** `/metrics` dan `/healthz` tidak diteruskan ke internet. Prometheus
+  mengaksesnya lewat jaringan `public` di Compose.
+
+`scripts/stack-test.sh` menjalankan semua ini di komputer lokal, termasuk update
+tanpa jeda dan pemulihan backup. CI juga menjalankannya.
+
+Untuk pengembangan ada `docker-compose.yml` di root repository:
 
 ```bash
 cp backend/.env.example .env
@@ -102,8 +149,6 @@ cp backend/.env.example .env
 # supaya compose memakai service postgres.
 docker compose up --build
 ```
-
-Compose menjalankan PostgreSQL, migrasi, API, lalu frontend.
 
 ## 6. Rollback
 
@@ -154,9 +199,11 @@ supaya database lama tetap bisa diperiksa:
 
 ```bash
 createdb --maintenance-db="$ADMIN_POSTGRES_URL" tanyai_restore
-pg_restore --no-owner --no-acl --exit-on-error \
-  --dbname="$RESTORE_POSTGRES_URL" /var/backups/tany-ai/<file>.dump
+RESTORE_POSTGRES_URL='postgres://.../tanyai_restore' scripts/restore-db.sh /var/backups/tany-ai/<file>.dump
 ```
+
+Script itu menolak database yang sudah berisi tabel, dan membatalkan semuanya kalau
+ada kesalahan.
 
 Arahkan `POSTGRES_URL` ke database hasil restore, jalankan `make migrate`, lalu
 restart API.
@@ -165,6 +212,28 @@ restart API.
 
 Workflow `CI` menjalankan semua gate kualitas untuk setiap push ke `main` dan
 setiap pull request. Jalankan gate yang sama secara lokal dengan `make verify`.
+
+Workflow `Deploy` berjalan setelah `CI` berhasil di `main`. Tanpa konfigurasi di
+bawah ini, workflow itu selesai tanpa melakukan apa pun.
+
+| Jenis | Nama | Isi |
+| --- | --- | --- |
+| Variable | `SITE_URL`, `API_URL` | Alamat publik, tanpa garis miring di akhir |
+| Variable | `DEPLOY_PATH` | Folder di server, default `/opt/tanyai` |
+| Variable | `AVATAR_ALLOWED_HOSTS` | Host gambar untuk image frontend, opsional |
+| Secret | `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY` | Pengguna di server yang boleh menjalankan Docker |
+| Secret | `DEPLOY_KNOWN_HOSTS` | Hasil `ssh-keyscan <host>`, dicocokkan dulu dengan sidik jari server |
+| Secret | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | Kalau frontend di Vercel |
+
+- Folder di server berisi `.env` dan `api.env` dari bagian 5. Workflow menyalin
+  `compose.yml` dan konfigurasi Caddy, tetapi tidak menyentuh kedua file itu.
+- Tanpa secret `VERCEL_*`, frontend di-deploy ke server yang sama; isi
+  `COMPOSE_PROFILES=web` di `.env`. Dengan secret itu, matikan deployment otomatis
+  dari integrasi Git Vercel supaya tidak ada dua deployment.
+- Kembali ke versi lama: jalankan workflow secara manual dengan commit yang
+  diinginkan.
+- Tambahkan reviewer di environment `production` pada GitHub kalau setiap
+  deployment harus disetujui dulu.
 
 Workflow `External Content Sync` berjalan setiap hari dan membutuhkan secret
 `EXTERNAL_SYNC_POSTGRES_URL`.

@@ -1,0 +1,9 @@
+import /etc/caddy/api.Caddyfile
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	header -Server
+	reverse_proxy web:3000 {
+		lb_try_duration 10s
+	}
+}

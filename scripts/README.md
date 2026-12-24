@@ -1,3 +1,15 @@
+# Scripts
+
+| Script | Purpose |
+|---|---|
+| `verify.sh` | Runs every CI gate; `make verify` calls it |
+| `smoke-test.sh` | Checks a running installation from the outside |
+| `stack-test.sh` | Starts `deploy/compose.yml` locally with TLS and runs all checks against it |
+| `backup-db.sh` | Backs up the database, see below |
+| `restore-db.sh`, `restore-drill.sh` | Restore a backup; prove that restoring works |
+| `install-hooks.sh`, `pre-commit-checks.sh` | Git pre-commit hook |
+| `check-doc-links.py` | Finds broken links in the documentation |
+
 # PostgreSQL database backups
 
 `backup-db.sh` creates a timestamped PostgreSQL custom-format archive with
@@ -5,9 +17,8 @@
 restored with `pg_restore`. The script writes to a temporary file in the
 destination directory and atomically renames it only after `pg_dump` succeeds.
 
-The script requires `POSTGRES_URL` and never prints its value. `pg_dump`
-diagnostics are suppressed so a connection URL or password cannot be copied
-into cron or systemd logs. Failures are reported without connection details.
+The script requires `POSTGRES_URL` and never prints its value. When `pg_dump`
+fails, its messages are shown with any credentials removed.
 
 ## Configuration
 

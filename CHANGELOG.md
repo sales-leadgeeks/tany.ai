@@ -44,9 +44,18 @@ tagged.
   traces when an OTLP endpoint is configured.
 - `/readyz` also reports storage and the selected AI provider, checked in the
   background without cost.
+- `deploy/compose.yml`: production on one server with TLS, several API instances and
+  updates without downtime. A `Deploy` workflow uses it once its secrets exist.
+- `scripts/restore-db.sh`, `scripts/restore-drill.sh`, `scripts/smoke-test.sh` and
+  `scripts/stack-test.sh`; `docs/RUNBOOKS.md` and alert rules for Prometheus.
+- `api reset-password` for an admin who lost the password.
 - One request ID connects the log lines of the web server, the API and its jobs.
 
 ### Changed
+- Container images have no shell, run as a non-root user and work with a read-only
+  file system. Node.js 24 replaces 22 there and in CI.
+- The frontend no longer accepts images from a hard-coded Supabase project. Set
+  `SUPABASE_URL` or `AVATAR_ALLOWED_HOSTS` when it is built.
 - One log line per API request instead of two. It names the route instead of the
   address, and personal data in error messages is masked. `LOG_LEVEL` is new.
 - `AI_PROVIDER` must name a known provider. A provider without its key no longer

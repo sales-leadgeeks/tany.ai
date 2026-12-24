@@ -1,0 +1,118 @@
+# Production on one machine: the API with its database behind Caddy, which gets
+# and renews the TLS certificates. With COMPOSE_PROFILES=web the site runs here
+# too; leave it empty when the site is hosted elsewhere, for example on Vercel.
+#
+#   cp deploy/.env.example deploy/.env && cp deploy/api.env.example deploy/api.env
+#   # fill in both, then:
+#   docker compose -f deploy/compose.yml up -d
+#
+# The guide is docs/DEPLOYMENT.md.
+
+name: tanyai
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: 20m, max-file: "5" }
+
+x-api: &api
+  <<: *service
+  image: ${API_IMAGE:?set API_IMAGE in deploy/.env}
+  read_only: true
+  env_file: [api.env]
+  environment:
+    APP_ENV: production
+    POSTGRES_URL: postgres://${POSTGRES_USER:-tanyai}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/${POSTGRES_DB:-tanyai}?sslmode=disable
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env}
+    FRONTEND_ORIGIN: ${SITE_ORIGINS:-https://${SITE_DOMAIN:?set SITE_DOMAIN in deploy/.env}}
+    # Caddy is the only way in, and it tells the API who is calling.
+    TRUSTED_PROXIES: private
+    # Allows more than one instance: `up -d --scale api=2`.
+    RATE_LIMIT_STORE: postgres
+  networks: [database, public]
+
+services:
+  postgres:
+    <<: *service
+    image: pgvector/pgvector:pg16
+    # The image starts as root and hands over to the postgres user.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tanyai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-tanyai}
+    # Reachable from this machine only, for backups and repairs.
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5432}:5432"]
+    volumes: [postgres:/var/lib/postgresql/data]
+    shm_size: 128m
+    stop_grace_period: 1m
+    networks: [database, local]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Runs to the end before the new version of the API starts.
+  migrate:
+    <<: *api
+    entrypoint: ["/app/migrate", "up"]
+    restart: "no"
+    healthcheck: { disable: true }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *api
+    # Answers and jobs in progress get 20 seconds, and 5 more to store the rest.
+    stop_grace_period: 30s
+    mem_limit: ${API_MEMORY:-512m}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    <<: *service
+    profiles: [web]
+    image: ${WEB_IMAGE:-}
+    read_only: true
+    tmpfs: ["/app/.next/cache:uid=65532,gid=65532,size=256m"]
+    environment:
+      API_INTERNAL_URL: http://api:8080
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env}
+    mem_limit: ${WEB_MEMORY:-768m}
+    networks: [public]
+    depends_on:
+      api: { condition: service_healthy }
+
+  caddy:
+    <<: *service
+    image: caddy:2-alpine
+    read_only: true
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN in deploy/.env}
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in deploy/.env}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    command: [caddy, run, --adapter, caddyfile, --config, "/etc/caddy/${COMPOSE_PROFILES:-api}.Caddyfile"]
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [public]
+    depends_on:
+      api: { condition: service_healthy }
+
+networks:
+  # No way out: the database has no business on the internet.
+  database: { internal: true }
+  # Lets the published port of the database work.
+  local: {}
+  public: {}
+
+volumes:
+  postgres:
+  caddy_data:
+  caddy_config:

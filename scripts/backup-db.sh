@@ -130,12 +130,13 @@ if ! tmp_file="$(mktemp "${BACKUP_DIR}/.${BACKUP_PREFIX}-${timestamp}.tmp.XXXXXX
 fi
 
 # PostgreSQL's custom format is compressed by pg_dump and is suitable for
-# pg_restore. Redirect diagnostics so a connection URL cannot reach logs.
-if ! pg_dump \
+# pg_restore. Its messages name the host and the user but never the password; the
+# filter is there in case that changes.
+if ! diagnostics="$(pg_dump \
   --dbname="$POSTGRES_DSN" \
   --format=custom \
-  --file="$tmp_file" \
-  >/dev/null 2>/dev/null; then
+  --file="$tmp_file" 2>&1 >/dev/null)"; then
+  sed -E 's#://[^@[:space:]]*@#://[credentials]@#g' <<<"$diagnostics" >&2
   die "pg_dump failed; the temporary backup was removed"
 fi
 

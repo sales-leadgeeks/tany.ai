@@ -77,7 +77,7 @@ You need [Go](https://go.dev/) 1.27, [Node.js](https://nodejs.org/) 22 and Docke
    password from step 4.
 
 To run everything in containers instead, see
-[Docker Compose in the deployment guide](docs/DEPLOYMENT.md#5-stack-lokal-dengan-docker-compose).
+[Docker Compose in the deployment guide](docs/DEPLOYMENT.md#5-production-di-satu-server).
 
 ## Commands
 
@@ -105,6 +105,7 @@ that server, and are skipped when it is not set.
 | [API contract](docs/openapi.yaml) | OpenAPI 3 specification |
 | [Design](docs/DESIGN.md) | UI patterns and components |
 | [Deployment](docs/DEPLOYMENT.md), [checklist](docs/DEPLOYMENT_CHECKLIST.md) | Deploy, verify, roll back |
+| [Runbooks](docs/RUNBOOKS.md) | Incidents, key rotation, recovery |
 | [Backups](scripts/README.md) | Database backup and scheduling |
 | [Security](SECURITY.md) | Access rules and vulnerability reporting |
 | [Admin guide](docs/ADMIN_GUIDE.md) | Using the admin panel |

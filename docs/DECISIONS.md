@@ -49,3 +49,8 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-24 | Our own few lines of tracing for requests and queries. | `otelgin` and `otelpgx`. | They record client addresses, user agents and optionally query arguments, which this project keeps out of its telemetry. |
 | 2026-12-24 | `/metrics` answers 404 until a token is set. | Open by default; a second port. | The numbers show how busy a business is and what it spends. Container platforms usually expose one port. |
 | 2026-12-24 | Storage and AI problems make `/readyz` say `degraded`, not `503`. | Fail readiness when any dependency fails. | All instances share these services. Failing would take the whole API out of rotation, although it still answers from the knowledge base. |
+| 2026-12-24 | Distroless images; the API checks its own health. | Alpine with `wget`. | Nothing in the image that an attacker could use, and no packages to patch. |
+| 2026-12-24 | Production runs on Docker Compose with Caddy. | Kubernetes manifests; nginx with certbot. | One owner and one small server. Caddy renews certificates by itself and finds new API instances through DNS. The images run anywhere else too. |
+| 2026-12-24 | The Deploy workflow builds images with plain `docker` commands. | Third-party actions. | Fewer parties that can touch the deployment secrets. |
+| 2026-12-24 | Remove the hard-coded Supabase host from `next.config.ts`. | Keep it as a default. | Every installation would fetch images from a project its owner does not control. The variables for it already exist. |
+| 2026-12-24 | `test-login.sh` becomes `scripts/smoke-test.sh`. | Fix it. | It had a live address as its default and printed session tokens. |

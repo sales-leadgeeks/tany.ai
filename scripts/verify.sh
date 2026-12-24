@@ -3,6 +3,7 @@
 # Run the same quality gates as CI.
 #
 # Usage: scripts/verify.sh [docs|backend|frontend|e2e|all]   (default: all)
+#        scripts/stack-test.sh checks the container images; it needs Docker.
 #
 #   POSTGRES_URL   Server for the database integration tests. Without it those
 #                  tests are skipped, so set it before trusting a green run.
@@ -19,6 +20,10 @@ docs() {
   cd "$root"
   step "documentation links"
   python3 scripts/check-doc-links.py
+  if command -v shellcheck >/dev/null; then
+    step "shellcheck"
+    shellcheck scripts/*.sh
+  fi
 }
 
 backend() {

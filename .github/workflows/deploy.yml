@@ -1,0 +1,191 @@
+name: Deploy
+
+# Deploys a commit of main after its CI run succeeded, or an earlier one by hand.
+# Without the secrets below there is nothing to deploy to, and the run ends
+# green. docs/DEPLOYMENT.md explains how to set it up.
+#
+#   API  DEPLOY_SSH_HOST, DEPLOY_SSH_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+#   Site VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID. Without them the site
+#        runs next to the API.
+#
+# Repository variables: SITE_URL, API_URL, and optionally DEPLOY_PATH.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit of main to deploy, for example to go back to an earlier one
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  VERCEL_CLI: vercel@69
+
+jobs:
+  plan:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.commit.outputs.sha }}
+      api: ${{ steps.targets.outputs.api }}
+      vercel: ${{ steps.targets.outputs.vercel }}
+    steps:
+      - name: Find the deployment targets
+        id: targets
+        env:
+          SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [ -z "$SITE_URL" ] || [ -z "$API_URL" ]; then
+            echo "::notice::The variables SITE_URL and API_URL are not set; nothing is deployed."
+            exit 0
+          fi
+          if [ -n "$SSH_HOST" ] && [ -n "$SSH_USER" ] && [ -n "$SSH_KEY" ] && [ -n "$KNOWN_HOSTS" ]; then
+            echo "api=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The DEPLOY_* secrets are not complete; the API is not deployed."
+          fi
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
+            echo "vercel=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Resolve the commit
+        id: commit
+        env:
+          REQUESTED: ${{ github.event.workflow_run.head_sha || inputs.commit }}
+        run: |
+          sha=$(git rev-parse --verify --end-of-options "$REQUESTED^{commit}")
+          # Only code that was reviewed and tested on main.
+          git merge-base --is-ancestor "$sha" origin/main
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  api:
+    needs: plan
+    if: needs.plan.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGES: ghcr.io/${{ github.repository }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
+      WITH_SITE: ${{ needs.plan.outputs.vercel != 'true' }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+
+      - name: Build and push the images
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          AVATAR_ALLOWED_HOSTS: ${{ vars.AVATAR_ALLOWED_HOSTS }}
+        run: |
+          IMAGES="${IMAGES,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker build -t "$IMAGES/api:$COMMIT" backend
+          docker push "$IMAGES/api:$COMMIT"
+          echo "API_IMAGE=$IMAGES/api:$COMMIT" > images.env
+          if [ "$WITH_SITE" = true ]; then
+            docker build -t "$IMAGES/web:$COMMIT" \
+              --build-arg NEXT_PUBLIC_API_URL="$API_URL" --build-arg NEXT_PUBLIC_SITE_URL="$SITE_URL" \
+              --build-arg AVATAR_ALLOWED_HOSTS="$AVATAR_ALLOWED_HOSTS" .
+            docker push "$IMAGES/web:$COMMIT"
+            echo "WEB_IMAGE=$IMAGES/web:$COMMIT" >> images.env
+          fi
+
+      - name: Start the new version
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.DEPLOY_PATH || '/opt/tanyai' }}
+        run: |
+          # shellcheck disable=SC2029  # the variables belong to this side
+          install -d -m 700 ~/.ssh
+          install -m 600 /dev/null ~/.ssh/deploy
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          options=(-i ~/.ssh/deploy -o StrictHostKeyChecking=yes -o BatchMode=yes)
+          # The settings on the server, .env and api.env, stay as they are.
+          scp "${options[@]}" -r deploy/compose.yml deploy/caddy images.env "$SSH_USER@$SSH_HOST:$TARGET/"
+          echo "$TOKEN" | ssh "${options[@]}" "$SSH_USER@$SSH_HOST" "docker login ghcr.io -u '$ACTOR' --password-stdin"
+          ssh "${options[@]}" "$SSH_USER@$SSH_HOST" "
+            set -eu
+            cd '$TARGET'
+            docker compose --env-file .env --env-file images.env pull --quiet
+            docker compose --env-file .env --env-file images.env up --detach --remove-orphans --wait --wait-timeout 180
+            docker logout ghcr.io
+            docker image prune --force --filter until=336h
+          "
+
+  site:
+    needs: [plan, api]
+    # Also when only the site has a target; never after the API failed.
+    if: ${{ !cancelled() && needs.plan.outputs.vercel == 'true' && needs.api.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      # The project's root directory on Vercel is "frontend".
+      - run: npx --yes "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
+      - run: npx --yes "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
+      - run: npx --yes "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+  check:
+    needs: [plan, api, site]
+    if: ${{ !cancelled() && !failure() && (needs.api.result == 'success' || needs.site.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+      - name: Smoke test
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          API_URL: ${{ vars.API_URL }}
+        run: scripts/smoke-test.sh "$SITE_URL" "$API_URL"

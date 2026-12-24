@@ -1,0 +1,17 @@
+{$API_DOMAIN} {
+	# For operators, who reach them inside the network.
+	@internal path /metrics /healthz
+	respond @internal 404
+
+	encode zstd gzip
+	header -Server
+	reverse_proxy {
+		# Asks for all instances, so `--scale api=2` needs no change here.
+		dynamic a api 8080 {
+			refresh 5s
+		}
+		# Bridges the moment in which an instance is replaced.
+		lb_try_duration 10s
+		fail_duration 5s
+	}
+}
