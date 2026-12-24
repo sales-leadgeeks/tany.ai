@@ -64,10 +64,10 @@ See the first unchecked item.
 ## Phase 3: Security and reliability
 
 - [ ] P3-01: ASVS L2-style review recorded in `docs/SECURITY-REVIEW.md`; findings fixed.
-- [ ] P3-02: Refresh-token rotation with reuse detection.
-- [ ] P3-03: Logout everywhere.
-- [ ] P3-04: Admin password change with current-password confirmation.
-- [ ] P3-05: Login brute-force protection (lockout or backoff per account).
+- [x] P3-02: Refresh-token rotation with reuse detection.
+- [x] P3-03: Logout everywhere.
+- [x] P3-04: Admin password change with current-password confirmation.
+- [x] P3-05: Login brute-force protection (lockout or backoff per account).
 - [ ] P3-06: Every backend handler validates its input.
 - [ ] P3-07: Uploads enforce type and size by sniffing content; SVG off unless sanitized.
 - [ ] P3-08: API security headers and strict CORS from config.
@@ -178,3 +178,7 @@ One line per completed item: date, commit, how it was verified.
 - 2026-12-24 P2-18 (77f1b83): e2e: title, description, canonical link, JSON-LD, share image, robots, sitemap
 - 2026-12-24 P2-19 (77f1b83): e2e with JavaScript disabled and with reduced motion
 - 2026-12-24 P2-20 (77f1b83): AvatarImage unit test; the seed no longer has dead image URLs
+- 2026-12-24 P3-02 (514b7cd): integration tests on PostgreSQL for rotation, parallel requests, reuse and the session limit; real browser run with 1-minute tokens
+- 2026-12-24 P3-03 (514b7cd): handler tests; e2e: a second device lands on the login form
+- 2026-12-24 P3-04 (024113c): handler tests and e2e with wrong, weak and valid passwords
+- 2026-12-24 P3-05 (514b7cd): integration tests for lock, back-off, cap, reset and 40 parallel attempts
