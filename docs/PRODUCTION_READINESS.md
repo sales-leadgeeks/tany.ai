@@ -26,17 +26,17 @@ See the first unchecked item.
 
 ## Phase 1: Documentation truth
 
-- [ ] P1-01: OpenAPI covers chat stream and sessions — every registered route is in `docs/openapi.yaml`, enforced by a test.
-- [ ] P1-02: PII claim is true — PRD wording matches behaviour; `docs/DATA-PRIVACY.md` lists PII, storage, retention and deletion.
-- [ ] P1-03: `docs/DATA-MODEL.md` — every table with purpose, owner, relationships and PII columns.
-- [ ] P1-04: One ADR set — `docs/ADRs.md` merged into `docs/ADR/` with unique numbers and an index.
-- [ ] P1-05: One PRD — `PRD.md` and `docs/PRD.md` merged.
-- [ ] P1-06: Rollback documented — `docs/DEPLOYMENT.md` covers app rollback and down-migrations, tested commands only.
-- [ ] P1-07: `SECURITY.md` — auth model, secrets, session scoping, authorization table, vulnerability reporting.
-- [ ] P1-08: CHANGELOG and ROADMAP refreshed — v1.4 and v1.5 work recorded, SSE and sessions ticked.
-- [ ] P1-09: Citation artifacts removed — no `【F:` markers left in the repo.
-- [ ] P1-10: AGENTS.md accurate — mock path, versions and commands are correct.
-- [ ] P1-11: No broken links — a link check over every Markdown file passes in CI.
+- [x] P1-01: OpenAPI covers chat stream and sessions — every registered route is in `docs/openapi.yaml`, enforced by a test.
+- [x] P1-02: PII claim is true — PRD wording matches behaviour; `docs/DATA-PRIVACY.md` lists PII, storage, retention and deletion.
+- [x] P1-03: `docs/DATA-MODEL.md` — every table with purpose, owner, relationships and PII columns.
+- [x] P1-04: One ADR set — `docs/ADRs.md` merged into `docs/ADR/` with unique numbers and an index.
+- [x] P1-05: One PRD — `PRD.md` and `docs/PRD.md` merged.
+- [x] P1-06: Rollback documented — `docs/DEPLOYMENT.md` covers app rollback and down-migrations, tested commands only.
+- [x] P1-07: `SECURITY.md` — auth model, secrets, session scoping, authorization table, vulnerability reporting.
+- [x] P1-08: CHANGELOG and ROADMAP refreshed — v1.4 and v1.5 work recorded, SSE and sessions ticked.
+- [x] P1-09: Citation artifacts removed — no `【F:` markers left in the repo.
+- [x] P1-10: AGENTS.md accurate — mock path, versions and commands are correct.
+- [x] P1-11: No broken links — a link check over every Markdown file passes in CI.
 
 ## Phase 2: UX completion
 
@@ -75,7 +75,7 @@ See the first unchecked item.
 - [ ] P3-10: Chat abuse protection — per-session and per-client limits without raw IPs, input and context caps.
 - [ ] P3-11: Context timeouts everywhere; graceful shutdown drains SSE streams and jobs.
 - [ ] P3-12: Idempotent jobs that survive a restart of the job manager.
-- [ ] P3-13: Data retention job for chat history and analytics, configurable and documented.
+- [x] P3-13: Data retention job for chat history and analytics, configurable and documented.
 - [ ] P3-14 **(found)**: Chat sessions have a real per-visitor owner; list, read, rename and delete are scoped to it.
 - [ ] P3-15: Production CSP — strict on every page, no `unsafe-inline` scripts on login.
 
@@ -145,3 +145,15 @@ One line per completed item: date, commit, how it was verified.
 - 2026-12-24 P0-06 (cf0f4bb): gofmt -l prints nothing
 - 2026-12-24 P0-07 (cf0f4bb,e036aab): govulncheck and npm audit report 0 vulnerabilities
 - 2026-12-24 P0-08 (6f8b545): e2e signs in through the form over plain HTTP
+- 2026-12-24 P1-01 (0b9fc02): TestOpenAPIMatchesRoutes compares spec and registered routes
+- 2026-12-24 P1-02 (0b9fc02): retention tests on Postgres; no IP in analytics or logs
+- 2026-12-24 P1-03 (0b9fc02): tables checked against the migrations
+- 2026-12-24 P1-04 (c03caa6): 12 records with unique numbers and an index
+- 2026-12-24 P1-05 (c03caa6): docs/PRD.md is the only PRD
+- 2026-12-24 P1-06 (c03caa6): ran migrate-down, backup, createdb and pg_restore locally
+- 2026-12-24 P1-07 (c03caa6): access table checked against server.go
+- 2026-12-24 P1-08 (c03caa6): rewritten from git history
+- 2026-12-24 P1-09 (c03caa6): grep finds no markers
+- 2026-12-24 P1-10 (c03caa6): paths and commands checked
+- 2026-12-24 P1-11 (e0e46d7): scripts/check-doc-links.py: 0 broken links
+- 2026-12-24 P3-13 (0b9fc02): four retention tests on Postgres
