@@ -32,3 +32,4 @@ backend/dist/
 graphify-out/
 .agents/
 .codex/
+/tmp/

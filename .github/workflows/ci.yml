@@ -2,18 +2,33 @@ name: CI
 
 on:
   push:
-    branches: ["main", "master", "develop"]
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Every commit on main keeps its own result; superseded PR runs are cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: "22"
 
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
     env:
       POSTGRES_URL: postgres://postgres:postgres@localhost:5432/tanyai_test?sslmode=disable
       APP_ENV: ci
     services:
       postgres:
-        image: postgres:16
+        image: pgvector/pgvector:pg16
         ports:
           - 5432:5432
         env:
@@ -23,48 +38,36 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
-          go-version: "1.24"
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
-      - name: Cache Go modules
-        uses: actions/cache@v3
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: ${{ runner.os }}-go-${{ hashFiles('backend/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-go-
-
-      - name: Download modules
-        run: go mod download
-        working-directory: backend
-
-      - name: Go fmt check
+      - name: gofmt
         run: |
-          fmt_out=$(gofmt -l .)
-          if [ -n "$fmt_out" ]; then
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
             echo "Go files need formatting:" >&2
-            echo "$fmt_out" >&2
+            echo "$unformatted" >&2
             exit 1
           fi
-        working-directory: backend
 
-      - name: Go vet
+      - name: go vet
         run: go vet ./...
-        working-directory: backend
 
-      - name: Go test
-        run: go test ./... -coverprofile=coverage.out
-        working-directory: backend
+      - name: Apply migrations
+        run: go run ./cmd/migrate up
 
-      - name: Go build
+      - name: go test
+        run: go test ./... -race -count=1 -coverpkg=./internal/... -coverprofile=coverage.out
+
+      - name: go build
         run: go build ./...
-        working-directory: backend
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
       - name: Upload backend coverage
         if: always()
@@ -72,76 +75,71 @@ jobs:
         with:
           name: backend-coverage
           path: backend/coverage.out
+          if-no-files-found: ignore
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Cache npm
-        uses: actions/cache@v3
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-npm-${{ hashFiles('frontend/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-npm-
-
-      - name: Install dependencies
-        run: npm ci
-        working-directory: frontend
-
-      - name: Lint
-        run: npm run lint
-        working-directory: frontend
-
-      - name: Test
-        run: npm test -- --run
-        working-directory: frontend
-
-      - name: Build
-        run: npm run build
-        working-directory: frontend
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
 
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs: frontend
+    defaults:
+      run:
+        working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Cache npm
-        uses: actions/cache@v3
+      - run: npm ci
+
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: browsers
+        uses: actions/cache@v4
         with:
-          path: ~/.npm
-          key: ${{ runner.os }}-npm-${{ hashFiles('frontend/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-npm-
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
-      - name: Install dependencies
-        run: npm ci
-        working-directory: frontend
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
 
-      - name: Setup Playwright
-        run: npx playwright install --with-deps
-        working-directory: frontend
+      - name: Install Chromium system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
-      - name: Run e2e tests
-        env:
-          CI: "1"
-        run: npm run test:e2e
-        working-directory: frontend
+      - run: npm run test:e2e
 
       - name: Upload test reports
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: frontend-e2e-results

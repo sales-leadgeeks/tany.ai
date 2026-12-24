@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: dev api web migrate seed backend-test backend-build frontend-lint frontend-test frontend-build external-sync
+.PHONY: dev api web migrate seed backend-test backend-build frontend-lint frontend-test frontend-build external-sync verify migrate-down
 
 dev:
 	@echo "Starting tany.ai API and web app..."
@@ -37,3 +37,11 @@ frontend-build:
 
 external-sync:
 	@cd backend && make external-sync
+
+# Every CI gate; scripts/verify.sh takes backend, frontend or e2e for one part.
+verify:
+	@scripts/verify.sh
+
+# Roll back the last migration (STEPS=n for more).
+migrate-down:
+	@cd backend && make migrate-down STEPS=$(or $(STEPS),1)
