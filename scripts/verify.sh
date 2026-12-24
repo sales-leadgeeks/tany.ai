@@ -2,7 +2,7 @@
 #
 # Run the same quality gates as CI.
 #
-# Usage: scripts/verify.sh [backend|frontend|e2e|all]   (default: all)
+# Usage: scripts/verify.sh [docs|backend|frontend|e2e|all]   (default: all)
 #
 #   POSTGRES_URL   Server for the database integration tests. Without it those
 #                  tests are skipped, so set it before trusting a green run.
@@ -14,6 +14,12 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 target="${1:-all}"
 
 step() { printf '\n==> %s\n' "$*"; }
+
+docs() {
+  cd "$root"
+  step "documentation links"
+  python3 scripts/check-doc-links.py
+}
 
 backend() {
   cd "$root/backend"
@@ -52,8 +58,8 @@ e2e() {
 }
 
 case "$target" in
-  backend|frontend|e2e) "$target" ;;
-  all) (backend); (frontend); (e2e) ;;
+  docs|backend|frontend|e2e) "$target" ;;
+  all) (docs); (backend); (frontend); (e2e) ;;
   *) printf 'unknown target: %s\n' "$target" >&2; exit 2 ;;
 esac
 printf '\nAll %s gates passed.\n' "$target"

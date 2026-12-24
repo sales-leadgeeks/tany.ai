@@ -17,6 +17,13 @@ env:
   NODE_VERSION: "22"
 
 jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/check-doc-links.py
+
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
