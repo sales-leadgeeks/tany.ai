@@ -1774,10 +1774,11 @@ paths:
       operationId: uploadImage
       summary: Upload an image
       description: |
-        Accepts a multipart form with a required `file` field. The default
-        allowed media types are JPEG, PNG, WebP, and SVG; SVG is disabled by
-        default and all upload limits are configurable through environment
-        variables.
+        Accepts a multipart form with a required `file` field: JPEG, PNG or WebP
+        by default (`UPLOAD_ALLOWED_MIME`), 5 MB at most (`UPLOAD_MAX_MB`) and up
+        to 24 megapixels. The type is detected from the content, and the image has
+        to decode. SVG is rejected unless `ALLOW_SVG=true`; then only shapes, text
+        and paint are kept.
       security:
         - BearerAuth: []
       requestBody:

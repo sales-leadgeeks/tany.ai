@@ -64,6 +64,9 @@ tagged.
 - `npm ci` failed because the lockfile was out of sync.
 
 ### Security
+- Uploaded files must decode as an image and stay below 24 megapixels. A file
+  with unknown content used to be accepted under the type the client claimed.
+  When SVG is enabled, it is rebuilt from an allowlist of elements.
 - The API validates every request body itself and names the fields that are
   wrong. Links must be `http` or `https`, bodies are limited to 256 KiB, and a
   client can no longer create a second profile by sending an ID.

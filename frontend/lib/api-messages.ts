@@ -15,6 +15,8 @@ const API_MESSAGES: [RegExp, string][] = [
   [/^unsupported media type$/, "Tipe file ini tidak didukung."],
   [/^content type mismatch$/, "Isi file tidak sesuai dengan tipenya."],
   [/^svg uploads are disabled$/, "File SVG tidak diizinkan."],
+  [/^file is (empty|not a valid image)$/, "File ini bukan gambar yang valid."],
+  [/^image dimensions are too large$/, "Dimensi gambar terlalu besar. Perkecil dulu gambarnya."],
   [/^file exceeds \d+ bytes$/, "Ukuran file terlalu besar."],
   [/^(internal server error|login failed|session request failed|failed to .+)$/, "Server sedang bermasalah. Coba lagi sebentar lagi."],
 ];

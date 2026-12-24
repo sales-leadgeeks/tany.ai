@@ -153,8 +153,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	uploadsLogger := log.New(os.Stdout, "", 0)
-	uploadsHandler := adminhandlers.NewUploadsHandler(objectStore, cfg.Upload, uploadsLogger)
+	uploadsHandler := adminhandlers.NewUploadsHandler(objectStore, cfg.Upload)
 	uploadLimiter := auth.NewRateLimiter(cfg.UploadRateLimitPerMin, cfg.UploadRateLimitBurst, 10*time.Minute)
 	authHandler := authhandlers.NewHandler(authhandlers.Config{
 		Users:             userRepo,

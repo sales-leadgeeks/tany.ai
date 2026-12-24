@@ -76,8 +76,9 @@ the example files contain placeholders.
 
 - **SSRF:** The external sync fetches only HTTPS URLs on allowlisted domains
   that resolve to public addresses, and re-checks every redirect.
-- **Uploads:** Admin only; size limit, type detected from content, SVG rejected
-  by default.
+- **Uploads:** Admin only, with size and pixel limits. The type comes from the
+  content, the image has to decode, and the stored name is random. SVG is
+  rejected by default; when enabled, it is rebuilt from an allowlist of elements.
 - **Browser:** Nonce-based Content Security Policy, HSTS, no framing.
 - **CORS:** Exact origins from `FRONTEND_ORIGIN`.
 - **Client addresses:** `X-Forwarded-For` is ignored, so it cannot be used to

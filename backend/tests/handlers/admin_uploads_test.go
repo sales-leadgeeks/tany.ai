@@ -3,8 +3,9 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"image"
+	"image/png"
 	"io"
-	"log"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -229,7 +230,7 @@ func setupUploadRouter(t *testing.T, store storage.ObjectStorage, policy config.
 	tokenService, err := appauth.NewTokenService("this_is_a_super_secret_for_tests_1234567890", time.Hour, time.Hour)
 	require.NoError(t, err)
 
-	handler := admin.NewUploadsHandler(store, policy, log.New(io.Discard, "", 0))
+	handler := admin.NewUploadsHandler(store, policy)
 
 	router := gin.New()
 	group := router.Group("/api/admin", middleware.Authn(tokenService, anySession{}), middleware.AuthzAdmin())
@@ -267,17 +268,11 @@ func multipartBody(t *testing.T, field, filename string, content []byte, content
 }
 
 func pngBytes() []byte {
-	return append([]byte{
-		0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-		0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-		0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
-		0xde, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
-		0x54, 0x08, 0xd7, 0x63, 0x60, 0x00, 0x00, 0x00,
-		0x02, 0x00, 0x01, 0xe2, 0x26, 0x05, 0x9b, 0x00,
-		0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
-		0x42, 0x60, 0x82,
-	}, []byte{}...)
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		panic(err)
+	}
+	return buf.Bytes()
 }
 
 func mustAdminToken(t *testing.T, tokens *appauth.TokenService) string {
