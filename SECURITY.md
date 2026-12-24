@@ -15,8 +15,8 @@ Only the latest release on `main` receives security fixes.
 | `GET /livez`, `/readyz`, `/healthz` | Yes | Yes |
 | `GET /api/v1/knowledge-base` | Yes, rate limited | Yes |
 | `POST /api/v1/chat`, `/api/v1/chat/stream` | Yes, rate limited | Yes |
-| `/api/v1/chats/{id}` (read, rename, delete) | Only with the conversation ID, a random UUID that acts as a capability | Same |
-| `GET /api/v1/chats` | Always empty: conversations have no owner yet | Same |
+| `/api/v1/chats`, `/api/v1/chats/{id}` | Only conversations of the caller's visitor token; anything else is `404` | Same. The admin reads every conversation through `/api/admin/chats` |
+| `POST /api/v1/leads` | Yes, rate limited | Yes |
 | `/api/auth/*` | Yes; login is rate limited | Yes |
 | `/api/admin/*` | No (`401`) | Yes. A valid token without the `admin` role gets `403` |
 
@@ -35,6 +35,13 @@ to redirect early; the API is the boundary.
   JavaScript. They are `Secure` in production.
 
 [ADR-004](docs/ADR/004-jwt-bff-auth.md) explains the design and its limits.
+
+## Visitor conversations
+
+Visitors have no account. Their browser generates a random token and sends it as
+`X-Visitor-Token`; the server stores its SHA-256 hash as the owner of each
+conversation. Conversations created before this existed have no owner and are
+claimed by the first browser that presents both the conversation ID and a token.
 
 ## Secrets
 

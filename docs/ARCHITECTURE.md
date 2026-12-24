@@ -107,9 +107,9 @@ flowchart TD
 
 ### API Routes
 - **Health:** `/healthz`, `/livez`, `/readyz`.
-- **Public:** `POST /api/v1/chat` and `POST /api/v1/chat/stream` (SSE; both rate limited, with multi-turn memory via `chatId`), `GET /api/v1/knowledge-base` (ETag cached), and anonymous chat sessions under `/api/v1/chats` (create, rename, delete, get messages; the list is empty until sessions have an owner).
+- **Public:** `POST /api/v1/chat` and `POST /api/v1/chat/stream` (SSE; both rate limited, with multi-turn memory via `chatId`), `GET /api/v1/knowledge-base` (ETag cached), and the visitor's own conversations under `/api/v1/chats`, and contact requests with `POST /api/v1/leads`.
 - **Auth:** `/api/auth/login`, `/api/auth/refresh`, `/api/auth/logout`.
-- **Admin (JWT + Admin Role):** Profile, Skills, Services, Projects CRUD; External Integration Sync; Personalization Tuning; Analytics; Uploads.
+- **Admin (JWT + Admin Role):** Leads and chat logs with CSV export; Profile, Skills, Services, Projects CRUD; External Integration Sync; Personalization Tuning; Analytics; Uploads.
 - The full contract, including request/response schemas, is in [`openapi.yaml`](openapi.yaml).
 
 ## Frontend Architecture

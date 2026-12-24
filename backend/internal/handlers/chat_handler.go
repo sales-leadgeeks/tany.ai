@@ -25,6 +25,21 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/services/prompt"
 )
 
+const (
+	// chatMaxOutputTokens caps the model output for every chat generation call.
+	chatMaxOutputTokens = 2048
+	chatTemperature     = 0.7
+	// chatMemoryTurns is how many earlier turns are loaded; the prompt builder
+	// keeps as many of them as fit.
+	chatMemoryTurns = 6
+
+	maxChatBodyBytes int64 = 64 << 10
+	// recordTimeout bounds writes that must finish after the visitor has left.
+	recordTimeout = 5 * time.Second
+
+	chatApology = "Maaf, terjadi kendala saat memproses pesan. Silakan coba lagi."
+)
+
 // KnowledgeService defines the behaviour required from a knowledge base provider.
 type KnowledgeService interface {
 	Get(ctx context.Context) (kb.KnowledgeBase, string, bool, error)
@@ -35,24 +50,31 @@ type analyticsRecorder interface {
 	RecordChat(ctx context.Context, input analytics.RecordChatInput) error
 }
 
-// ChatHandler exposes HTTP handlers for chat and knowledge base endpoints.
-// chatMaxOutputTokens caps the model output for every chat generation call.
-const chatMaxOutputTokens = 2048
-
-type ChatHandler struct {
-	knowledge    KnowledgeService
-	history      repos.ChatHistoryRepository
-	modelName    string
-	provider     ai.Provider
-	providerName string
-	analytics    analyticsRecorder
-	personalizer personalizationProvider
-	sessions     repos.SessionRepository
-	maxTurns     int
-}
-
 type personalizationProvider interface {
 	Personalize(ctx context.Context, question string) (embedding.PersonalizationResult, error)
+}
+
+// ChatHandlerConfig lists the dependencies of ChatHandler. Knowledge and
+// Provider are required; the rest switches a feature off when nil.
+type ChatHandlerConfig struct {
+	Knowledge    KnowledgeService
+	Provider     ai.Provider
+	ProviderName string
+	ModelName    string
+	History      repos.ChatHistoryRepository
+	Sessions     repos.SessionRepository
+	Analytics    analyticsRecorder
+	Personalizer personalizationProvider
+}
+
+// ChatHandler exposes HTTP handlers for chat and knowledge base endpoints.
+type ChatHandler struct {
+	cfg ChatHandlerConfig
+}
+
+// NewChatHandler constructs a ChatHandler.
+func NewChatHandler(cfg ChatHandlerConfig) *ChatHandler {
+	return &ChatHandler{cfg: cfg}
 }
 
 // ChatRequest represents the incoming chat payload.
@@ -61,205 +83,356 @@ type ChatRequest struct {
 	ChatID   string `json:"chatId"`
 }
 
-const maxChatBodyBytes int64 = 64 << 10
-
 // ChatResponse contains the assistant reply and metadata returned to clients.
 type ChatResponse struct {
 	ChatID string `json:"chatId"`
 	Answer string `json:"answer"`
 	Model  string `json:"model"`
+	// Fallback is true when the AI provider failed and the answer was built from
+	// the knowledge base alone. Clients can offer a retry.
+	Fallback bool `json:"fallback"`
 }
 
-// NewChatHandler constructs a ChatHandler with the provided dependencies.
-func NewChatHandler(knowledge KnowledgeService, history repos.ChatHistoryRepository, modelName string, provider ai.Provider, providerName string, analytics analyticsRecorder, personalizer personalizationProvider, sessions repos.SessionRepository) *ChatHandler {
-	return &ChatHandler{
-		knowledge:    knowledge,
-		history:      history,
-		modelName:    modelName,
-		provider:     provider,
-		providerName: providerName,
-		analytics:    analytics,
-		personalizer: personalizer,
-		sessions:     sessions,
-		maxTurns:     6,
+// streamEvent is the JSON payload of one Server-Sent Event.
+type streamEvent struct {
+	Text     string `json:"text"`
+	Done     bool   `json:"done"`
+	ChatID   string `json:"chatId,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Fallback bool   `json:"fallback,omitempty"`
+}
+
+// exchange is one question on its way to an answer.
+type exchange struct {
+	chatID          uuid.UUID
+	resumed         bool
+	question        string
+	base            kb.KnowledgeBase
+	cacheHit        bool
+	personalization embedding.PersonalizationResult
+	request         ai.Request
+	promptHash      string
+	promptRunes     int
+	started         time.Time
+}
+
+// outcome is how an exchange ended.
+type outcome struct {
+	answer string
+	// err is a provider failure. A visitor who leaves early is not one.
+	err      error
+	streamed bool
+}
+
+// HandleChat answers a question with a single JSON response.
+func (h *ChatHandler) HandleChat(c *gin.Context) {
+	ex, ok := h.begin(c)
+	if !ok {
+		return
+	}
+	resp, err := h.cfg.Provider.Generate(c.Request.Context(), ex.request)
+	answer := strings.TrimSpace(resp.Text)
+	if err == nil && answer == "" {
+		err = errEmptyAnswer
+	}
+	if err != nil {
+		answer = fallbackAnswer(ex)
+	}
+	h.finish(c, ex, outcome{answer: answer, err: err})
+
+	c.JSON(http.StatusOK, ChatResponse{
+		ChatID:   ex.chatID.String(),
+		Answer:   answer,
+		Model:    h.cfg.ModelName,
+		Fallback: err != nil,
+	})
+}
+
+// HandleChatStream answers a question with Server-Sent Events.
+func (h *ChatHandler) HandleChatStream(c *gin.Context) {
+	ex, ok := h.begin(c)
+	if !ok {
+		return
+	}
+
+	header := c.Writer.Header()
+	header.Set("Content-Type", "text/event-stream")
+	header.Set("Cache-Control", "no-cache, no-transform")
+	header.Set("Connection", "keep-alive")
+	// Reverse proxies such as nginx would otherwise hold the stream back.
+	header.Set("X-Accel-Buffering", "no")
+	c.Status(http.StatusOK)
+
+	send := func(event streamEvent) {
+		payload, _ := json.Marshal(event)
+		_, _ = c.Writer.WriteString("data: " + string(payload) + "\n\n")
+		c.Writer.Flush()
+	}
+
+	text, err := h.stream(c.Request.Context(), ex, func(part string) { send(streamEvent{Text: part}) })
+	result := outcome{answer: text, streamed: true}
+	switch {
+	case c.Request.Context().Err() != nil:
+		// The visitor left. Keep what they saw; there is nobody to answer.
+		if text != "" {
+			h.finish(c, ex, result)
+		}
+		return
+	case err != nil && text != "":
+		// Store only the apology: half an answer would confuse later turns.
+		send(streamEvent{Text: "\n\n" + chatApology})
+		result.answer, result.err = chatApology, err
+	case err != nil:
+		result.answer, result.err = fallbackAnswer(ex), err
+		send(streamEvent{Text: result.answer})
+	}
+	send(streamEvent{Done: true, ChatID: ex.chatID.String(), Model: h.cfg.ModelName, Fallback: err != nil})
+	h.finish(c, ex, result)
+}
+
+var errEmptyAnswer = errors.New("provider returned an empty answer")
+
+// stream forwards text to emit and returns everything that was sent.
+func (h *ChatHandler) stream(ctx context.Context, ex *exchange, emit func(string)) (string, error) {
+	provider, ok := h.cfg.Provider.(ai.StreamProvider)
+	if !ok {
+		resp, err := h.cfg.Provider.Generate(ctx, ex.request)
+		text := strings.TrimSpace(resp.Text)
+		if err == nil && text == "" {
+			err = errEmptyAnswer
+		}
+		if err != nil {
+			return "", err
+		}
+		emit(text)
+		return text, nil
+	}
+
+	chunks, err := provider.StreamGenerate(ctx, ex.request)
+	if err != nil {
+		return "", err
+	}
+	var text strings.Builder
+	for {
+		select {
+		case <-ctx.Done():
+			return text.String(), ctx.Err()
+		case chunk, open := <-chunks:
+			if chunk.Text != "" {
+				text.WriteString(chunk.Text)
+				emit(chunk.Text)
+			}
+			switch {
+			case chunk.Err != nil:
+				return text.String(), chunk.Err
+			case chunk.Done:
+				if chunk.FinishReason != "" && chunk.FinishReason != "STOP" {
+					slog.Warn("chat_stream_finish_reason", "finish_reason", chunk.FinishReason, "chat_id", ex.chatID.String())
+				}
+				if strings.TrimSpace(text.String()) == "" {
+					return "", errEmptyAnswer
+				}
+				return text.String(), nil
+			case !open:
+				return text.String(), ai.ErrStreamIncomplete
+			}
+		}
 	}
 }
 
-// HandleChat processes the chat question and stores the interaction history.
-func (h *ChatHandler) HandleChat(c *gin.Context) {
+// begin validates the request and gathers everything needed to answer it. On
+// failure it has already written the error response.
+func (h *ChatHandler) begin(c *gin.Context) (*exchange, bool) {
+	ctx := c.Request.Context()
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxChatBodyBytes)
 	var payload ChatRequest
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid chat request", nil)
-		return
+		return nil, false
 	}
-	payload.Question = strings.TrimSpace(payload.Question)
-	if payload.Question == "" {
+	ex := &exchange{question: strings.TrimSpace(payload.Question), started: time.Now()}
+	if ex.question == "" {
 		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "question field is required", nil)
-		return
+		return nil, false
 	}
-	if utf8.RuneCountInString(payload.Question) > prompt.MaxQuestionRunes {
+	if utf8.RuneCountInString(ex.question) > prompt.MaxQuestionRunes {
 		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "question is too long", nil)
-		return
+		return nil, false
 	}
-
-	base, _, cacheHit, err := h.knowledge.Get(c.Request.Context())
-	if err != nil {
-		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load knowledge base", nil)
-		return
-	}
-	c.Set("kb_cache_hit", cacheHit)
-	c.Set("model", h.modelName)
-
-	personalization := embedding.PersonalizationResult{}
-	if h.personalizer != nil {
-		if result, err := h.personalizer.Personalize(c.Request.Context(), payload.Question); err != nil {
-			slog.Warn("personalization_lookup_failed", "error", err)
-		} else {
-			personalization = result
-		}
-	}
-
-	chatID := uuid.New()
-	var history []models.ChatHistory
-	if payload.ChatID != "" && h.history != nil {
-		parsed, err := uuid.Parse(payload.ChatID)
-		if err != nil {
+	var requested uuid.UUID
+	if payload.ChatID != "" {
+		var err error
+		if requested, err = uuid.Parse(payload.ChatID); err != nil {
 			httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "chatId must be a valid UUID", nil)
-			return
-		}
-		chatID = parsed
-		history, _ = h.history.ListRecentByChat(c.Request.Context(), chatID, h.maxTurns)
-
-		if h.sessions != nil {
-			_ = h.sessions.Touch(c.Request.Context(), chatID)
-		}
-	} else if payload.ChatID == "" && h.sessions != nil {
-		title := payload.Question
-		if len(title) > 60 {
-			title = string([]rune(title)[:60]) + "..."
-		}
-
-		_, _ = h.sessions.CreateWithID(c.Request.Context(), models.ChatSession{
-			ID:    chatID,
-			Title: title,
-		})
-	}
-
-	var turns []prompt.ChatTurn
-	if len(history) > 0 {
-		turns = make([]prompt.ChatTurn, len(history))
-		for i, h := range history {
-			turns[i] = prompt.ChatTurn{Question: h.UserInput, Answer: h.ResponseText}
+			return nil, false
 		}
 	}
 
-	promptText := prompt.BuildMultiTurnPrompt(base, payload.Question, personalization, turns)
-	answer := ""
-	promptHash := sha256.Sum256([]byte(promptText))
-	promptLength := len([]rune(promptText))
+	var err error
+	if ex.base, _, ex.cacheHit, err = h.cfg.Knowledge.Get(ctx); err != nil {
+		slog.Error("knowledge_base_failed", "error", err)
+		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load knowledge base", nil)
+		return nil, false
+	}
+	if err := h.openSession(ctx, ex, requested, visitorOwner(c)); err != nil {
+		slog.Error("chat_session_failed", "error", err)
+		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to open chat session", nil)
+		return nil, false
+	}
 
-	c.Set("chat_id", chatID.String())
-	c.Set("prompt_length", promptLength)
-
-	started := time.Now()
-	var providerErr error
-	if h.provider != nil {
-		resp, err := h.provider.Generate(c.Request.Context(), ai.Request{
-			Prompt:      promptText,
-			MaxTokens:   chatMaxOutputTokens,
-			Temperature: 0.7, // Matched with Gemini provider
-		})
+	var history []prompt.Turn
+	if ex.resumed && h.cfg.History != nil {
+		rows, err := h.cfg.History.ListRecentByChat(ctx, ex.chatID, chatMemoryTurns)
 		if err != nil {
-			providerErr = err
-		} else {
-			answer = strings.TrimSpace(resp.Text)
+			slog.Warn("chat_memory_failed", "error", err, "chat_id", ex.chatID.String())
+		}
+		for _, row := range rows {
+			history = append(history, prompt.Turn{Question: row.UserInput, Answer: row.ResponseText})
+		}
+	}
+	if h.cfg.Personalizer != nil {
+		if ex.personalization, err = h.cfg.Personalizer.Personalize(ctx, ex.question); err != nil {
+			slog.Warn("personalization_lookup_failed", "error", err)
+			ex.personalization = embedding.PersonalizationResult{}
 		}
 	}
 
-	if answer == "" {
-		answer = prompt.SummarizeForHuman(payload.Question, base)
+	ex.request = prompt.Build(prompt.Input{
+		Knowledge:       ex.base,
+		Question:        ex.question,
+		Personalization: ex.personalization,
+		History:         history,
+	})
+	ex.request.MaxTokens = chatMaxOutputTokens
+	ex.request.Temperature = chatTemperature
+	ex.promptHash, ex.promptRunes = fingerprint(ex.request)
+
+	c.Set("kb_cache_hit", ex.cacheHit)
+	c.Set("model", h.cfg.ModelName)
+	c.Set("chat_id", ex.chatID.String())
+	c.Set("prompt_length", ex.promptRunes)
+	return ex, true
+}
+
+// openSession resumes the requested conversation when it belongs to the caller.
+// Otherwise (expired, deleted or someone else's) it silently starts a new one,
+// and the response carries the new ID.
+func (h *ChatHandler) openSession(ctx context.Context, ex *exchange, requested uuid.UUID, owner string) error {
+	if h.cfg.Sessions == nil {
+		ex.chatID, ex.resumed = requested, requested != uuid.Nil
+		if !ex.resumed {
+			ex.chatID = uuid.New()
+		}
+		return nil
 	}
-
-	if providerErr != nil {
-		answer = "Maaf, terjadi kendala saat memproses pesan. Silakan coba lagi."
-		slog.Warn("chat_generation_failed", "error", providerErr, "chat_id", chatID.String())
-	}
-
-	latency := time.Since(started)
-
-	record := models.ChatHistory{
-		ChatID:    chatID,
-		UserInput: payload.Question,
-		Model:     h.modelName,
-		// The assembled prompt contains private knowledge-base context. Keep its
-		// hash and size for diagnostics, but do not persist the content by default.
-		Prompt:       "",
-		PromptHash:   hex.EncodeToString(promptHash[:]),
-		PromptLength: promptLength,
-		ResponseText: answer,
-		LatencyMS:    int(latency.Milliseconds()),
-		CreatedAt:    time.Now(),
-	}
-
-	if h.history != nil {
-		if _, err := h.history.Create(c.Request.Context(), record); err != nil {
-			httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to store chat history", nil)
-			return
+	if requested != uuid.Nil {
+		switch _, err := h.cfg.Sessions.Open(ctx, requested, owner); {
+		case err == nil:
+			ex.chatID, ex.resumed = requested, true
+			return nil
+		case !errors.Is(err, repos.ErrNotFound):
+			return err
 		}
 	}
+	session, err := h.cfg.Sessions.Create(ctx, models.ChatSession{
+		Title:     prompt.TruncateRunes(strings.Join(strings.Fields(ex.question), " "), autoSessionTitleRunes),
+		OwnerHash: owner,
+	})
+	ex.chatID = session.ID
+	return err
+}
 
-	if h.analytics != nil {
-		metadata := models.JSONB{
-			"cache_hit":       cacheHit,
-			"question_length": len([]rune(payload.Question)),
-		}
-		if payload.ChatID != "" {
-			metadata["session_chat_id"] = payload.ChatID
-		}
-		if personalization.Enabled {
-			metadata["personalization_weight"] = personalization.Weight
-			metadata["personalization_snippets"] = len(personalization.Snippets)
-			metadata["personalization_provider"] = personalization.Provider
-		}
-		if err := h.analytics.RecordChat(c.Request.Context(), analytics.RecordChatInput{
-			Timestamp: time.Now(),
-			Source:    c.GetHeader("X-Chat-Source"),
-			Provider:  h.providerName,
-			Duration:  latency,
-			Success:   providerErr == nil,
-			UserAgent: c.Request.UserAgent(),
-			ChatID:    chatID,
-			Metadata:  metadata,
-		}); err != nil && !errors.Is(err, analytics.ErrAnalyticsDisabled) {
-			slog.Warn("analytics_record_failed", "error", err, "chat_id", chatID.String())
+// finish stores the exchange. It runs on a detached context because the visitor
+// may already have closed the connection.
+func (h *ChatHandler) finish(c *gin.Context, ex *exchange, result outcome) {
+	latency := time.Since(ex.started)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), recordTimeout)
+	defer cancel()
+	logger := slog.With("chat_id", ex.chatID.String())
+
+	if result.err != nil {
+		logger.Warn("chat_generation_failed", "error", result.err, "streamed", result.streamed)
+	}
+	if h.cfg.History != nil {
+		if _, err := h.cfg.History.Create(ctx, models.ChatHistory{
+			ChatID:    ex.chatID,
+			UserInput: ex.question,
+			Model:     h.cfg.ModelName,
+			// Only the prompt's hash and size are kept, for diagnostics.
+			PromptHash:   ex.promptHash,
+			PromptLength: ex.promptRunes,
+			ResponseText: result.answer,
+			LatencyMS:    int(latency.Milliseconds()),
+		}); err != nil {
+			// The visitor already has the answer; losing the record must not
+			// turn it into an error.
+			logger.Error("chat_history_failed", "error", err)
 		}
 	}
-
-	response := ChatResponse{
-		ChatID: chatID.String(),
-		Answer: answer,
-		Model:  h.modelName,
+	if h.cfg.Sessions != nil {
+		if err := h.cfg.Sessions.Touch(ctx, ex.chatID); err != nil {
+			logger.Warn("chat_session_touch_failed", "error", err)
+		}
 	}
+	if h.cfg.Analytics == nil {
+		return
+	}
+	metadata := models.JSONB{
+		"cache_hit":       ex.cacheHit,
+		"question_length": utf8.RuneCountInString(ex.question),
+		"streamed":        result.streamed,
+		"resumed":         ex.resumed,
+	}
+	if ex.personalization.Enabled {
+		metadata["personalization_weight"] = ex.personalization.Weight
+		metadata["personalization_snippets"] = len(ex.personalization.Snippets)
+		metadata["personalization_provider"] = ex.personalization.Provider
+	}
+	if err := h.cfg.Analytics.RecordChat(ctx, analytics.RecordChatInput{
+		Timestamp: time.Now(),
+		Source:    c.GetHeader("X-Chat-Source"),
+		Provider:  h.cfg.ProviderName,
+		Duration:  latency,
+		Success:   result.err == nil,
+		UserAgent: c.Request.UserAgent(),
+		ChatID:    ex.chatID,
+		Metadata:  metadata,
+	}); err != nil && !errors.Is(err, analytics.ErrAnalyticsDisabled) {
+		logger.Warn("analytics_record_failed", "error", err)
+	}
+}
 
-	c.JSON(http.StatusOK, response)
+// fallbackAnswer is used when the provider produced no text at all.
+func fallbackAnswer(ex *exchange) string {
+	return "Asisten AI sedang tidak tersedia, jadi jawaban ini diambil langsung dari data yang ada.\n\n" +
+		prompt.SummarizeForHuman(ex.question, ex.base)
+}
+
+func fingerprint(request ai.Request) (hash string, runes int) {
+	digest := sha256.New()
+	write := func(text string) {
+		digest.Write([]byte(text))
+		digest.Write([]byte{0})
+		runes += utf8.RuneCountInString(text)
+	}
+	write(request.System)
+	for _, message := range request.Messages {
+		write(message.Content)
+	}
+	return hex.EncodeToString(digest.Sum(nil)), runes
 }
 
 // HandleKnowledgeBase exposes the aggregated knowledge base with caching headers.
 func (h *ChatHandler) HandleKnowledgeBase(c *gin.Context) {
-	data, etag, cacheHit, err := h.knowledge.Get(c.Request.Context())
+	data, etag, cacheHit, err := h.cfg.Knowledge.Get(c.Request.Context())
 	if err != nil {
+		slog.Error("knowledge_base_failed", "error", err)
 		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load knowledge base", nil)
 		return
 	}
+	c.Set("kb_cache_hit", cacheHit)
 
-	if match := c.GetHeader("If-None-Match"); match != "" && match == etag {
-		c.Header("ETag", etag)
-		c.Status(http.StatusNotModified)
-		return
-	}
-
-	maxAge := int(h.knowledge.CacheTTL().Seconds())
+	maxAge := int(h.cfg.Knowledge.CacheTTL().Seconds())
 	if maxAge <= 0 {
 		maxAge = 60
 	}
@@ -270,242 +443,9 @@ func (h *ChatHandler) HandleKnowledgeBase(c *gin.Context) {
 	} else {
 		c.Header("X-Cache", "MISS")
 	}
-	c.Set("kb_cache_hit", cacheHit)
-
+	if match := c.GetHeader("If-None-Match"); match != "" && match == etag {
+		c.Status(http.StatusNotModified)
+		return
+	}
 	c.JSON(http.StatusOK, data)
-}
-
-// HandleChatStream processes the chat question and streams the response back via SSE.
-func (h *ChatHandler) HandleChatStream(c *gin.Context) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxChatBodyBytes)
-	var payload ChatRequest
-	if err := c.ShouldBindJSON(&payload); err != nil {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid chat request", nil)
-		return
-	}
-	payload.Question = strings.TrimSpace(payload.Question)
-	if payload.Question == "" {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "question field is required", nil)
-		return
-	}
-	if utf8.RuneCountInString(payload.Question) > prompt.MaxQuestionRunes {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "question is too long", nil)
-		return
-	}
-
-	base, _, cacheHit, err := h.knowledge.Get(c.Request.Context())
-	if err != nil {
-		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load knowledge base", nil)
-		return
-	}
-	c.Set("kb_cache_hit", cacheHit)
-	c.Set("model", h.modelName)
-
-	personalization := embedding.PersonalizationResult{}
-	if h.personalizer != nil {
-		if result, err := h.personalizer.Personalize(c.Request.Context(), payload.Question); err != nil {
-			slog.Warn("personalization_lookup_failed", "error", err)
-		} else {
-			personalization = result
-		}
-	}
-
-	chatID := uuid.New()
-	var history []models.ChatHistory
-	if payload.ChatID != "" && h.history != nil {
-		parsed, err := uuid.Parse(payload.ChatID)
-		if err != nil {
-			httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "chatId must be a valid UUID", nil)
-			return
-		}
-		chatID = parsed
-		history, _ = h.history.ListRecentByChat(c.Request.Context(), chatID, h.maxTurns)
-
-		if h.sessions != nil {
-			_ = h.sessions.Touch(c.Request.Context(), chatID)
-		}
-	} else if payload.ChatID == "" && h.sessions != nil {
-		title := payload.Question
-		if len(title) > 60 {
-			title = string([]rune(title)[:60]) + "..."
-		}
-
-		_, _ = h.sessions.CreateWithID(c.Request.Context(), models.ChatSession{
-			ID:    chatID,
-			Title: title,
-		})
-	}
-
-	var turns []prompt.ChatTurn
-	if len(history) > 0 {
-		turns = make([]prompt.ChatTurn, len(history))
-		for i, h := range history {
-			turns[i] = prompt.ChatTurn{Question: h.UserInput, Answer: h.ResponseText}
-		}
-	}
-
-	promptText := prompt.BuildMultiTurnPrompt(base, payload.Question, personalization, turns)
-	promptHash := sha256.Sum256([]byte(promptText))
-	promptLength := len([]rune(promptText))
-
-	c.Set("chat_id", chatID.String())
-	c.Set("prompt_length", promptLength)
-
-	c.Header("Content-Type", "text/event-stream")
-	c.Header("Cache-Control", "no-cache")
-	c.Header("Connection", "keep-alive")
-
-	started := time.Now()
-	var providerErr error
-	var answerBuilder strings.Builder
-
-	streamProvider, ok := h.provider.(ai.StreamProvider)
-
-	sendChunk := func(text string, done bool) {
-		chunk := map[string]any{
-			"text": text,
-			"done": done,
-		}
-		if done {
-			chunk["chatId"] = chatID.String()
-			chunk["model"] = h.modelName
-		}
-
-		b, _ := json.Marshal(chunk)
-		c.Writer.Write([]byte("data: "))
-		c.Writer.Write(b)
-		c.Writer.Write([]byte("\n\n"))
-		c.Writer.Flush()
-	}
-
-	if ok {
-		ch, err := streamProvider.StreamGenerate(c.Request.Context(), ai.Request{
-			Prompt:      promptText,
-			MaxTokens:   chatMaxOutputTokens,
-			Temperature: 0.7,
-		})
-
-		if err != nil {
-			providerErr = err
-		} else {
-			streamCtx := c.Request.Context()
-			streamDone := false
-
-			for !streamDone {
-				select {
-				case <-streamCtx.Done():
-					streamDone = true
-					providerErr = streamCtx.Err()
-				case chunk, ok := <-ch:
-					if !ok {
-						streamDone = true
-						break
-					}
-
-					if chunk.Text != "" {
-						answerBuilder.WriteString(chunk.Text)
-						sendChunk(chunk.Text, false)
-					}
-
-					if chunk.Err != nil {
-						providerErr = chunk.Err
-						streamDone = true
-						break
-					}
-
-					if chunk.Done {
-						streamDone = true
-						if chunk.FinishReason != "" && chunk.FinishReason != "STOP" {
-							slog.Warn("chat_stream_finish_reason", "finish_reason", chunk.FinishReason, "chat_id", chatID.String())
-						}
-					}
-				}
-			}
-		}
-	} else if h.provider != nil {
-		resp, err := h.provider.Generate(c.Request.Context(), ai.Request{
-			Prompt:      promptText,
-			MaxTokens:   chatMaxOutputTokens,
-			Temperature: 0.7,
-		})
-		if err != nil {
-			providerErr = err
-		} else {
-			answerBuilder.WriteString(strings.TrimSpace(resp.Text))
-			sendChunk(answerBuilder.String(), false)
-		}
-	}
-
-	answer := answerBuilder.String()
-
-	if answer == "" && providerErr == nil {
-		answer = prompt.SummarizeForHuman(payload.Question, base)
-		sendChunk(answer, false)
-	}
-
-	if providerErr != nil {
-		apology := "Maaf, terjadi kendala saat memproses pesan. Silakan coba lagi."
-		if answerBuilder.Len() > 0 {
-			// Partial text was already streamed; show the apology as its own paragraph.
-			sendChunk("\n\n"+apology, false)
-		} else {
-			sendChunk(apology, false)
-		}
-		answer = apology
-		slog.Warn("chat_stream_failed", "error", providerErr, "chat_id", chatID.String())
-	}
-
-	sendChunk("", true)
-
-	latency := time.Since(started)
-
-	record := models.ChatHistory{
-		ChatID:       chatID,
-		UserInput:    payload.Question,
-		Model:        h.modelName,
-		Prompt:       "",
-		PromptHash:   hex.EncodeToString(promptHash[:]),
-		PromptLength: promptLength,
-		ResponseText: answer,
-		LatencyMS:    int(latency.Milliseconds()),
-		CreatedAt:    time.Now(),
-	}
-
-	// Wait for context cancellation check - if client disconnected, we still save history
-	// with whatever answer we managed to generate, but it's okay to save it on another goroutine or wait.
-
-	if h.history != nil {
-		// Use a detached context for saving since the request context might be cancelled
-		if _, err := h.history.Create(context.Background(), record); err != nil {
-			slog.Warn("failed_to_store_chat_history", "error", err, "chat_id", chatID.String())
-		}
-	}
-
-	if h.analytics != nil {
-		metadata := models.JSONB{
-			"cache_hit":       cacheHit,
-			"question_length": len([]rune(payload.Question)),
-			"streamed":        ok,
-		}
-		if payload.ChatID != "" {
-			metadata["session_chat_id"] = payload.ChatID
-		}
-		if personalization.Enabled {
-			metadata["personalization_weight"] = personalization.Weight
-			metadata["personalization_snippets"] = len(personalization.Snippets)
-			metadata["personalization_provider"] = personalization.Provider
-		}
-		if err := h.analytics.RecordChat(context.Background(), analytics.RecordChatInput{
-			Timestamp: time.Now(),
-			Source:    c.GetHeader("X-Chat-Source"),
-			Provider:  h.providerName,
-			Duration:  latency,
-			Success:   providerErr == nil,
-			UserAgent: c.Request.UserAgent(),
-			ChatID:    chatID,
-			Metadata:  metadata,
-		}); err != nil && !errors.Is(err, analytics.ErrAnalyticsDisabled) {
-			slog.Warn("analytics_record_failed", "error", err, "chat_id", chatID.String())
-		}
-	}
 }

@@ -1,12 +1,18 @@
 package ai
 
-import "context"
+import (
+	"context"
+	"errors"
+	"strings"
+)
 
 // Usage captures token consumption for a generation call.
 type Usage struct {
 	PromptTokens     int
 	CompletionTokens int
-	TotalTokens      int
+	// ThoughtTokens counts reasoning tokens billed but not shown.
+	ThoughtTokens int
+	TotalTokens   int
 }
 
 // StreamChunk represents a single piece of a streaming response.
@@ -23,17 +29,60 @@ type StreamChunk struct {
 	Err          error  // set when the stream failed or ended incomplete
 }
 
+// Role identifies the author of a conversation message.
+type Role string
+
+const (
+	RoleUser      Role = "user"
+	RoleAssistant Role = "assistant"
+)
+
+// Message is one turn of a conversation.
+type Message struct {
+	Role    Role
+	Content string
+}
+
 // Request captures a text generation request sent to an AI provider.
 type Request struct {
-	Prompt      string
+	// System holds instructions and grounding data. It is kept apart from the
+	// messages so visitor text can never be mistaken for instructions.
+	System string
+	// Messages alternate between user and assistant, oldest first, and end with
+	// the user's question.
+	Messages    []Message
 	MaxTokens   int
 	Temperature float32
 }
 
+// UserRequest builds a request with a single user message.
+func UserRequest(text string) Request {
+	return Request{Messages: []Message{{Role: RoleUser, Content: text}}}
+}
+
+// ErrStreamIncomplete is reported when a stream ends without a finish reason.
+var ErrStreamIncomplete = errors.New("stream ended without a finish reason")
+
+// ErrEmptyRequest is returned when a request has no user text to answer.
+var ErrEmptyRequest = errors.New("a request needs a user message")
+
+// Validate checks the parts of the contract every provider relies on.
+func (r Request) Validate() error {
+	if len(r.Messages) == 0 {
+		return ErrEmptyRequest
+	}
+	last := r.Messages[len(r.Messages)-1]
+	if last.Role != RoleUser || strings.TrimSpace(last.Content) == "" {
+		return ErrEmptyRequest
+	}
+	return nil
+}
+
 // Response represents a normalized AI generation result.
 type Response struct {
-	Text  string
-	Usage Usage
+	Text         string
+	Usage        Usage
+	FinishReason string
 }
 
 // Provider describes the capabilities required from any AI text generator.

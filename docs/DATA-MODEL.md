@@ -39,7 +39,7 @@ reads all of them; `internal/repos` writes them.
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `chat_sessions` | One conversation | **PII**: `title` (start of the first question). `ip_hash` is always empty and kept only for rollback |
+| `chat_sessions` | One conversation | **PII**: `title` (start of the first question). `owner_hash` is the SHA-256 of the visitor's random token, or empty until a browser claims the conversation. `ip_hash` is always empty and kept only for rollback |
 | `chat_history` | One question and its answer | **PII**: `user_input`, `response_text`. Deleted with the session. `prompt` stays empty; only `prompt_hash` and `prompt_length` are stored |
 
 The foreign key from `chat_history` is `NOT VALID`: rows written before sessions
@@ -49,7 +49,7 @@ existed have no parent. New rows are checked.
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `leads` | Contact requests | **PII**: `name`, `email`, `message` |
+| `leads` | Contact requests from the public form | **PII**: `name`, `email`, `message` |
 | `analytics_events` | One row per chat or lead event | Written only when analytics is enabled. **PII**: `user_agent`. `metadata` holds the session ID and measurements, never an IP address |
 | `analytics_summary` | Daily totals per provider | Derived from `analytics_events` |
 

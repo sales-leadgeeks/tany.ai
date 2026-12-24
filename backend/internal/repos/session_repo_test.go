@@ -2,159 +2,84 @@ package repos_test
 
 import (
 	"context"
-	"database/sql"
 	"testing"
-	"time"
 
-	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
+	"github.com/stretchr/testify/require"
 	"github.com/tanydotai/tanyai/backend/internal/models"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
+	"github.com/tanydotai/tanyai/backend/internal/testdb"
 )
 
-func TestSessionRepositoryCreate(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("an error '%s' was not expected when opening a stub database connection", err)
-	}
-	defer db.Close()
-	sqlxDB := sqlx.NewDb(db, "sqlmock")
-	repo := repos.NewSessionRepository(sqlxDB)
-
-	session := models.ChatSession{
-		Title:  "Test Session",
-		IPHash: "somehash",
-	}
-
-	id := uuid.New()
-	now := time.Now()
-	rows := sqlmock.NewRows([]string{"id", "title", "ip_hash", "created_at", "updated_at"}).
-		AddRow(id, session.Title, session.IPHash, now, now)
-
-	mock.ExpectQuery("^INSERT INTO chat_sessions").
-		WithArgs(session.Title, session.IPHash).
-		WillReturnRows(rows)
-
+func TestSessionRepositoryScopesByOwner(t *testing.T) {
 	ctx := context.Background()
-	created, err := repo.Create(ctx, session)
-	if err != nil {
-		t.Errorf("error was not expected while inserting session: %s", err)
+	repo := repos.NewSessionRepository(testdb.New(t))
+
+	mine, err := repo.Create(ctx, models.ChatSession{Title: "Milik A", OwnerHash: "a"})
+	require.NoError(t, err)
+	require.NotEqual(t, uuid.Nil, mine.ID)
+
+	// The owner can do everything.
+	opened, err := repo.Open(ctx, mine.ID, "a")
+	require.NoError(t, err)
+	require.Equal(t, "Milik A", opened.Title)
+	renamed, err := repo.UpdateTitle(ctx, mine.ID, "a", "Judul baru")
+	require.NoError(t, err)
+	require.Equal(t, "Judul baru", renamed.Title)
+
+	// Everyone else, including callers without a token, sees nothing.
+	for _, other := range []string{"b", ""} {
+		_, err = repo.Open(ctx, mine.ID, other)
+		require.ErrorIs(t, err, repos.ErrNotFound)
+		_, err = repo.UpdateTitle(ctx, mine.ID, other, "Dibajak")
+		require.ErrorIs(t, err, repos.ErrNotFound)
+		require.ErrorIs(t, repo.Delete(ctx, mine.ID, other), repos.ErrNotFound)
+		list, err := repo.ListByOwner(ctx, other, 10)
+		require.NoError(t, err)
+		require.Empty(t, list)
 	}
 
-	if created.ID != id {
-		t.Errorf("expected id %v, got %v", id, created.ID)
-	}
-
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Errorf("there were unfulfilled expectations: %s", err)
-	}
+	require.NoError(t, repo.Delete(ctx, mine.ID, "a"))
+	_, err = repo.Open(ctx, mine.ID, "a")
+	require.ErrorIs(t, err, repos.ErrNotFound)
 }
 
-func TestSessionRepositoryGet(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("an error '%s' was not expected when opening a stub database connection", err)
-	}
-	defer db.Close()
-	sqlxDB := sqlx.NewDb(db, "sqlmock")
-	repo := repos.NewSessionRepository(sqlxDB)
-
-	id := uuid.New()
-	now := time.Now()
-	rows := sqlmock.NewRows([]string{"id", "title", "ip_hash", "created_at", "updated_at"}).
-		AddRow(id, "Test Session", "somehash", now, now)
-
-	mock.ExpectQuery("^SELECT id, title, ip_hash, created_at, updated_at FROM chat_sessions WHERE id = \\$1$").
-		WithArgs(id).
-		WillReturnRows(rows)
-
+func TestSessionRepositoryClaimsUnownedSessions(t *testing.T) {
 	ctx := context.Background()
-	session, err := repo.Get(ctx, id)
-	if err != nil {
-		t.Errorf("error was not expected while getting session: %s", err)
-	}
+	repo := repos.NewSessionRepository(testdb.New(t))
+	id := uuid.New()
+	_, err := repo.Create(ctx, models.ChatSession{ID: id, Title: "Lama"})
+	require.NoError(t, err)
 
-	if session.ID != id {
-		t.Errorf("expected id %v, got %v", id, session.ID)
-	}
+	// A caller without a token can use it, but does not take it over.
+	_, err = repo.Open(ctx, id, "")
+	require.NoError(t, err)
 
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Errorf("there were unfulfilled expectations: %s", err)
-	}
+	_, err = repo.Open(ctx, id, "a")
+	require.NoError(t, err)
+	_, err = repo.Open(ctx, id, "b")
+	require.ErrorIs(t, err, repos.ErrNotFound, "the first owner keeps it")
+	_, err = repo.Open(ctx, id, "")
+	require.ErrorIs(t, err, repos.ErrNotFound)
 }
 
-func TestSessionRepositoryGetNotFound(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("an error '%s' was not expected when opening a stub database connection", err)
-	}
-	defer db.Close()
-	sqlxDB := sqlx.NewDb(db, "sqlmock")
-	repo := repos.NewSessionRepository(sqlxDB)
-
-	id := uuid.New()
-	mock.ExpectQuery("^SELECT id, title, ip_hash, created_at, updated_at FROM chat_sessions WHERE id = \\$1$").
-		WithArgs(id).
-		WillReturnError(sql.ErrNoRows)
-
+func TestSessionRepositoryListsMostRecentFirst(t *testing.T) {
 	ctx := context.Background()
-	_, err = repo.Get(ctx, id)
-	if err != repos.ErrNotFound {
-		t.Errorf("expected ErrNotFound, got %v", err)
-	}
+	db := testdb.New(t)
+	repo := repos.NewSessionRepository(db)
+	first, err := repo.Create(ctx, models.ChatSession{Title: "Pertama", OwnerHash: "a"})
+	require.NoError(t, err)
+	second, err := repo.Create(ctx, models.ChatSession{Title: "Kedua", OwnerHash: "a"})
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE chat_sessions SET updated_at = NOW() - INTERVAL '1 hour'`)
+	require.NoError(t, err)
+	require.NoError(t, repo.Touch(ctx, first.ID))
 
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Errorf("there were unfulfilled expectations: %s", err)
-	}
-}
+	list, err := repo.ListByOwner(ctx, "a", 10)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{first.ID, second.ID}, []uuid.UUID{list[0].ID, list[1].ID})
 
-func TestSessionRepositoryDelete(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("an error '%s' was not expected when opening a stub database connection", err)
-	}
-	defer db.Close()
-	sqlxDB := sqlx.NewDb(db, "sqlmock")
-	repo := repos.NewSessionRepository(sqlxDB)
-
-	id := uuid.New()
-	mock.ExpectExec("^DELETE FROM chat_sessions WHERE id = \\$1$").
-		WithArgs(id).
-		WillReturnResult(sqlmock.NewResult(1, 1))
-
-	ctx := context.Background()
-	err = repo.Delete(ctx, id)
-	if err != nil {
-		t.Errorf("error was not expected while deleting session: %s", err)
-	}
-
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Errorf("there were unfulfilled expectations: %s", err)
-	}
-}
-
-func TestSessionRepositoryDeleteNotFound(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	if err != nil {
-		t.Fatalf("an error '%s' was not expected when opening a stub database connection", err)
-	}
-	defer db.Close()
-	sqlxDB := sqlx.NewDb(db, "sqlmock")
-	repo := repos.NewSessionRepository(sqlxDB)
-
-	id := uuid.New()
-	mock.ExpectExec("^DELETE FROM chat_sessions WHERE id = \\$1$").
-		WithArgs(id).
-		WillReturnResult(sqlmock.NewResult(0, 0))
-
-	ctx := context.Background()
-	err = repo.Delete(ctx, id)
-	if err != repos.ErrNotFound {
-		t.Errorf("expected ErrNotFound, got %v", err)
-	}
-
-	if err := mock.ExpectationsWereMet(); err != nil {
-		t.Errorf("there were unfulfilled expectations: %s", err)
-	}
+	list, err = repo.ListByOwner(ctx, "a", 1)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
 }

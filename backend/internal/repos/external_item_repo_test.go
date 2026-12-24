@@ -54,16 +54,16 @@ func TestExternalItemRepositoryListWithFilters(t *testing.T) {
 	rows := sqlmock.NewRows([]string{"id", "source_id", "kind", "title", "url", "summary", "content", "metadata", "published_at", "hash", "visible", "created_at", "updated_at", "source_name", "source_base_url"}).
 		AddRow(uuid.New(), sourceID, "post", "Hello", "https://noahis.me/post", "Summary", nil, []byte(`{"sourceName":"noahis.me"}`), now, "hash", true, now, now, "noahis.me", "https://noahis.me")
 
-	search := "%%golang%%"
+	search := "%golang%"
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT i.id, i.source_id, i.kind, i.title, i.url, i.summary, i.content, i.metadata, i.published_at, i.hash, i.visible, i.created_at, i.updated_at, s.name AS source_name, s.base_url AS source_base_url
 FROM external_items i
-JOIN external_sources s ON s.id = i.source_id WHERE i.source_id = $1 AND LOWER(i.kind) = LOWER($2) AND i.visible = $3 AND (LOWER(i.title) LIKE $4 OR LOWER(i.summary) LIKE $5) ORDER BY i.published_at DESC LIMIT $6 OFFSET $7`)).
-		WithArgs(sourceID, "post", true, search, search, 20, 0).
+JOIN external_sources s ON s.id = i.source_id WHERE i.source_id = $1 AND LOWER(i.kind) = LOWER($2) AND i.visible = $3 AND (i.title ILIKE $4 OR i.summary ILIKE $4 OR i.url ILIKE $4) ORDER BY i.published_at DESC LIMIT $5 OFFSET $6`)).
+		WithArgs(sourceID, "post", true, search, 20, 0).
 		WillReturnRows(rows)
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT COUNT(*) FROM external_items i WHERE i.source_id = $1 AND LOWER(i.kind) = LOWER($2) AND i.visible = $3 AND (LOWER(i.title) LIKE $4 OR LOWER(i.summary) LIKE $5)`)).
-		WithArgs(sourceID, "post", true, search, search).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT COUNT(*) FROM external_items i WHERE i.source_id = $1 AND LOWER(i.kind) = LOWER($2) AND i.visible = $3 AND (i.title ILIKE $4 OR i.summary ILIKE $4 OR i.url ILIKE $4)`)).
+		WithArgs(sourceID, "post", true, search).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	visible := true

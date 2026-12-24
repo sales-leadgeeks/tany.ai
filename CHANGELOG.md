@@ -14,7 +14,14 @@ tagged.
 - `make verify` runs every CI gate locally.
 - A test that fails when `docs/openapi.yaml` and the registered routes differ.
 
+- Contact requests: `POST /api/v1/leads`, and admin endpoints to list, search,
+  export and delete leads and visitor conversations.
+- Visitors see the list of their own conversations. Each belongs to a random
+  token kept in the browser.
+
 ### Changed
+- When the AI provider fails, the chat answers from the knowledge base instead of
+  only apologizing, and marks the response with `fallback`.
 - The backend needs Go 1.27; the frontend uses Next.js 16.5 and zod 4.
 - CI runs on Node 22 and PostgreSQL with pgvector, applies migrations, and adds
   type checking, the race detector, govulncheck and npm audit.
@@ -23,6 +30,12 @@ tagged.
 - One PRD, one set of decision records and one deployment guide.
 
 ### Fixed
+- The assistant knows the whole knowledge base. The prompt used to carry one
+  service and one project for most questions.
+- Restoring a conversation shows it again: `GET /api/v1/chats/{id}/messages`
+  returned field names the browser could not read.
+- Chatting with an expired conversation ID starts a new conversation instead of
+  failing, and long questions with multi-byte characters no longer crash.
 - Signing in works without TLS in front of the app, and logging out no longer
   logs a server error.
 - `LEAPCELL_API_KEY`, `LEAPCELL_PROJECT_ID` and `LEAPCELL_TABLE_ID` were
@@ -30,6 +43,8 @@ tagged.
 - `npm ci` failed because the lockfile was out of sync.
 
 ### Security
+- Conversations can no longer be read, renamed or deleted by anyone who knows
+  their ID.
 - Raw client IP addresses are no longer stored in analytics or written to logs;
   a migration removes the stored ones.
 - Server actions no longer derive their request target from the `Host` header.

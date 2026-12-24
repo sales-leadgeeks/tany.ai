@@ -104,9 +104,8 @@ JOIN external_sources s ON s.id = i.source_id`)
 		args = append(args, *params.Visible)
 	}
 	if strings.TrimSpace(params.Search) != "" {
-		search := "%%" + strings.ToLower(strings.TrimSpace(params.Search)) + "%%"
-		where = append(where, fmt.Sprintf("(LOWER(i.title) LIKE $%d OR LOWER(i.summary) LIKE $%d)", len(args)+1, len(args)+2))
-		args = append(args, search, search)
+		where = append(where, fmt.Sprintf("(i.title ILIKE $%[1]d OR i.summary ILIKE $%[1]d OR i.url ILIKE $%[1]d)", len(args)+1))
+		args = append(args, containsPattern(params.Search))
 	}
 
 	if len(where) > 0 {

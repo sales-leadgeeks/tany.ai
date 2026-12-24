@@ -11,6 +11,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const corsAllowedHeaders = "Content-Type, Authorization, X-Requested-With, X-Request-ID, X-Visitor-Token, X-Chat-Source"
+
 // CORS adds Cross-Origin Resource Sharing headers to responses.
 func CORS() gin.HandlerFunc {
 	allowedOrigins := configuredOrigins()
@@ -22,7 +24,7 @@ func CORS() gin.HandlerFunc {
 		if origin == "" {
 			c.Header("Access-Control-Allow-Origin", "*")
 			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+			c.Header("Access-Control-Allow-Headers", corsAllowedHeaders)
 			c.Header("Access-Control-Max-Age", "43200") // 12 hours
 			if c.Request.Method == http.MethodOptions {
 				c.AbortWithStatus(http.StatusNoContent)
@@ -44,9 +46,9 @@ func CORS() gin.HandlerFunc {
 			c.Header("Access-Control-Allow-Origin", origin)
 			c.Header("Vary", "Origin")
 			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+			c.Header("Access-Control-Allow-Headers", corsAllowedHeaders)
 			c.Header("Access-Control-Allow-Credentials", "true")
-			c.Header("Access-Control-Expose-Headers", "Content-Length")
+			c.Header("Access-Control-Expose-Headers", "Content-Length, X-Request-ID")
 			c.Header("Access-Control-Max-Age", "43200") // 12 hours
 
 			// Handle preflight requests

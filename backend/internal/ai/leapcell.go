@@ -38,8 +38,8 @@ func NewLeapcell(key, projectID, tableID string) *Leapcell {
 
 // Generate invokes the Leapcell API to create a text response.
 func (l *Leapcell) Generate(ctx context.Context, r Request) (Response, error) {
-	if strings.TrimSpace(r.Prompt) == "" {
-		return Response{}, errors.New("prompt is required")
+	if err := r.Validate(); err != nil {
+		return Response{}, err
 	}
 	if l == nil {
 		return Response{}, errors.New("leapcell provider is not configured")
@@ -52,7 +52,7 @@ func (l *Leapcell) Generate(ctx context.Context, r Request) (Response, error) {
 	}
 
 	payload := map[string]any{
-		"question":   r.Prompt,
+		"question":   flattenPrompt(r),
 		"project_id": l.ProjectID,
 		"table_id":   l.TableID,
 		"config": map[string]any{
@@ -104,4 +104,20 @@ func (l *Leapcell) Generate(ctx context.Context, r Request) (Response, error) {
 	}
 
 	return Response{Text: result.Answer}, nil
+}
+
+// flattenPrompt joins the conversation for an API that takes one string.
+func flattenPrompt(r Request) string {
+	var b strings.Builder
+	if r.System != "" {
+		b.WriteString(r.System)
+		b.WriteString("\n\n")
+	}
+	for _, message := range r.Messages {
+		b.WriteString(string(message.Role))
+		b.WriteString(": ")
+		b.WriteString(message.Content)
+		b.WriteString("\n")
+	}
+	return strings.TrimSpace(b.String())
 }

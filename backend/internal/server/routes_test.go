@@ -4,10 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 	"github.com/tanydotai/tanyai/backend/internal/config"
@@ -33,6 +35,7 @@ func testConfig(t *testing.T) config.Config {
 // TestOpenAPIMatchesRoutes fails when a route is added, removed or renamed
 // without updating docs/openapi.yaml, and the other way around.
 func TestOpenAPIMatchesRoutes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
 	database := testdb.New(t)
 	srv, err := server.New(database, testConfig(t))
 	require.NoError(t, err)
@@ -60,5 +63,33 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 
 	sort.Strings(registered)
 	sort.Strings(documented)
-	require.Equal(t, registered, documented, "docs/openapi.yaml and server.go disagree")
+	require.Empty(t, difference(registered, documented), "registered but missing from docs/openapi.yaml")
+	require.Empty(t, difference(documented, registered), "in docs/openapi.yaml but not registered")
+}
+
+func difference(a, b []string) []string {
+	var missing []string
+	for _, item := range a {
+		if !slices.Contains(b, item) {
+			missing = append(missing, item)
+		}
+	}
+	return missing
+}
+
+// Every $ref in the specification must resolve.
+func TestOpenAPIReferencesResolve(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "openapi.yaml"))
+	require.NoError(t, err)
+	var spec map[string]any
+	require.NoError(t, yaml.Unmarshal(raw, &spec))
+	for _, match := range regexp.MustCompile(`\$ref: '#/([^']+)'`).FindAllStringSubmatch(string(raw), -1) {
+		var node any = spec
+		for _, key := range strings.Split(match[1], "/") {
+			section, ok := node.(map[string]any)
+			require.True(t, ok, match[1])
+			node, ok = section[key]
+			require.True(t, ok, match[1])
+		}
+	}
 }

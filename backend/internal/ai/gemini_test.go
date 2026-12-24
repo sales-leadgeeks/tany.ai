@@ -37,7 +37,7 @@ func TestGeminiGenerateSuccess(t *testing.T) {
 	gemini.Endpoint = server.URL
 	gemini.Client = server.Client()
 
-	resp, err := gemini.Generate(context.Background(), Request{Prompt: "Hi", MaxTokens: 16})
+	resp, err := gemini.Generate(context.Background(), Request{Messages: UserRequest("Hi").Messages, MaxTokens: 16})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -57,14 +57,14 @@ func TestGeminiGenerateHandlesEmptyResponse(t *testing.T) {
 	gemini.Endpoint = server.URL
 	gemini.Client = server.Client()
 
-	if _, err := gemini.Generate(context.Background(), Request{Prompt: "Hi"}); err == nil {
+	if _, err := gemini.Generate(context.Background(), UserRequest("Hi")); err == nil {
 		t.Fatalf("expected error for empty response")
 	}
 }
 
 func TestGeminiGenerateRequiresAPIKey(t *testing.T) {
 	gemini := NewGemini("", "")
-	if _, err := gemini.Generate(context.Background(), Request{Prompt: "Hi"}); err == nil {
+	if _, err := gemini.Generate(context.Background(), UserRequest("Hi")); err == nil {
 		t.Fatalf("expected missing key error")
 	}
 }
@@ -94,7 +94,7 @@ func TestGeminiGenerateJoinsNonThoughtParts(t *testing.T) {
 	gemini.Endpoint = server.URL
 	gemini.Client = server.Client()
 
-	resp, err := gemini.Generate(context.Background(), Request{Prompt: "Hi"})
+	resp, err := gemini.Generate(context.Background(), UserRequest("Hi"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

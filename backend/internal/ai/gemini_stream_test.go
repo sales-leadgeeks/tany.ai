@@ -41,7 +41,7 @@ func TestGeminiStreamGenerate(t *testing.T) {
 	g.Endpoint = mockServer.URL
 	g.Client = mockServer.Client()
 
-	ch, err := g.StreamGenerate(context.Background(), ai.Request{Prompt: "test"})
+	ch, err := g.StreamGenerate(context.Background(), ai.UserRequest("test"))
 	if err != nil {
 		t.Fatalf("StreamGenerate failed: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestGeminiStreamGenerateContextCancel(t *testing.T) {
 	g.Client = mockServer.Client()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	ch, err := g.StreamGenerate(ctx, ai.Request{Prompt: "test"})
+	ch, err := g.StreamGenerate(ctx, ai.UserRequest("test"))
 	if err != nil {
 		t.Fatalf("StreamGenerate failed: %v", err)
 	}
@@ -172,7 +172,7 @@ func TestGeminiStreamUsageOnEveryEvent(t *testing.T) {
 		`data: {"candidates":[{"content":{"parts":[{"text":"Ada yang bisa dibantu?"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":106,"candidatesTokenCount":48,"totalTokenCount":410,"thoughtsTokenCount":256}}`,
 	})
 
-	texts, last := splitChunks(t, collect(t, g, ai.Request{Prompt: "hi"}))
+	texts, last := splitChunks(t, collect(t, g, ai.UserRequest("hi")))
 	want := []string{"Halo! ", "Saya John Doe. ", "Ada yang bisa dibantu?"}
 	if strings.Join(texts, "|") != strings.Join(want, "|") {
 		t.Fatalf("texts = %q, want %q", texts, want)
@@ -194,7 +194,7 @@ func TestGeminiStreamJoinsNonThoughtParts(t *testing.T) {
 		`data: {"candidates":[{"finishReason":"STOP"}]}`,
 	})
 
-	texts, last := splitChunks(t, collect(t, g, ai.Request{Prompt: "hi"}))
+	texts, last := splitChunks(t, collect(t, g, ai.UserRequest("hi")))
 	if len(texts) != 1 || texts[0] != "Hello, world!" {
 		t.Fatalf("texts = %q, want [\"Hello, world!\"]", texts)
 	}
@@ -210,7 +210,7 @@ func TestGeminiStreamLongLine(t *testing.T) {
 		`data: {"candidates":[{"finishReason":"STOP"}]}`,
 	})
 
-	texts, last := splitChunks(t, collect(t, g, ai.Request{Prompt: "hi"}))
+	texts, last := splitChunks(t, collect(t, g, ai.UserRequest("hi")))
 	if len(texts) != 1 || texts[0] != long {
 		t.Fatalf("expected one %d-byte text chunk, got %d chunks", len(long), len(texts))
 	}
@@ -225,7 +225,7 @@ func TestGeminiStreamEOFWithoutFinishReason(t *testing.T) {
 		`data: {"candidates":[{"content":{"parts":[{"text":"wor"}]}}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":4,"totalTokenCount":14}}`,
 	})
 
-	texts, last := splitChunks(t, collect(t, g, ai.Request{Prompt: "hi"}))
+	texts, last := splitChunks(t, collect(t, g, ai.UserRequest("hi")))
 	if strings.Join(texts, "") != "Hello, wor" {
 		t.Fatalf("texts = %q", texts)
 	}
@@ -260,7 +260,7 @@ func TestGeminiStreamConnectionDropped(t *testing.T) {
 	g.Endpoint = srv.URL
 	g.Client = srv.Client()
 
-	texts, last := splitChunks(t, collect(t, g, ai.Request{Prompt: "hi"}))
+	texts, last := splitChunks(t, collect(t, g, ai.UserRequest("hi")))
 	if strings.Join(texts, "") != "partial" {
 		t.Fatalf("texts = %q", texts)
 	}
@@ -279,7 +279,7 @@ func TestGeminiStreamTrailingUsageOnlyEvent(t *testing.T) {
 		`data: {"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":3,"totalTokenCount":99}}`,
 	})
 
-	texts, last := splitChunks(t, collect(t, g, ai.Request{Prompt: "hi"}))
+	texts, last := splitChunks(t, collect(t, g, ai.UserRequest("hi")))
 	if strings.Join(texts, "") != "Hi there" {
 		t.Fatalf("texts = %q", texts)
 	}
@@ -305,7 +305,7 @@ func TestGeminiStreamRequestBody(t *testing.T) {
 	g.Endpoint = srv.URL
 	g.Client = srv.Client()
 
-	collect(t, g, ai.Request{Prompt: "hi", MaxTokens: 2048})
+	collect(t, g, ai.Request{Messages: ai.UserRequest("hi").Messages, MaxTokens: 2048})
 
 	var decoded struct {
 		GenerationConfig map[string]any `json:"generationConfig"`

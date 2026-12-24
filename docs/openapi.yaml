@@ -19,6 +19,8 @@ tags:
   - name: Health
   - name: Chat
   - name: Chat sessions
+  - name: Leads
+  - name: Chat logs
   - name: Authentication
   - name: Profile
   - name: Analytics
@@ -89,15 +91,19 @@ paths:
                 $ref: '#/components/schemas/HealthFailureResponse'
 
   /api/v1/chat:
+    parameters:
+      - $ref: '#/components/parameters/VisitorToken'
     post:
       tags: [Chat]
       operationId: createChatReply
       summary: Ask the assistant a question
       description: |
         The current implementation returns an unwrapped `ChatResponse` object
-        on HTTP 200, not a standard `{data: ...}` envelope. If generation fails,
-        the handler still returns 200 with its fallback answer. The request body
-        is limited to 64 KiB and `question` is limited to 2,000 Unicode runes.
+        on HTTP 200, not a standard `{data: ...}` envelope. If the AI provider
+        fails, the response is still 200 with an answer built from the knowledge
+        base and `fallback: true`. The request body is limited to 64 KiB and
+        `question` to 2,000 Unicode characters. A `chatId` that does not exist or
+        belongs to another visitor starts a new conversation.
       requestBody:
         required: true
         content:
@@ -119,6 +125,8 @@ paths:
           $ref: '#/components/responses/InternalError'
 
   /api/v1/chat/stream:
+    parameters:
+      - $ref: '#/components/parameters/VisitorToken'
     post:
       tags: [Chat]
       operationId: streamChatReply
@@ -133,10 +141,12 @@ paths:
         Text chunks carry `done: false`. The stream always ends with one chunk
         whose `done` is `true`, `text` is empty, and `chatId` and `model` are
         set. Provider failures do not change the HTTP status: the server streams
-        a fallback apology message and then the final chunk. If `chatId` is
+        an answer built from the knowledge base (or an apology after partial
+        text) and sets `fallback` on the final chunk. If `chatId` is
         omitted, the server creates a new chat session titled with the first
         60 runes of the question. If `chatId` is given, recent turns of that chat
-        are included as conversation memory.
+        are included as conversation memory. A `chatId` that does not exist or
+        belongs to another visitor starts a new conversation.
       requestBody:
         required: true
         content:
@@ -200,14 +210,54 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/v1/leads:
+    post:
+      tags: [Leads]
+      operationId: createLead
+      summary: Send a contact request
+      description: |
+        Public, rate limited. Requests that fill in the hidden `website` field are
+        accepted and dropped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeadRequest'
+      responses:
+        '201':
+          description: Request received.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/DataResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [status]
+                        properties:
+                          status:
+                            type: string
+                            example: received
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/v1/chats:
+    parameters:
+      - $ref: '#/components/parameters/VisitorToken'
     post:
       tags: [Chat sessions]
       operationId: createChatSession
       summary: Create an anonymous chat session
       description: |
-        Public, unauthenticated. No IP-derived value is stored with the session.
-        The body is optional; an empty body creates an untitled session.
+        The conversation belongs to the visitor token, if one is sent. The body
+        is optional; an empty body creates an untitled session.
       requestBody:
         required: false
         content:
@@ -228,18 +278,17 @@ paths:
                         $ref: '#/components/schemas/ChatSession'
         '400':
           $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
         '500':
           $ref: '#/components/responses/InternalError'
     get:
       tags: [Chat sessions]
       operationId: listChatSessions
-      summary: List the caller's chat sessions (currently always empty)
+      summary: List the caller's chat sessions
       description: |
-        Public, unauthenticated. Temporarily disabled: always returns an empty
-        array until sessions have a real per-visitor owner. Listing by client
-        IP would expose other visitors' chats, because behind the edge proxy
-        every visitor shares one client IP. Clients resume a chat with the
-        session ID they stored themselves.
+        Up to 50 conversations of the visitor token, most recent first. Without a
+        token the list is empty.
       responses:
         '200':
           description: Sessions wrapped in the standard success envelope.
@@ -252,23 +301,25 @@ paths:
                     properties:
                       data:
                         type: array
-                        maxItems: 0
+                        maxItems: 50
                         items:
                           $ref: '#/components/schemas/ChatSession'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
         '500':
           $ref: '#/components/responses/InternalError'
 
   /api/v1/chats/{id}:
     parameters:
       - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/VisitorToken'
     patch:
       tags: [Chat sessions]
       operationId: updateChatSessionTitle
       summary: Rename a chat session
       description: |
-        Public, unauthenticated. The current implementation does not check that
-        the session belongs to the caller; any holder of the session UUID can
-        rename it.
+        Returns 404 for a conversation that does not exist or belongs to another
+        visitor token.
       requestBody:
         required: true
         content:
@@ -291,6 +342,8 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '404':
           $ref: '#/components/responses/NotFoundError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
         '500':
           $ref: '#/components/responses/InternalError'
     delete:
@@ -298,9 +351,8 @@ paths:
       operationId: deleteChatSession
       summary: Delete a chat session
       description: |
-        Public, unauthenticated. The current implementation does not check that
-        the session belongs to the caller; any holder of the session UUID can
-        delete it.
+        Returns 404 for a conversation that does not exist or belongs to another
+        visitor token.
       responses:
         '200':
           description: Deletion confirmation wrapped in the standard success envelope.
@@ -322,21 +374,22 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '404':
           $ref: '#/components/responses/NotFoundError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
         '500':
           $ref: '#/components/responses/InternalError'
 
   /api/v1/chats/{id}/messages:
     parameters:
       - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/VisitorToken'
     get:
       tags: [Chat sessions]
       operationId: listChatSessionMessages
       summary: Get the messages of a chat session
       description: |
-        Public, unauthenticated. Returns the 50 most recent turns of the chat in
-        chronological order (oldest first), or an empty array for an unknown ID
-        (no 404). The current implementation does not check that the session
-        belongs to the caller.
+        The 50 most recent turns, oldest first. Returns 404 for a conversation
+        that does not exist or belongs to another visitor token.
       responses:
         '200':
           description: Chat turns wrapped in the standard success envelope.
@@ -354,6 +407,10 @@ paths:
                           $ref: '#/components/schemas/ChatMessage'
         '400':
           $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -597,6 +654,217 @@ paths:
           $ref: '#/components/responses/UnauthorizedError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/admin/leads:
+    get:
+      tags: [Leads]
+      operationId: listLeads
+      summary: List contact requests
+      description: |
+        `sort` accepts `created_at` (default, newest first) and `name`.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/SortDirection'
+        - $ref: '#/components/parameters/Search'
+      responses:
+        '200':
+          description: Paginated contact requests.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Lead'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/admin/leads/export:
+    get:
+      tags: [Leads]
+      operationId: exportLeads
+      summary: Download contact requests as CSV
+      description: |
+        UTF-8 with a byte-order mark; timestamps are in UTC. Cells that a
+        spreadsheet would run as a formula start with an apostrophe. If the export
+        fails halfway, the last row says that the file is incomplete.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Search'
+      responses:
+        '200':
+          description: Every matching contact request.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/admin/leads/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    delete:
+      tags: [Leads]
+      operationId: deleteLead
+      summary: Delete a contact request
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Deleted.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/admin/chats:
+    get:
+      tags: [Chat logs]
+      operationId: listConversations
+      summary: List visitor conversations
+      description: |
+        Conversations with at least one message. `q` searches titles, questions and
+        answers. `sort` accepts `updated_at` (default, newest first) and `created_at`.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/SortDirection'
+        - $ref: '#/components/parameters/Search'
+      responses:
+        '200':
+          description: Paginated conversations.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedResponse'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Conversation'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/admin/chats/export:
+    get:
+      tags: [Chat logs]
+      operationId: exportConversations
+      summary: Download chat messages as CSV
+      description: |
+        UTF-8 with a byte-order mark; timestamps are in UTC. Cells that a
+        spreadsheet would run as a formula start with an apostrophe. If the export
+        fails halfway, the last row says that the file is incomplete.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Search'
+      responses:
+        '200':
+          description: Every message of the matching conversations.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/admin/chats/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Chat logs]
+      operationId: getConversation
+      summary: Get every message of a conversation
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Messages, oldest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/DataResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Chat logs]
+      operationId: deleteConversation
+      summary: Delete a conversation and its messages
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Deleted.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -1538,6 +1806,32 @@ components:
       description: Previously returned knowledge-base ETag.
       schema:
         type: string
+    VisitorToken:
+      name: X-Visitor-Token
+      in: header
+      required: false
+      description: |
+        Random secret (32-128 base64url characters) that the browser generates and
+        keeps. It owns the conversations it creates. The server stores only its
+        SHA-256 hash.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{32,128}$'
+    Search:
+      name: q
+      in: query
+      required: false
+      description: Case-insensitive text to search for (up to 200 characters).
+      schema:
+        type: string
+        maxLength: 200
+    Sort:
+      name: sort
+      in: query
+      required: false
+      description: Sort field; the operation lists the accepted values.
+      schema:
+        type: string
     Page:
       name: page
       in: query
@@ -1872,15 +2166,19 @@ components:
           description: Existing chat UUID. If omitted, the server creates one.
     ChatResponse:
       type: object
-      required: [chatId, answer, model]
+      required: [chatId, answer, model, fallback]
       properties:
         chatId:
           type: string
           format: uuid
         answer:
           type: string
+          description: Markdown (bold, lists, links). Treat it as untrusted text.
         model:
           type: string
+        fallback:
+          type: boolean
+          description: True when the AI provider failed and the answer comes from the knowledge base alone.
     ChatStreamChunk:
       type: object
       description: JSON payload of one `data:` frame on `/api/v1/chat/stream`.
@@ -1899,12 +2197,16 @@ components:
         model:
           type: string
           description: Present only on the final chunk.
+        fallback:
+          type: boolean
+          description: Set to true on the final chunk when the AI provider failed.
     ChatSessionRequest:
       type: object
       properties:
         title:
           type: string
-          description: Session title. May be empty.
+          maxLength: 120
+          description: Longer titles are shortened. Required when renaming.
     ChatSession:
       type: object
       required: [id, title, createdAt, updatedAt]
@@ -1922,38 +2224,77 @@ components:
           format: date-time
     ChatMessage:
       type: object
-      description: |
-        One stored chat turn. `models.ChatHistory` has no JSON tags, so the wire
-        format uses the Go field names in PascalCase. `Prompt` is stored empty;
-        only its hash and length are kept.
-      required: [ID, ChatID, UserInput, Model, Prompt, PromptHash, PromptLength, ResponseText, LatencyMS, CreatedAt]
+      description: One stored question and its answer.
+      required: [id, chatId, userInput, responseText, model, createdAt]
       properties:
-        ID:
+        id:
           type: string
           format: uuid
-        ChatID:
+        chatId:
           type: string
           format: uuid
-        UserInput:
+        userInput:
           type: string
-          description: The visitor's question.
-        Model:
+        responseText:
           type: string
-        Prompt:
+        model:
           type: string
-          description: Always empty; the assembled prompt is not persisted.
-        PromptHash:
+        createdAt:
           type: string
-          description: Hex SHA-256 of the assembled prompt.
-        PromptLength:
+          format: date-time
+    LeadRequest:
+      type: object
+      required: [name, email, message]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        message:
+          type: string
+          minLength: 10
+          maxLength: 4000
+        website:
+          type: string
+          description: Honeypot. Leave it out; any value makes the server drop the request.
+    Lead:
+      type: object
+      required: [id, name, email, message, source, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        message:
+          type: string
+        source:
+          type: string
+          example: contact_form
+        createdAt:
+          type: string
+          format: date-time
+    Conversation:
+      type: object
+      required: [id, title, messageCount, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        messageCount:
           type: integer
-          description: Length of the assembled prompt in runes.
-        ResponseText:
+        createdAt:
           type: string
-          description: The assistant's answer.
-        LatencyMS:
-          type: integer
-        CreatedAt:
+          format: date-time
+        updatedAt:
           type: string
           format: date-time
     KnowledgeBase:

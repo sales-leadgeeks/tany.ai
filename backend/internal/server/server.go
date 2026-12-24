@@ -86,8 +86,20 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	}
 	embeddingHandler := embedding.NewHandler(personalizer, aggregator, invalidateKnowledge, jobManager)
 
-	chatHandler := handlers.NewChatHandler(aggregator, chatHistoryRepo, cfg.ChatModel, provider, cfg.AIProvider, analyticsService, personalizer, sessionRepo)
+	chatHandler := handlers.NewChatHandler(handlers.ChatHandlerConfig{
+		Knowledge:    aggregator,
+		Provider:     provider,
+		ProviderName: cfg.AIProvider,
+		ModelName:    cfg.ChatModel,
+		History:      chatHistoryRepo,
+		Sessions:     sessionRepo,
+		Analytics:    analyticsService,
+		Personalizer: personalizer,
+	})
 	sessionHandler := handlers.NewSessionHandler(sessionRepo, chatHistoryRepo)
+	leadRepo := repos.NewLeadRepository(database)
+	leadHandler := handlers.NewLeadHandler(leadRepo, analyticsService)
+	visitorsHandler := adminhandlers.NewVisitorsHandler(leadRepo, repos.NewConversationRepository(database))
 	healthHandler := handlers.NewHealthHandler(database)
 
 	externalSourceRepo := repos.NewExternalSourceRepository(database)
@@ -154,13 +166,18 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	knowledgeLimiter := auth.NewRateLimiter(cfg.KnowledgeRateLimitPerMin, cfg.KnowledgeRateLimitBurst, 10*time.Minute)
 	chatLimiter := auth.NewRateLimiter(cfg.ChatRateLimitPerMin, cfg.ChatRateLimitBurst, 10*time.Minute)
 
+	// Contact requests are rare and each one needs a human, so the limit is low.
+	leadLimiter := auth.NewRateLimiter(1, 5, 10*time.Minute)
+
 	api := engine.Group("/api/v1")
 	{
 		api.POST("/chat", middleware.RateLimitByIP(chatLimiter), middleware.JSONLogger("chat"), chatHandler.HandleChat)
 		api.POST("/chat/stream", middleware.RateLimitByIP(chatLimiter), middleware.JSONLogger("chat_stream"), chatHandler.HandleChatStream)
 		api.GET("/knowledge-base", middleware.RateLimitByIP(knowledgeLimiter), middleware.JSONLogger("knowledge_base"), chatHandler.HandleKnowledgeBase)
 
-		chats := api.Group("/chats")
+		api.POST("/leads", middleware.RateLimitByIP(leadLimiter), leadHandler.Create)
+
+		chats := api.Group("/chats", middleware.RateLimitByIP(auth.NewRateLimiter(60, 60, 10*time.Minute)))
 		{
 			chats.POST("", sessionHandler.CreateSession)
 			chats.GET("", sessionHandler.ListSessions)
@@ -187,6 +204,21 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 			analyticsGroup.GET("/summary", analyticsHandler.Summary)
 			analyticsGroup.GET("/events", analyticsHandler.Events)
 			analyticsGroup.GET("/leads", analyticsHandler.Leads)
+		}
+
+		leads := adminGroup.Group("/leads")
+		{
+			leads.GET("", visitorsHandler.ListLeads)
+			leads.GET("/export", visitorsHandler.ExportLeads)
+			leads.DELETE("/:id", visitorsHandler.DeleteLead)
+		}
+
+		conversations := adminGroup.Group("/chats")
+		{
+			conversations.GET("", visitorsHandler.ListConversations)
+			conversations.GET("/export", visitorsHandler.ExportConversations)
+			conversations.GET("/:id", visitorsHandler.GetConversation)
+			conversations.DELETE("/:id", visitorsHandler.DeleteConversation)
 		}
 
 		skills := adminGroup.Group("/skills")

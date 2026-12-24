@@ -15,7 +15,8 @@ and AI providers.
 | Conversation title (start of the first question) | `chat_sessions` | Lets the visitor find a conversation again | Same as above; deleted together |
 | Name, email, message | `leads` | The visitor asked to be contacted | `LEAD_RETENTION_DAYS` (default 365) |
 | User agent, response time, success, session ID | `analytics_events` | Usage statistics | `ANALYTICS_RETENTION_DAYS` (default 90), only when `ENABLE_ANALYTICS=true` |
-| Session ID | The visitor's browser (`localStorage`) | Resume the last conversation | Until the visitor starts a new chat or clears site data |
+| Random visitor token | The visitor's browser (`localStorage`); its SHA-256 hash in `chat_sessions.owner_hash` | Show a visitor only their own conversations | Browser: until the visitor clears site data. Hash: deleted with the conversation |
+| ID of the last conversation | The visitor's browser (`localStorage`) | Resume it | Until the visitor starts a new chat or clears site data |
 
 Setting a period to `0` keeps that data forever.
 
@@ -25,6 +26,10 @@ minutes. Request logs contain only the network part (`/24` or `/48`).
 **Not redacted:** Chat text is stored as typed. If a visitor types an email
 address or phone number into the chat, it stays in `chat_history` until the
 retention period ends or the conversation is deleted.
+
+**The visitor token** is random and is not derived from anything about the
+visitor or the device. It is a strictly functional value, not a tracking ID:
+analytics does not receive it.
 
 ## Data sent to third parties
 
@@ -55,8 +60,9 @@ never cut in half.
 
 ### Delete one visitor's data on request
 
-A visitor can delete a conversation from the chat history list. An operator can
-do it with the conversation ID or an email address:
+A visitor can delete a conversation from the chat history list. The admin can
+search and delete chats and leads in the panel (**Percakapan** and **Lead**), or
+in SQL:
 
 ```sql
 -- One conversation; its messages are deleted with it.

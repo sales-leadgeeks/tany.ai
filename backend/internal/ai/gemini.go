@@ -25,9 +25,6 @@ const (
 	maxStreamLineBytes = 4 << 20
 )
 
-// ErrStreamIncomplete is reported when a stream ends without a finish reason.
-var ErrStreamIncomplete = errors.New("gemini stream ended without a finish reason")
-
 // geminiPart is a content part returned by Gemini.
 type geminiPart struct {
 	Text    string `json:"text"`
@@ -69,18 +66,8 @@ func NewGemini(key, model string) *Gemini {
 	}
 }
 
-// Generate invokes the Gemini API to create a text response.
-func (g *Gemini) Generate(ctx context.Context, r Request) (Response, error) {
-	if strings.TrimSpace(r.Prompt) == "" {
-		return Response{}, errors.New("prompt is required")
-	}
-	if g == nil {
-		return Response{}, errors.New("gemini provider is not configured")
-	}
-	if strings.TrimSpace(g.Key) == "" {
-		return Response{}, errors.New("missing GOOGLE_GENAI_API_KEY")
-	}
-
+// geminiPayload builds the request body shared by both endpoints.
+func geminiPayload(r Request) map[string]any {
 	maxTokens := r.MaxTokens
 	if maxTokens <= 0 {
 		maxTokens = 512
@@ -90,14 +77,19 @@ func (g *Gemini) Generate(ctx context.Context, r Request) (Response, error) {
 		temperature = 0.4
 	}
 
+	contents := make([]any, 0, len(r.Messages))
+	for _, message := range r.Messages {
+		role := "user"
+		if message.Role == RoleAssistant {
+			role = "model"
+		}
+		contents = append(contents, map[string]any{
+			"role":  role,
+			"parts": []any{map[string]any{"text": message.Content}},
+		})
+	}
 	payload := map[string]any{
-		"contents": []any{
-			map[string]any{
-				"parts": []any{
-					map[string]any{"text": r.Prompt},
-				},
-			},
-		},
+		"contents": contents,
 		"generationConfig": map[string]any{
 			"temperature":     temperature,
 			"maxOutputTokens": maxTokens,
@@ -106,8 +98,27 @@ func (g *Gemini) Generate(ctx context.Context, r Request) (Response, error) {
 			"topK":            20,
 		},
 	}
+	if r.System != "" {
+		payload["systemInstruction"] = map[string]any{
+			"parts": []any{map[string]any{"text": r.System}},
+		}
+	}
+	return payload
+}
 
-	body, err := json.Marshal(payload)
+// Generate invokes the Gemini API to create a text response.
+func (g *Gemini) Generate(ctx context.Context, r Request) (Response, error) {
+	if err := r.Validate(); err != nil {
+		return Response{}, err
+	}
+	if g == nil {
+		return Response{}, errors.New("gemini provider is not configured")
+	}
+	if strings.TrimSpace(g.Key) == "" {
+		return Response{}, errors.New("missing GOOGLE_GENAI_API_KEY")
+	}
+
+	body, err := json.Marshal(geminiPayload(r))
 	if err != nil {
 		return Response{}, fmt.Errorf("failed to encode request: %w", err)
 	}
@@ -217,15 +228,17 @@ func (g *Gemini) Generate(ctx context.Context, r Request) (Response, error) {
 		Usage: Usage{
 			PromptTokens:     decoded.UsageMetadata.PromptTokenCount,
 			CompletionTokens: decoded.UsageMetadata.CandidatesTokenCount,
+			ThoughtTokens:    decoded.UsageMetadata.ThoughtsTokenCount,
 			TotalTokens:      decoded.UsageMetadata.TotalTokenCount,
 		},
+		FinishReason: decoded.Candidates[0].FinishReason,
 	}, nil
 }
 
 // StreamGenerate invokes the Gemini API to stream a text response.
 func (g *Gemini) StreamGenerate(ctx context.Context, r Request) (<-chan StreamChunk, error) {
-	if strings.TrimSpace(r.Prompt) == "" {
-		return nil, errors.New("prompt is required")
+	if err := r.Validate(); err != nil {
+		return nil, err
 	}
 	if g == nil {
 		return nil, errors.New("gemini provider is not configured")
@@ -234,33 +247,7 @@ func (g *Gemini) StreamGenerate(ctx context.Context, r Request) (<-chan StreamCh
 		return nil, errors.New("missing GOOGLE_GENAI_API_KEY")
 	}
 
-	maxTokens := r.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = 512
-	}
-	temperature := r.Temperature
-	if temperature <= 0 {
-		temperature = 0.4
-	}
-
-	payload := map[string]any{
-		"contents": []any{
-			map[string]any{
-				"parts": []any{
-					map[string]any{"text": r.Prompt},
-				},
-			},
-		},
-		"generationConfig": map[string]any{
-			"temperature":     temperature,
-			"maxOutputTokens": maxTokens,
-			"candidateCount":  1,
-			"topP":            0.8,
-			"topK":            20,
-		},
-	}
-
-	body, err := json.Marshal(payload)
+	body, err := json.Marshal(geminiPayload(r))
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode request: %w", err)
 	}
@@ -346,15 +333,15 @@ func (g *Gemini) readStream(ctx context.Context, body io.ReadCloser, ch chan<- S
 	var (
 		finishReason string
 		usage        *Usage
-		thoughts     int
 		malformed    int
 	)
 
 	logCompleted := func(err error) {
-		var promptTokens, candidateTokens, totalTokens int
+		var promptTokens, candidateTokens, thoughts, totalTokens int
 		if usage != nil {
 			promptTokens = usage.PromptTokens
 			candidateTokens = usage.CompletionTokens
+			thoughts = usage.ThoughtTokens
 			totalTokens = usage.TotalTokens
 		}
 		attrs := []any{
@@ -408,9 +395,9 @@ func (g *Gemini) readStream(ctx context.Context, body io.ReadCloser, ch chan<- S
 			usage = &Usage{
 				PromptTokens:     event.UsageMetadata.PromptTokenCount,
 				CompletionTokens: event.UsageMetadata.CandidatesTokenCount,
+				ThoughtTokens:    event.UsageMetadata.ThoughtsTokenCount,
 				TotalTokens:      event.UsageMetadata.TotalTokenCount,
 			}
-			thoughts = event.UsageMetadata.ThoughtsTokenCount
 		}
 
 		if len(event.Candidates) == 0 {
