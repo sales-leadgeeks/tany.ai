@@ -1,44 +1,55 @@
+import { randomBytes } from "node:crypto";
+
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const API_PORT = Number(process.env.MOCK_API_PORT ?? 4000);
-const JWT_SECRET = process.env.JWT_SECRET ?? "test-secret";
+
+// Shared by the app, the mock backend and the specs. Playwright re-evaluates
+// this file in every worker, so generated values must be written back to
+// process.env (workers inherit it) to stay identical across processes.
+process.env.JWT_SECRET ??= randomBytes(32).toString("hex");
+process.env.E2E_ADMIN_EMAIL ??= "admin@example.com";
+process.env.E2E_ADMIN_PASSWORD ??= randomBytes(12).toString("hex");
+
+const sharedEnv = {
+  ...(process.env as Record<string, string>),
+  MOCK_API_PORT: String(API_PORT),
+};
 
 export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 60_000,
+  // The mock backend keeps one in-memory state, reset before every test.
+  workers: 1,
+  fullyParallel: false,
+  forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "on-first-retry",
-    extraHTTPHeaders: {
-      "x-forwarded-proto": "https",
-    },
+    screenshot: "only-on-failure",
   },
   webServer: [
     {
-      command: `npm run build && npm run start`,
+      command: "npm run build && npm run start",
       port: PORT,
-      reuseExistingServer: !process.env.CI,
+      timeout: 240_000,
+      reuseExistingServer: false,
       env: {
-        ...process.env,
-        MOCK_API_PORT: String(API_PORT),
-        API_BASE_URL: `http://127.0.0.1:${API_PORT}`,
-        JWT_SECRET,
+        ...sharedEnv,
+        NEXT_PUBLIC_API_URL: `http://127.0.0.1:${API_PORT}`,
         PORT: String(PORT),
         NODE_ENV: "production",
         ALLOW_INSECURE_AUTH_COOKIE: "true",
       },
     },
     {
-      command: `node ./tests/e2e/mock-backend.mjs`,
+      command: "node ./tests/e2e/mock-backend.mjs",
       port: API_PORT,
-      reuseExistingServer: !process.env.CI,
-      env: {
-        ...process.env,
-        MOCK_API_PORT: String(API_PORT),
-        JWT_SECRET,
-      },
+      reuseExistingServer: false,
+      env: sharedEnv,
     },
   ],
   projects: [

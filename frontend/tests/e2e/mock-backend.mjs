@@ -1,616 +1,805 @@
+// Mock of the Go API used by the Playwright suite. It mirrors the response
+// shapes in docs/openapi.yaml for every route the UI calls, keeps its state in
+// memory, and enforces the bearer token on /api/admin so auth regressions fail.
+//
+// Test-only helpers (never present in the real API):
+//   POST /__test__/reset   restore the initial state
+//   POST /__test__/state   { chatMode: "ok" | "error" | "slow", analyticsEnabled: boolean }
 import { createServer } from "node:http";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 
 const PORT = Number(process.env.MOCK_API_PORT ?? 4000);
+const JWT_SECRET = process.env.JWT_SECRET ?? "test-secret";
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@example.com";
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "e2e-password-123";
+const REFRESH_COOKIE = "__Host_refresh";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-const skills = [
-  { id: randomUUID(), name: "Next.js", order: 0 },
-  { id: randomUUID(), name: "Golang", order: 1 },
-];
-
-const profile = {
-  id: "profile-1",
-  name: "Tanya Admin",
-  title: "Lead AI Consultant",
-  bio: "Membantu tim membangun knowledge base tany.ai.",
-  email: "admin@example.com",
-  phone: "+62 812-0000-0000",
-  location: "Jakarta, Indonesia",
-  avatar_url: "https://avatars.dicebear.com/api/initials/TA.svg",
-  updated_at: new Date().toISOString(),
-};
-
-const services = [
-  {
-    id: randomUUID(),
-    name: "AI Discovery Workshop",
-    description: "Eksplorasi kebutuhan dan peluang otomasi AI untuk bisnis.",
-    price_min: 15000000,
-    price_max: 25000000,
-    currency: "IDR",
-    duration_label: "2 minggu",
-    is_active: true,
-    order: 0,
-  },
-  {
-    id: randomUUID(),
-    name: "Chatbot Optimization",
-    description: "Audit dan optimasi alur percakapan untuk peningkatan konversi.",
-    price_min: 10000000,
-    price_max: 18000000,
-    currency: "IDR",
-    duration_label: "10 hari",
-    is_active: true,
-    order: 1,
-  },
-];
-
-const projects = [
-  {
-    id: randomUUID(),
-    title: "Enterprise Knowledge Assistant",
-    description: "Implementasi chatbot internal untuk knowledge base perusahaan.",
-    tech_stack: ["Next.js", "LangChain", "Postgres"],
-    image_url: "https://images.unsplash.com/photo-1523475472560-d2df97ec485c?auto=format&fit=crop&w=640&q=80",
-    project_url: "https://example.com/enterprise-assistant",
-    category: "AI Platform",
-    duration_label: "10 minggu",
-    price_label: "Enterprise retainer",
-    budget_label: "IDR 220Jt",
-    order: 0,
-    is_featured: true,
-  },
-  {
-    id: randomUUID(),
-    title: "Sales Enablement Chatbot",
-    description: "Automasi Q&A produk untuk tim sales global.",
-    tech_stack: ["Next.js", "OpenAI", "Supabase"],
-    image_url: "https://images.unsplash.com/photo-1525182008055-f88b95ff7980?auto=format&fit=crop&w=640&q=80",
-    project_url: "https://example.com/sales-bot",
-    category: "Sales Enablement",
-    duration_label: "6 minggu",
-    price_label: "Launch package",
-    budget_label: "IDR 120Jt",
-    order: 1,
-    is_featured: false,
-  },
-];
-
-const externalSources = [
-  {
-    id: randomUUID(),
-    name: "noahis.me",
-    base_url: "https://www.noahis.me",
-    source_type: "auto",
-    enabled: true,
-    last_synced_at: new Date().toISOString(),
-    last_modified: new Date().toISOString(),
-  },
-];
-
-const externalItems = [
-  {
-    id: randomUUID(),
-    source_id: externalSources[0].id,
-    source_name: externalSources[0].name,
-    kind: "project",
-    title: "Mock External Project",
-    summary: "Integrasi proyek dari noahis.me",
-    url: "https://www.noahis.me/project/mock/",
-    visible: true,
-    published_at: new Date().toISOString(),
-    metadata: {},
-  },
-  {
-    id: randomUUID(),
-    source_id: externalSources[0].id,
-    source_name: externalSources[0].name,
-    kind: "post",
-    title: "Mock External Post",
-    summary: "Artikel terbaru dari blog noahis.me",
-    url: "https://www.noahis.me/post/mock/",
-    visible: true,
-    published_at: new Date().toISOString(),
-    metadata: {},
-  },
-];
-
-function toNumberOrNull(value) {
-  if (typeof value === "number") {
-    return value;
-  }
-  if (value === null || value === undefined || value === "") {
-    return null;
-  }
-  const parsed = Number(value);
-  return Number.isNaN(parsed) ? null : parsed;
+function createState() {
+  const sourceId = randomUUID();
+  const now = Date.now();
+  return {
+    chatMode: "ok",
+    analyticsEnabled: true,
+    refreshTokens: new Set(),
+    jobs: new Map(),
+    sessions: new Map(),
+    messages: new Map(),
+    skills: [
+      { id: randomUUID(), name: "Next.js", order: 0 },
+      { id: randomUUID(), name: "Golang", order: 1 },
+    ],
+    profile: {
+      id: "11111111-1111-1111-1111-111111111111",
+      name: "Tanya Admin",
+      title: "Lead AI Consultant",
+      bio: "Membantu tim membangun knowledge base tany.ai.",
+      email: "admin@example.com",
+      phone: "+62 812-0000-0000",
+      location: "Jakarta, Indonesia",
+      avatar_url: "",
+      updated_at: new Date(now).toISOString(),
+    },
+    services: [
+      {
+        id: randomUUID(),
+        name: "AI Discovery Workshop",
+        description: "Eksplorasi kebutuhan dan peluang otomasi AI untuk bisnis.",
+        price_min: 15000000,
+        price_max: 25000000,
+        currency: "IDR",
+        duration_label: "2 minggu",
+        is_active: true,
+        order: 0,
+      },
+      {
+        id: randomUUID(),
+        name: "Chatbot Optimization",
+        description: "Audit dan optimasi alur percakapan untuk peningkatan konversi.",
+        price_min: 10000000,
+        price_max: 18000000,
+        currency: "IDR",
+        duration_label: "10 hari",
+        is_active: true,
+        order: 1,
+      },
+    ],
+    projects: [
+      {
+        id: randomUUID(),
+        title: "Enterprise Knowledge Assistant",
+        description: "Implementasi chatbot internal untuk knowledge base perusahaan.",
+        tech_stack: ["Next.js", "LangChain", "Postgres"],
+        image_url: "",
+        project_url: "https://example.com/enterprise-assistant",
+        category: "AI Platform",
+        duration_label: "10 minggu",
+        price_label: "Enterprise retainer",
+        budget_label: "IDR 220Jt",
+        order: 0,
+        is_featured: true,
+      },
+      {
+        id: randomUUID(),
+        title: "Sales Enablement Chatbot",
+        description: "Automasi Q&A produk untuk tim sales global.",
+        tech_stack: ["Next.js", "OpenAI", "Supabase"],
+        image_url: "",
+        project_url: "https://example.com/sales-bot",
+        category: "Sales Enablement",
+        duration_label: "6 minggu",
+        price_label: "Launch package",
+        budget_label: "IDR 120Jt",
+        order: 1,
+        is_featured: false,
+      },
+    ],
+    externalSources: [
+      {
+        id: sourceId,
+        name: "noahis.me",
+        baseUrl: "https://www.noahis.me",
+        sourceType: "auto",
+        enabled: true,
+        lastSyncedAt: new Date(now).toISOString(),
+        lastModified: new Date(now).toISOString(),
+      },
+    ],
+    externalItems: [
+      {
+        id: randomUUID(),
+        sourceName: "noahis.me",
+        kind: "project",
+        title: "Mock External Project",
+        summary: "Integrasi proyek dari noahis.me",
+        url: "https://www.noahis.me/project/mock/",
+        visible: true,
+        publishedAt: new Date(now).toISOString(),
+        metadata: {},
+      },
+      {
+        id: randomUUID(),
+        sourceName: "noahis.me",
+        kind: "post",
+        title: "Mock External Post",
+        summary: "Artikel terbaru dari blog noahis.me",
+        url: "https://www.noahis.me/post/mock/",
+        visible: true,
+        publishedAt: new Date(now).toISOString(),
+        metadata: {},
+      },
+    ],
+    personalization: {
+      enabled: true,
+      provider: "openai",
+      dimension: 1536,
+      count: 8,
+      weight: 0.65,
+      lastReindexedAt: new Date(now - DAY_MS).toISOString(),
+    },
+    events: Array.from({ length: 24 }, (_, index) => ({
+      id: randomUUID(),
+      timestamp: new Date(now - index * 6 * 60 * 60 * 1000).toISOString(),
+      eventType: index % 8 === 7 ? "lead" : "chat",
+      source: "web",
+      provider: index % 3 === 0 ? "openai" : "gemini",
+      durationMs: 900 + index * 35,
+      success: index % 9 !== 8,
+      userAgent: "Mozilla/5.0 (Playwright)",
+      metadata: { chat_id: randomUUID() },
+    })),
+  };
 }
 
-function sendJson(res, status, body) {
-  const payload = JSON.stringify(body);
-  res.writeHead(status, {
-    "Content-Type": "application/json",
-    "Access-Control-Allow-Origin": "*",
-  });
-  res.end(payload);
+let state = createState();
+
+// --- HTTP helpers ------------------------------------------------------------
+
+class HttpError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
 }
 
-function parseBody(req) {
+const notFound = (message = "resource not found") => new HttpError(404, "NOT_FOUND", message);
+
+function json(status, body, headers = {}) {
+  return { status, body, headers };
+}
+
+const data = (body, status = 200) => json(status, { data: body });
+const noContent = () => json(204, undefined);
+
+function readBody(req) {
   return new Promise((resolve, reject) => {
-    let data = "";
-    req.on("data", (chunk) => {
-      data += chunk;
-    });
-    req.on("end", () => {
-      try {
-        resolve(data ? JSON.parse(data) : {});
-      } catch (error) {
-        reject(error);
-      }
-    });
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
 }
 
-const JWT_SECRET = process.env.JWT_SECRET ?? "test-secret";
-
 function signToken(payload) {
-  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
-  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const signature = createHmac("sha256", JWT_SECRET).update(`${header}.${body}`).digest("base64url");
-  return `${header}.${body}.${signature}`;
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const unsigned = `${encode({ alg: "HS256", typ: "JWT" })}.${encode(payload)}`;
+  return `${unsigned}.${createHmac("sha256", JWT_SECRET).update(unsigned).digest("base64url")}`;
 }
 
-const token = signToken({
-  sub: "admin",
-  email: "admin@example.com",
-  roles: ["admin"],
-  exp: Math.floor(Date.now() / 1000) + 3600,
-});
+function verifyToken(token) {
+  const [header, body, signature] = token.split(".");
+  if (!signature) return false;
+  const expected = createHmac("sha256", JWT_SECRET).update(`${header}.${body}`).digest("base64url");
+  if (expected !== signature) return false;
+  const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+  return payload.exp > Date.now() / 1000 && payload.roles?.includes("admin");
+}
+
+function issueSession() {
+  const seconds = Math.floor(Date.now() / 1000);
+  const accessToken = signToken({
+    sub: "66666666-1111-1111-1111-111111111111",
+    email: ADMIN_EMAIL,
+    roles: ["admin"],
+    iat: seconds,
+    exp: seconds + 3600,
+  });
+  const refresh = randomUUID();
+  state.refreshTokens.add(refresh);
+  return json(
+    200,
+    {
+      accessToken,
+      user: {
+        id: "66666666-1111-1111-1111-111111111111",
+        email: ADMIN_EMAIL,
+        name: "Admin",
+        roles: ["admin"],
+      },
+    },
+    {
+      "Set-Cookie": `${REFRESH_COOKIE}=${refresh}; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax`,
+    },
+  );
+}
+
+function refreshCookie(req) {
+  const match = (req.headers.cookie ?? "").match(new RegExp(`(?:^|;\\s*)${REFRESH_COOKIE}=([^;]+)`));
+  return match?.[1] ?? null;
+}
+
+function toNumberOrNull(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+const byOrder = (a, b) => a.order - b.order;
+
+function paginate(items, query) {
+  const limit = Math.min(Math.max(Number(query.get("limit")) || 20, 1), 100);
+  const page = Math.max(Number(query.get("page")) || 1, 1);
+  return json(200, {
+    items: items.slice((page - 1) * limit, page * limit),
+    page,
+    limit,
+    total: items.length,
+  });
+}
+
+function find(list, id) {
+  const item = list.find((entry) => entry.id === id);
+  if (!item) throw notFound();
+  return item;
+}
+
+function remove(list, id) {
+  list.splice(list.indexOf(find(list, id)), 1);
+  return noContent();
+}
+
+function reorder(list, updates) {
+  for (const update of updates) {
+    find(list, update.id).order = update.order;
+  }
+  return noContent();
+}
+
+// --- Knowledge base and chat ---------------------------------------------------
+
+function knowledgeBase() {
+  const { profile, skills, services, projects } = state;
+  return {
+    profile: {
+      name: profile.name,
+      title: profile.title,
+      bio: profile.bio,
+      email: profile.email,
+      phone: profile.phone,
+      location: profile.location,
+      avatarUrl: profile.avatar_url,
+      updatedAt: profile.updated_at,
+    },
+    skills: [...skills].sort(byOrder).map(({ name }) => ({ name })),
+    services: services
+      .filter((service) => service.is_active)
+      .sort(byOrder)
+      .map((service) => ({
+        id: service.id,
+        name: service.name,
+        description: service.description,
+        currency: service.currency,
+        durationLabel: service.duration_label,
+        priceRange: [...new Set([service.price_min, service.price_max])]
+          .filter((price) => price !== null && price !== undefined)
+          .map((price) => `${service.currency} ${price}`.trim()),
+        order: service.order,
+      })),
+    projects: [...projects]
+      .sort((a, b) => Number(b.is_featured) - Number(a.is_featured) || a.order - b.order)
+      .map((project) => ({
+        id: project.id,
+        title: project.title,
+        description: project.description,
+        techStack: project.tech_stack,
+        projectUrl: project.project_url,
+        category: project.category,
+        durationLabel: project.duration_label,
+        priceLabel: project.price_label,
+        budgetLabel: project.budget_label,
+        isFeatured: project.is_featured,
+        order: project.order,
+      })),
+    posts: [],
+  };
+}
+
+function chatAnswer(question) {
+  const services = knowledgeBase().services;
+  return [
+    `Pertanyaan diterima: ${question}`,
+    "",
+    "**Layanan aktif** kami:",
+    "",
+    ...services.map((service) => `- ${service.name}`),
+  ].join("\n");
+}
+
+function saveMessage(chatId, question, answer) {
+  const now = new Date().toISOString();
+  const session = state.sessions.get(chatId) ?? {
+    id: chatId,
+    title: question.slice(0, 60),
+    createdAt: now,
+    updatedAt: now,
+  };
+  session.updatedAt = now;
+  state.sessions.set(chatId, session);
+  const messages = state.messages.get(chatId) ?? [];
+  messages.push({
+    id: randomUUID(),
+    chatId,
+    userInput: question,
+    responseText: answer,
+    model: "mock-model",
+    createdAt: now,
+  });
+  state.messages.set(chatId, messages);
+}
+
+function parseQuestion(body) {
+  const question = typeof body?.question === "string" ? body.question.trim() : "";
+  if (!question) throw new HttpError(400, "VALIDATION_ERROR", "question field is required");
+  return question;
+}
+
+async function streamChat(res, body, cors) {
+  const question = parseQuestion(body);
+  if (state.chatMode === "error") {
+    throw new HttpError(500, "INTERNAL", "failed to load knowledge base");
+  }
+  const chatId = body.chatId ?? randomUUID();
+  const answer = chatAnswer(question);
+  const delay = state.chatMode === "slow" ? 400 : 5;
+  res.writeHead(200, { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+  for (const part of answer.match(/[\s\S]{1,24}/g) ?? []) {
+    res.write(`data: ${JSON.stringify({ text: part, done: false })}\n\n`);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+  saveMessage(chatId, question, answer);
+  res.end(`data: ${JSON.stringify({ text: "", done: true, chatId, model: "mock-model" })}\n\n`);
+}
+
+// --- Analytics -------------------------------------------------------------------
+
+function filterEvents(query) {
+  const from = query.get("from") ? Date.parse(query.get("from")) : -Infinity;
+  const rawTo = query.get("to");
+  const to = rawTo ? Date.parse(rawTo) + (rawTo.length === 10 ? DAY_MS : 0) : Infinity;
+  return state.events.filter((event) => {
+    const time = Date.parse(event.timestamp);
+    return (
+      time >= from &&
+      time < to &&
+      (!query.get("source") || event.source === query.get("source")) &&
+      (!query.get("provider") || event.provider === query.get("provider")) &&
+      (!query.get("type") || event.eventType === query.get("type"))
+    );
+  });
+}
+
+function aggregate(events) {
+  const chats = events.filter((event) => event.eventType === "chat");
+  const total = chats.length;
+  return {
+    totalChats: total,
+    avgResponseTime: total ? chats.reduce((sum, event) => sum + event.durationMs, 0) / total : 0,
+    successRate: total ? chats.filter((event) => event.success).length / total : 0,
+    conversions: events.length - total,
+  };
+}
+
+function groupBy(events, key) {
+  const groups = new Map();
+  for (const event of events) {
+    groups.set(key(event), [...(groups.get(key(event)) ?? []), event]);
+  }
+  return groups;
+}
+
+function analyticsSummary(query) {
+  const events = filterEvents(query);
+  const totals = aggregate(events);
+  return {
+    rangeStart: query.get("from") ?? new Date(Date.now() - 7 * DAY_MS).toISOString(),
+    rangeEnd: query.get("to") ?? new Date().toISOString(),
+    ...totals,
+    uniqueUsers: 0,
+    uniqueSessions: totals.totalChats,
+    providerBreakdown: Object.fromEntries(
+      [...groupBy(events.filter((event) => event.eventType === "chat"), (event) => event.provider)].map(
+        ([provider, group]) => [provider, aggregate(group)],
+      ),
+    ),
+    daily: [...groupBy(events, (event) => event.timestamp.slice(0, 10))]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([day, group]) => ({ date: `${day}T00:00:00Z`, ...aggregate(group) })),
+  };
+}
+
+// --- Jobs ------------------------------------------------------------------------
+
+function submitJob(type, result) {
+  const id = randomUUID();
+  const createdAt = new Date().toISOString();
+  // Queued on submit, finished on the first poll: enough to exercise polling.
+  state.jobs.set(id, { id, type, status: "succeeded", createdAt, finishedAt: createdAt, result });
+  return json(202, { data: { jobId: id, type, status: "queued" } });
+}
+
+// --- Routes ------------------------------------------------------------------------
+// [method, pattern, handler]. `:name` segments are exposed as params.
+
+const routes = [
+  ["POST", "/__test__/reset", () => ((state = createState()), noContent())],
+  ["POST", "/__test__/state", ({ body }) => (Object.assign(state, body), noContent())],
+
+  ["GET", "/healthz", () => json(200, { status: "ok", database: { status: "ok" } })],
+
+  [
+    "POST",
+    "/api/auth/login",
+    ({ body }) => {
+      if (body.email !== ADMIN_EMAIL || body.password !== ADMIN_PASSWORD) {
+        throw new HttpError(401, "UNAUTHORIZED", "invalid credentials");
+      }
+      return issueSession();
+    },
+  ],
+  [
+    "POST",
+    "/api/auth/refresh",
+    ({ req }) => {
+      const token = refreshCookie(req);
+      if (!token || !state.refreshTokens.delete(token)) {
+        throw new HttpError(401, "UNAUTHORIZED", "invalid refresh token");
+      }
+      return issueSession();
+    },
+  ],
+  [
+    "POST",
+    "/api/auth/logout",
+    ({ req }) => {
+      state.refreshTokens.delete(refreshCookie(req));
+      return json(204, undefined, {
+        "Set-Cookie": `${REFRESH_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
+      });
+    },
+  ],
+
+  [
+    "GET",
+    "/api/v1/knowledge-base",
+    ({ req }) => {
+      const body = knowledgeBase();
+      const etag = `W/"${createHash("sha256").update(JSON.stringify(body)).digest("hex")}"`;
+      const headers = { ETag: etag, "Cache-Control": "public, max-age=60" };
+      return req.headers["if-none-match"] === etag ? json(304, undefined, headers) : json(200, body, headers);
+    },
+  ],
+  [
+    "POST",
+    "/api/v1/chat",
+    ({ body }) => {
+      const question = parseQuestion(body);
+      const chatId = body.chatId ?? randomUUID();
+      const answer = chatAnswer(question);
+      saveMessage(chatId, question, answer);
+      return json(200, { chatId, answer, model: "mock-model" });
+    },
+  ],
+  ["POST", "/api/v1/chat/stream", ({ res, body, cors }) => streamChat(res, body, cors)],
+  [
+    "POST",
+    "/api/v1/chats",
+    ({ body }) => {
+      const now = new Date().toISOString();
+      const session = { id: randomUUID(), title: body.title ?? "", createdAt: now, updatedAt: now };
+      state.sessions.set(session.id, session);
+      return data(session, 201);
+    },
+  ],
+  ["GET", "/api/v1/chats", () => data([...state.sessions.values()])],
+  ["GET", "/api/v1/chats/:id/messages", ({ params }) => data(state.messages.get(params.id) ?? [])],
+  [
+    "PATCH",
+    "/api/v1/chats/:id",
+    ({ params, body }) => {
+      const session = state.sessions.get(params.id);
+      if (!session) throw notFound("Session not found");
+      session.title = body.title;
+      return data(session);
+    },
+  ],
+  [
+    "DELETE",
+    "/api/v1/chats/:id",
+    ({ params }) => {
+      if (!state.sessions.delete(params.id)) throw notFound("Session not found");
+      state.messages.delete(params.id);
+      return data({ message: "Session deleted" });
+    },
+  ],
+
+  ["GET", "/api/admin/profile", () => data(state.profile)],
+  [
+    "PUT",
+    "/api/admin/profile",
+    ({ body }) => data(Object.assign(state.profile, body, { updated_at: new Date().toISOString() })),
+  ],
+
+  ["GET", "/api/admin/skills", ({ query }) => paginate([...state.skills].sort(byOrder), query)],
+  [
+    "POST",
+    "/api/admin/skills",
+    ({ body }) => {
+      const skill = { id: randomUUID(), name: body.name ?? "", order: state.skills.length };
+      state.skills.push(skill);
+      return data(skill, 201);
+    },
+  ],
+  ["PATCH", "/api/admin/skills/reorder", ({ body }) => reorder(state.skills, body)],
+  ["PUT", "/api/admin/skills/:id", ({ params, body }) => data(Object.assign(find(state.skills, params.id), { name: body.name }))],
+  ["DELETE", "/api/admin/skills/:id", ({ params }) => remove(state.skills, params.id)],
+
+  ["GET", "/api/admin/services", ({ query }) => paginate([...state.services].sort(byOrder), query)],
+  [
+    "POST",
+    "/api/admin/services",
+    ({ body }) => {
+      const service = {
+        id: randomUUID(),
+        name: body.name ?? "",
+        description: body.description ?? "",
+        price_min: toNumberOrNull(body.price_min),
+        price_max: toNumberOrNull(body.price_max),
+        currency: body.currency ?? "",
+        duration_label: body.duration_label ?? "",
+        is_active: body.is_active ?? true,
+        order: state.services.length,
+      };
+      state.services.push(service);
+      return data(service, 201);
+    },
+  ],
+  ["PATCH", "/api/admin/services/reorder", ({ body }) => reorder(state.services, body)],
+  [
+    "PUT",
+    "/api/admin/services/:id",
+    ({ params, body }) => {
+      const service = find(state.services, params.id);
+      Object.assign(service, body, {
+        price_min: toNumberOrNull(body.price_min),
+        price_max: toNumberOrNull(body.price_max),
+      });
+      return data(service);
+    },
+  ],
+  [
+    "PATCH",
+    "/api/admin/services/:id/toggle",
+    ({ params, body }) => {
+      const service = find(state.services, params.id);
+      service.is_active = body.is_active ?? !service.is_active;
+      return data(service);
+    },
+  ],
+  ["DELETE", "/api/admin/services/:id", ({ params }) => remove(state.services, params.id)],
+
+  ["GET", "/api/admin/projects", ({ query }) => paginate([...state.projects].sort(byOrder), query)],
+  [
+    "POST",
+    "/api/admin/projects",
+    ({ body }) => {
+      const project = {
+        id: randomUUID(),
+        title: body.title ?? "",
+        description: body.description ?? "",
+        tech_stack: body.tech_stack ?? [],
+        image_url: body.image_url ?? "",
+        project_url: body.project_url ?? "",
+        category: body.category ?? "",
+        duration_label: body.duration_label ?? "",
+        price_label: body.price_label ?? "",
+        budget_label: body.budget_label ?? "",
+        order: state.projects.length,
+        is_featured: body.is_featured ?? false,
+      };
+      state.projects.push(project);
+      return data(project, 201);
+    },
+  ],
+  ["PATCH", "/api/admin/projects/reorder", ({ body }) => reorder(state.projects, body)],
+  ["PUT", "/api/admin/projects/:id", ({ params, body }) => data(Object.assign(find(state.projects, params.id), body))],
+  [
+    "PATCH",
+    "/api/admin/projects/:id/feature",
+    ({ params, body }) => data(Object.assign(find(state.projects, params.id), { is_featured: body.is_featured })),
+  ],
+  ["DELETE", "/api/admin/projects/:id", ({ params }) => remove(state.projects, params.id)],
+
+  ["GET", "/api/admin/external/sources", ({ query }) => paginate(state.externalSources, query)],
+  [
+    "POST",
+    "/api/admin/external/sources/:id/sync",
+    ({ params }) => {
+      const source = find(state.externalSources, params.id);
+      const now = new Date().toISOString();
+      state.externalItems.unshift({
+        id: randomUUID(),
+        sourceName: source.name,
+        kind: "project",
+        title: `Synced Item ${now}`,
+        summary: "Konten baru dari sinkronisasi.",
+        url: `https://www.noahis.me/project/${Date.now()}/`,
+        visible: true,
+        publishedAt: now,
+        metadata: {},
+      });
+      source.lastSyncedAt = now;
+      return submitJob("external_sync", { message: "sync completed", itemsUpserted: 1 });
+    },
+  ],
+  [
+    "GET",
+    "/api/admin/external/items",
+    ({ query }) => {
+      const search = (query.get("q") ?? "").toLowerCase();
+      return paginate(
+        state.externalItems.filter(
+          (item) =>
+            (!query.get("kind") || item.kind === query.get("kind")) &&
+            (!query.get("visible") || String(item.visible) === query.get("visible")) &&
+            (!search || `${item.title} ${item.summary}`.toLowerCase().includes(search)),
+        ),
+        query,
+      );
+    },
+  ],
+  [
+    "PATCH",
+    "/api/admin/external/items/:id/visibility",
+    ({ params, body }) => data(Object.assign(find(state.externalItems, params.id), { visible: body.visible })),
+  ],
+
+  ["GET", "/api/admin/personalization", () => data(state.personalization)],
+  [
+    "POST",
+    "/api/admin/personalization/reindex",
+    () => {
+      state.personalization.lastReindexedAt = new Date().toISOString();
+      return submitJob("reindex", { indexed: state.personalization.count });
+    },
+  ],
+  [
+    "POST",
+    "/api/admin/personalization/reset",
+    () => {
+      Object.assign(state.personalization, { count: 0, lastResetAt: new Date().toISOString() });
+      return data({ status: "reset" }, 202);
+    },
+  ],
+  [
+    "PATCH",
+    "/api/admin/personalization/weight",
+    ({ body }) => {
+      state.personalization.weight = Math.min(Math.max(Number(body.weight), 0), 1);
+      return data({ weight: state.personalization.weight });
+    },
+  ],
+
+  [
+    "GET",
+    "/api/admin/jobs/:id",
+    ({ params }) => {
+      const job = state.jobs.get(params.id);
+      if (!job) throw notFound("job not found");
+      return data(job);
+    },
+  ],
+
+  ["GET", "/api/admin/analytics/summary", ({ query }) => data(analyticsSummary(query))],
+  ["GET", "/api/admin/analytics/events", ({ query }) => paginate(filterEvents(query), query)],
+  [
+    "GET",
+    "/api/admin/analytics/leads",
+    ({ query }) => {
+      query.set("type", "lead");
+      return paginate(filterEvents(query), query);
+    },
+  ],
+
+  [
+    "POST",
+    "/api/admin/uploads",
+    () => {
+      const key = `uploads/${randomUUID()}.png`;
+      return data({ url: `https://mock-storage.example.com/${key}`, key, contentType: "image/png", size: 2048 }, 201);
+    },
+  ],
+];
+
+// More static segments first, so /skills/reorder wins over /skills/:id.
+const compiledRoutes = routes
+  .map(([method, pattern, handler]) => ({ method, segments: pattern.split("/").filter(Boolean), handler }))
+  .sort((a, b) => a.segments.filter((s) => s[0] === ":").length - b.segments.filter((s) => s[0] === ":").length);
+
+function matchRoute(method, pathname) {
+  const parts = pathname.split("/").filter(Boolean);
+  for (const route of compiledRoutes) {
+    if (route.method !== method || route.segments.length !== parts.length) continue;
+    const params = {};
+    const matches = route.segments.every((segment, index) => {
+      if (segment.startsWith(":")) {
+        params[segment.slice(1)] = decodeURIComponent(parts[index]);
+        return true;
+      }
+      return segment === parts[index];
+    });
+    if (matches) return { handler: route.handler, params };
+  }
+  return null;
+}
 
 const server = createServer(async (req, res) => {
-  const url = req.url ?? "";
+  const url = new URL(req.url ?? "/", "http://mock");
+  const cors = {
+    "Access-Control-Allow-Origin": req.headers.origin ?? "*",
+    "Access-Control-Allow-Methods": "GET,POST,PATCH,PUT,DELETE,OPTIONS",
+    "Access-Control-Allow-Headers": req.headers["access-control-request-headers"] ?? "Content-Type,Authorization",
+    "Access-Control-Allow-Credentials": "true",
+  };
   if (req.method === "OPTIONS") {
-    res.writeHead(204, {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET,POST,PATCH,PUT,DELETE,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type,Authorization",
-    });
-    res.end();
+    res.writeHead(204, cors).end();
     return;
   }
 
-  if (req.method === "POST" && url === "/api/auth/login") {
-    sendJson(res, 200, {
-      accessToken: token,
-      user: { id: "admin", email: "admin@example.com", roles: ["admin"] },
-    });
-    return;
-  }
-
-  if (req.method === "POST" && url === "/api/auth/logout") {
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  if (req.method === "GET" && url === "/api/v1/knowledge-base") {
-    const payload = {
-      profile: {
-        name: profile.name,
-        title: profile.title,
-        bio: profile.bio,
-        email: profile.email,
-        phone: profile.phone,
-        location: profile.location,
-        avatarUrl: profile.avatar_url,
-        updatedAt: profile.updated_at,
-      },
-      skills: skills
-        .slice()
-        .sort((a, b) => a.order - b.order)
-        .map((skill) => ({ name: skill.name })),
-      services: services
-        .filter((service) => service.is_active)
-        .sort((a, b) => a.order - b.order)
-        .map((service) => {
-          const priceRange = [];
-          if (service.price_min !== null && service.price_min !== undefined) {
-            priceRange.push(`${service.currency ?? ""} ${service.price_min}`.trim());
-          }
-          if (
-            service.price_max !== null &&
-            service.price_max !== undefined &&
-            service.price_max !== service.price_min
-          ) {
-            priceRange.push(`${service.currency ?? ""} ${service.price_max}`.trim());
-          }
-          return {
-            id: service.id,
-            name: service.name,
-            description: service.description,
-            currency: service.currency,
-            durationLabel: service.duration_label,
-            priceRange,
-            order: service.order,
-          };
-        }),
-      projects: projects
-        .slice()
-        .sort((a, b) => {
-          if (a.is_featured === b.is_featured) {
-            return a.order - b.order;
-          }
-          return a.is_featured ? -1 : 1;
-        })
-        .map((project) => ({
-          id: project.id,
-          title: project.title,
-          description: project.description,
-          techStack: project.tech_stack,
-          projectUrl: project.project_url,
-          category: project.category,
-          durationLabel: project.duration_label,
-          priceLabel: project.price_label,
-          budgetLabel: project.budget_label,
-          isFeatured: project.is_featured,
-          order: project.order,
-        })),
-    };
-
-    res.writeHead(200, {
-      "Content-Type": "application/json",
-      "Cache-Control": "public, max-age=60",
-      ETag: 'W/"mock-etag"',
-    });
-    res.end(JSON.stringify(payload));
-    return;
-  }
-
-  if (req.method === "POST" && url === "/api/v1/chat") {
-    const body = await parseBody(req);
-    const id = body.chatId && typeof body.chatId === "string" ? body.chatId : randomUUID();
-    const answer = `Pertanyaan diterima: ${body.question}. Layanan aktif kami meliputi ${services
-      .filter((service) => service.is_active)
-      .map((service) => service.name)
-      .join(", ")}.`;
-    sendJson(res, 200, {
-      chatId: id,
-      answer,
-      model: "mock-model",
-      prompt: "mock-prompt",
-    });
-    return;
-  }
-
-  if (req.method === "POST" && url === "/api/admin/uploads") {
-    req.on("data", () => {});
-    req.on("end", () => {
-      sendJson(res, 201, {
-        data: {
-          url: `https://mock-storage.example.com/uploads/${randomUUID()}.png`,
-          key: `uploads/${randomUUID()}.png`,
-          contentType: "image/png",
-          size: 2048,
-        },
-      });
-    });
-    return;
-  }
-
-  if (req.method === "GET" && url === "/api/admin/profile") {
-    sendJson(res, 200, { data: profile });
-    return;
-  }
-
-  if (req.method === "PUT" && url === "/api/admin/profile") {
-    const body = await parseBody(req);
-    Object.assign(profile, body);
-    profile.updated_at = new Date().toISOString();
-    sendJson(res, 200, { data: profile });
-    return;
-  }
-
-  if (req.method === "GET" && url.startsWith("/api/admin/services")) {
-    const sorted = services.slice().sort((a, b) => a.order - b.order);
-    sendJson(res, 200, { items: sorted, page: 1, limit: sorted.length || 1, total: sorted.length });
-    return;
-  }
-
-  if (req.method === "GET" && url.startsWith("/api/admin/projects")) {
-    const sorted = projects.slice().sort((a, b) => a.order - b.order);
-    sendJson(res, 200, { items: sorted, page: 1, limit: sorted.length || 1, total: sorted.length });
-    return;
-  }
-
-  if (req.method === "GET" && url.startsWith("/api/admin/skills")) {
-    const sorted = skills.slice().sort((a, b) => a.order - b.order);
-    sendJson(res, 200, { items: sorted, page: 1, limit: sorted.length, total: sorted.length });
-    return;
-  }
-
-  if (req.method === "GET" && url.startsWith("/api/admin/external/sources")) {
-    const items = externalSources.map((source) => ({
-      id: source.id,
-      name: source.name,
-      baseUrl: source.base_url,
-      sourceType: source.source_type,
-      enabled: source.enabled,
-      lastSyncedAt: source.last_synced_at,
-      lastModified: source.last_modified,
-    }));
-    sendJson(res, 200, { items, page: 1, limit: items.length || 1, total: items.length });
-    return;
-  }
-
-  if (req.method === "POST" && url.match(/^\/api\/admin\/external\/sources\/.+\/sync$/)) {
-    const match = url.match(/^\/api\/admin\/external\/sources\/([^/]+)\/sync$/);
-    const sourceId = match?.[1];
-    const target = sourceId ? externalSources.find((source) => source.id === sourceId) : null;
-    if (!target) {
-      sendJson(res, 404, { error: { message: "Source not found" } });
-      return;
-    }
-    const newItem = {
-      id: randomUUID(),
-      source_id: target.id,
-      source_name: target.name,
-      kind: "project",
-      title: `Synced Item ${new Date().toISOString()}`,
-      summary: "Konten baru dari sinkronisasi.",
-      url: `https://www.noahis.me/project/${Date.now()}/`,
-      visible: true,
-      published_at: new Date().toISOString(),
-      metadata: {},
-    };
-    externalItems.unshift(newItem);
-    target.last_synced_at = new Date().toISOString();
-    sendJson(res, 200, {
-      data: {
-        message: "Sinkronisasi mock berhasil",
-        itemsUpserted: 1,
-        etag: `mock-${Date.now()}`,
-        lastModified: target.last_synced_at,
-      },
-    });
-    return;
-  }
-
-  if (req.method === "GET" && url.startsWith("/api/admin/external/items")) {
-    const items = externalItems.map((item) => ({
-      id: item.id,
-      sourceName: item.source_name,
-      kind: item.kind,
-      title: item.title,
-      summary: item.summary,
-      url: item.url,
-      visible: item.visible,
-      publishedAt: item.published_at,
-      metadata: item.metadata,
-    }));
-    sendJson(res, 200, { items, page: 1, limit: items.length || 1, total: items.length });
-    return;
-  }
-
-  if (req.method === "PATCH" && url.match(/^\/api\/admin\/external\/items\/.+\/visibility$/)) {
-    const [, , , , , itemId] = url.split("/");
-    const body = await parseBody(req);
-    const target = externalItems.find((item) => item.id === itemId);
-    if (!target) {
-      sendJson(res, 404, { error: { message: "Item not found" } });
-      return;
-    }
-    target.visible = typeof body.visible === "boolean" ? body.visible : target.visible;
-    sendJson(res, 200, {
-      data: {
-        id: target.id,
-        sourceName: target.source_name,
-        kind: target.kind,
-        title: target.title,
-        summary: target.summary,
-        url: target.url,
-        visible: target.visible,
-        publishedAt: target.published_at,
-        metadata: target.metadata,
-      },
-    });
-    return;
-  }
-
-  if (req.method === "POST" && url === "/api/admin/skills") {
-    const body = await parseBody(req);
-    const newSkill = { id: randomUUID(), name: body.name ?? "", order: skills.length };
-    skills.push(newSkill);
-    sendJson(res, 201, { data: newSkill });
-    return;
-  }
-
-  if (req.method === "PATCH" && url === "/api/admin/skills/reorder") {
-    const body = await parseBody(req);
-    body.forEach((item) => {
-      const target = skills.find((skill) => skill.id === item.id);
-      if (target) {
-        target.order = item.order;
+  try {
+    const match = matchRoute(req.method, url.pathname);
+    if (!match) throw notFound("route not found");
+    if (url.pathname.startsWith("/api/admin/")) {
+      const token = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
+      if (!token || !verifyToken(token)) {
+        throw new HttpError(401, "UNAUTHORIZED", "authentication required");
       }
+    }
+
+    const raw = await readBody(req);
+    const isJson = (req.headers["content-type"] ?? "").includes("application/json");
+    const body = isJson && raw.length > 0 ? JSON.parse(raw.toString("utf8")) : {};
+    const result = await match.handler({ req, res, body, cors, params: match.params, query: url.searchParams });
+    if (res.headersSent) return; // streamed
+
+    const payload = result.body === undefined ? undefined : JSON.stringify(result.body);
+    res.writeHead(result.status, {
+      ...cors,
+      ...(payload ? { "Content-Type": "application/json" } : {}),
+      ...result.headers,
     });
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  if (req.method === "DELETE" && url.startsWith("/api/admin/skills/")) {
-    const id = url.split("/").pop();
-    const index = skills.findIndex((skill) => skill.id === id);
-    if (index >= 0) {
-      skills.splice(index, 1);
-    }
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  if (req.method === "POST" && url === "/api/admin/services") {
-    const body = await parseBody(req);
-    const newService = {
-      id: randomUUID(),
-      name: body.name ?? "",
-      description: body.description ?? "",
-      price_min: toNumberOrNull(body.price_min),
-      price_max: toNumberOrNull(body.price_max),
-      currency: body.currency ?? "",
-      duration_label: body.duration_label ?? "",
-      is_active: typeof body.is_active === "boolean" ? body.is_active : true,
-      order: services.length,
-    };
-    services.push(newService);
-    sendJson(res, 201, { data: newService });
-    return;
-  }
-
-  if (req.method === "PUT" && url.startsWith("/api/admin/services/")) {
-    const [, , , , serviceId] = url.split("/");
-    const body = await parseBody(req);
-    const target = services.find((service) => service.id === serviceId);
-    if (target) {
-      Object.assign(target, {
-        name: body.name ?? target.name,
-        description: body.description ?? target.description,
-        price_min: body.price_min !== undefined ? toNumberOrNull(body.price_min) : target.price_min,
-        price_max: body.price_max !== undefined ? toNumberOrNull(body.price_max) : target.price_max,
-        currency: body.currency ?? target.currency,
-        duration_label: body.duration_label ?? target.duration_label,
-        is_active: typeof body.is_active === "boolean" ? body.is_active : target.is_active,
-      });
-      sendJson(res, 200, { data: target });
+    res.end(payload);
+  } catch (error) {
+    if (res.headersSent) {
+      res.end();
       return;
     }
-    sendJson(res, 404, { error: { message: "Service not found" } });
-    return;
+    const status = error instanceof HttpError ? error.status : 500;
+    const code = error instanceof HttpError ? error.code : "INTERNAL";
+    if (status === 500) console.error("[mock-backend]", req.method, url.pathname, error);
+    res.writeHead(status, { ...cors, "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: { code, message: error.message } }));
   }
-
-  if (req.method === "PATCH" && url === "/api/admin/services/reorder") {
-    const body = await parseBody(req);
-    body.forEach((item) => {
-      const target = services.find((service) => service.id === item.id);
-      if (target) {
-        target.order = item.order;
-      }
-    });
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  if (req.method === "PATCH" && url.match(/^\/api\/admin\/services\/.+\/toggle$/)) {
-    const serviceId = url.split("/")[4];
-    const body = await parseBody(req);
-    const target = services.find((service) => service.id === serviceId);
-    if (target) {
-      const nextState =
-        typeof body.is_active === "boolean" ? body.is_active : !target.is_active;
-      target.is_active = nextState;
-      sendJson(res, 200, { data: target });
-      return;
-    }
-    sendJson(res, 404, { error: { message: "Service not found" } });
-    return;
-  }
-
-  if (req.method === "DELETE" && url.startsWith("/api/admin/services/")) {
-    const serviceId = url.split("/").pop();
-    const index = services.findIndex((service) => service.id === serviceId);
-    if (index >= 0) {
-      services.splice(index, 1);
-    }
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  if (req.method === "POST" && url === "/api/admin/projects") {
-    const body = await parseBody(req);
-    const newProject = {
-      id: randomUUID(),
-      title: body.title ?? "",
-      description: body.description ?? "",
-      tech_stack: Array.isArray(body.tech_stack) ? body.tech_stack : [],
-      image_url: body.image_url ?? "",
-      project_url: body.project_url ?? "",
-      category: body.category ?? "",
-      duration_label: body.duration_label ?? "",
-      price_label: body.price_label ?? "",
-      budget_label: body.budget_label ?? "",
-      order: projects.length,
-      is_featured: typeof body.is_featured === "boolean" ? body.is_featured : false,
-    };
-    projects.push(newProject);
-    sendJson(res, 201, { data: newProject });
-    return;
-  }
-
-  if (req.method === "PUT" && url.startsWith("/api/admin/projects/")) {
-    const [, , , , projectId] = url.split("/");
-    const body = await parseBody(req);
-    const target = projects.find((project) => project.id === projectId);
-    if (target) {
-      Object.assign(target, {
-        title: body.title ?? target.title,
-        description: body.description ?? target.description,
-        tech_stack: Array.isArray(body.tech_stack) ? body.tech_stack : target.tech_stack,
-        image_url: body.image_url ?? target.image_url,
-        project_url: body.project_url ?? target.project_url,
-        category: body.category ?? target.category,
-        duration_label: body.duration_label ?? target.duration_label,
-        price_label: body.price_label ?? target.price_label,
-        budget_label: body.budget_label ?? target.budget_label,
-        is_featured: typeof body.is_featured === "boolean" ? body.is_featured : target.is_featured,
-      });
-      sendJson(res, 200, { data: target });
-      return;
-    }
-    sendJson(res, 404, { error: { message: "Project not found" } });
-    return;
-  }
-
-  if (req.method === "PATCH" && url === "/api/admin/projects/reorder") {
-    const body = await parseBody(req);
-    body.forEach((item) => {
-      const target = projects.find((project) => project.id === item.id);
-      if (target) {
-        target.order = item.order;
-      }
-    });
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  if (req.method === "PATCH" && url.match(/^\/api\/admin\/projects\/.+\/feature$/)) {
-    const projectId = url.split("/")[4];
-    const body = await parseBody(req);
-    const target = projects.find((project) => project.id === projectId);
-    if (target) {
-      target.is_featured = typeof body.is_featured === "boolean" ? body.is_featured : true;
-      sendJson(res, 200, { data: target });
-      return;
-    }
-    sendJson(res, 404, { error: { message: "Project not found" } });
-    return;
-  }
-
-  if (req.method === "DELETE" && url.startsWith("/api/admin/projects/")) {
-    const projectId = url.split("/").pop();
-    const index = projects.findIndex((project) => project.id === projectId);
-    if (index >= 0) {
-      projects.splice(index, 1);
-    }
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  res.writeHead(404);
-  res.end();
 });
 
 server.listen(PORT, () => {
