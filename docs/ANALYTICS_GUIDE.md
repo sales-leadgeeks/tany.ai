@@ -36,7 +36,7 @@ Modul analytics menyediakan observabilitas real-time untuk performa chat Tany.AI
 | `duration_ms`| `int`       | Latensi dalam milidetik                       |
 | `success`    | `bool`      | Status sukses provider                        |
 | `user_agent` | `text`      | User-Agent klien                              |
-| `metadata`   | `jsonb`     | Payload tambahan (cache hit, ip, dsb)         |
+| `metadata`   | `jsonb`     | Payload tambahan (cache hit, ID sesi, dsb). IP tidak disimpan |
 
 ### `analytics_summary`
 
@@ -50,8 +50,7 @@ memiliki session tetapi tidak menambah jumlah user teridentifikasi.
 | Variabel                     | Default | Deskripsi                                           |
 |------------------------------|---------|-----------------------------------------------------|
 | `ENABLE_ANALYTICS`           | `false` | Aktifkan/Nonaktifkan pencatatan analytics           |
-| `ANALYTICS_RETENTION_DAYS`   | `90`    | Retensi event dan ringkasan selama N hari; cleanup berjalan otomatis setiap hari |
-| `PROMETHEUS_PORT`            | `9090`  | Tersedia untuk integrasi metrik lanjutan (opsional) |
+| `ANALYTICS_RETENTION_DAYS`   | `90`    | Retensi event dan ringkasan selama N hari; `0` berarti disimpan selamanya |
 
 ## API Endpoints
 
@@ -101,15 +100,9 @@ go test ./internal/analytics/...
 npm test -- Analytics
 ```
 
-### E2E (opsional)
-
-Gunakan Playwright tag `@analytics` setelah menambahkan skenario di suite E2E.
-
 ## Troubleshooting
 
 - **Analytics tidak aktif**: pastikan `ENABLE_ANALYTICS=true` di environment server.
 - **Grafik kosong**: cek apakah rentang tanggal tidak melebihi retensi atau belum ada event. Pastikan filter `to` memakai tanggal kalender yang diinginkan, bukan tengah malam hari sebelumnya.
 - **Latency selalu 0**: verifikasi `chat_handler` menyuplai `RecordChat` dengan durasi.
 - **Jumlah user 0 tetapi session ada**: ini normal untuk chat anonim; hanya user ID terautentikasi yang masuk ke metrik `unique_users`.
-
-Untuk insight lanjutan (export ke Prometheus, dsb) gunakan data `analytics_summary` sebagai sumber ETL.

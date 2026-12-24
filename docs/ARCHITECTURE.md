@@ -2,7 +2,7 @@
 
 ## System Overview
 `tany.ai` is a monorepo application structured into two main components:
-- `backend/` - Built with Go 1.24 and Gin HTTP API framework.
+- `backend/` - Built with Go 1.27 and Gin HTTP API framework.
 - `frontend/` - Built with Next.js 16 (App Router), React 19, and Tailwind CSS.
 
 ### High-Level System Architecture
@@ -67,11 +67,13 @@ The `internal/` directory encapsulates all application logic:
 - `handlers/`: HTTP request handlers mapped to specific domains (`auth/`, `admin/`, chat, health).
 - `services/`: Business logic.
   - `kb/`: Knowledge Base aggregation with single-flight caching, ETag, and distributed invalidation.
-  - `prompt/`: Grounded prompt construction (Indonesian) managing rune limits (2000 input, 6000 context).
+  - `prompt/`: Grounded prompt construction (Indonesian) with a rune limit on the question and on the whole prompt.
   - `prompt/personalization.go`: Persona augmentation via vector search.
   - `ingest/`: External site crawling (sitemap, HTML) with SSRF protection, robots.txt compliance, and content hashing.
 - `embedding/`: Vector embedding service and pgvector repository.
-- `analytics/`: Event tracking, daily summaries, and data cleanup.
+- `analytics/`: Event tracking and daily summaries.
+- `retention/`: Daily deletion of expired chats, leads, analytics and refresh tokens.
+- `testdb/`: Throwaway migrated databases for integration tests.
 - `auth/`: JWT token lifecycle and bcrypt password hashing.
 - `middleware/`: Common HTTP middleware (RequestID, CORS, Logging, Recovery, Rate Limiting, Auth).
 - `storage/`: Object storage interface with Supabase and S3 drivers.
@@ -105,7 +107,7 @@ flowchart TD
 
 ### API Routes
 - **Health:** `/healthz`, `/livez`, `/readyz`.
-- **Public:** `POST /api/v1/chat` and `POST /api/v1/chat/stream` (SSE; both rate limited, with multi-turn memory via `chatId`), `GET /api/v1/knowledge-base` (ETag cached), and anonymous chat sessions under `/api/v1/chats` (create, list by IP hash, rename, delete, get messages).
+- **Public:** `POST /api/v1/chat` and `POST /api/v1/chat/stream` (SSE; both rate limited, with multi-turn memory via `chatId`), `GET /api/v1/knowledge-base` (ETag cached), and anonymous chat sessions under `/api/v1/chats` (create, rename, delete, get messages; the list is empty until sessions have an owner).
 - **Auth:** `/api/auth/login`, `/api/auth/refresh`, `/api/auth/logout`.
 - **Admin (JWT + Admin Role):** Profile, Skills, Services, Projects CRUD; External Integration Sync; Personalization Tuning; Analytics; Uploads.
 - The full contract, including request/response schemas, is in [`openapi.yaml`](openapi.yaml).
@@ -143,7 +145,7 @@ sequenceDiagram
     Backend API->>DB: Verify user & password
     DB-->>Backend API: Valid credentials
     Backend API-->>Frontend: Set HttpOnly Refresh Cookie + Return Access Token
-    Frontend->>Frontend: Store Access Token in Memory
+    Frontend->>Frontend: Store Access Token in HttpOnly Cookie
     
     User->>Frontend: Request Admin Page
     Frontend->>Frontend: Validate JWT via Middleware
@@ -162,8 +164,7 @@ sequenceDiagram
 
 ### Database
 - **PostgreSQL** heavily utilizes extensions like `pgcrypto` and `pgvector` for secure storage and AI similarity search.
-- Schema includes tables for profiles, skills, services, projects, chat history, external sources, analytics, and embeddings.
-- Migrations are version-controlled up to v1.3.0.
+- Every table is described in [`DATA-MODEL.md`](DATA-MODEL.md); migrations are in `backend/migrations/`.
 
 ### Cache Architecture & Data Flow
 
@@ -204,6 +205,9 @@ sequenceDiagram
 ```
 
 ## Security Posture
+
+The access rules and controls are in [`SECURITY.md`](../SECURITY.md).
+
 - **Authentication:** Short-lived access JWTs (15min) and HttpOnly Secure cookies for refresh tokens (7 days).
 - **Network Security:** CORS with exact origin matching, CSP, HSTS, X-Frame-Options headers. No trusted proxy by default.
 - **Protection:** Rate limiting on critical endpoints (login, chat, KB, uploads). SSRF protection for external crawling. File upload MIME validation and SVG sanitization.

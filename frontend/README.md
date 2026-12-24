@@ -1,13 +1,13 @@
 # tany.ai Frontend
 
-Antarmuka pengguna untuk prototipe **tany.ai**. Dibangun dengan Next.js 16, Tailwind CSS 4, dan difokuskan pada pengalaman chat
-modern yang mengikuti blueprint pada dokumen utama proyek.
+Situs publik dan panel admin tany.ai, dibangun dengan Next.js 16 dan Tailwind CSS 4.
+Cara menjalankan semuanya dari nol ada di [README utama](../README.md).
 
 ## ✨ Fitur Utama
 - **Chat Assistant Terhubung Backend** – Komponen chat memanggil endpoint `POST /api/v1/chat`, menyertakan `chatId` lanjutan, dan menampilkan jawaban berbasis knowledge base aktual.
 - **Dynamic Knowledge Snapshot** – Halaman utama dan bubble asistif menarik data dari `GET /api/v1/knowledge-base` sehingga perubahan di Admin langsung terlihat.
 - **Admin Panel** – Shell admin lengkap untuk mengelola profil, skills, layanan, proyek, analytics, personalisasi, dan integrasi eksternal dengan invalidasi cache otomatis.
-- **Session admin aman** – Login memakai same-origin BFF/server actions, refresh cookie HttpOnly, dan revoke saat logout; access token tidak disimpan di browser storage.
+- **Session admin aman** – Login memakai server actions yang memanggil API langsung dari server, refresh cookie HttpOnly, dan revoke saat logout; access token tidak disimpan di browser storage.
 - **Accessible motion** – Efek tilt, spotlight, magnetik, floating background, dan entrance animation menghormati `prefers-reduced-motion` serta dikurangi pada perangkat mobile/coarse pointer.
 
 ## 🛡️ Admin Panel
@@ -24,17 +24,7 @@ Panel admin dapat diakses melalui `/login` dan terlindungi oleh middleware JWT +
 - **Personalisasi** – Bobot embedding, reindex background, dan reset indeks.
 - **Settings** – Preferensi tema (terang, gelap, ikuti sistem).
 
-### ✅ Checklist Acceptance Criteria
-
-- [x] Shell admin responsif lengkap (sidebar, header, skip-link, toggle tema tersimpan).
-- [x] Dashboard menampilkan ringkasan profil, layanan, dan proyek.
-- [x] Profil terisi dari API, validasi email/URL, dan pratinjau avatar.
-- [x] Skills mendukung CRUD, drag & drop reorder, notifikasi status, dan rollback saat reorder gagal.
-- [x] Layanan mendukung CRUD, validasi rentang harga, toggle visibilitas, dan reorder.
-- [x] Proyek mendukung CRUD, tech stack dinamis, pratinjau gambar, dan set featured.
-- [x] Analytics, personalisasi, integrasi eksternal, dan Settings tersedia dengan toggle tema persisten.
-
-> **Catatan:** Mock backend sederhana tersedia untuk kebutuhan Playwright test. Untuk integrasi penuh gunakan backend Golang dan set `API_BASE_URL` ke alamat server tersebut.
+> **Catatan:** Mock backend sederhana tersedia untuk kebutuhan Playwright test. Untuk integrasi penuh gunakan backend Golang dan set `NEXT_PUBLIC_API_URL` ke alamat server tersebut.
 
 ## 🧱 Struktur Direktori
 ```
@@ -48,6 +38,7 @@ tests/              # Vitest unit test & Playwright e2e (mock backend)
 ```bash
 npm run dev     # Menjalankan server pengembangan di http://localhost:3000
 npm run lint    # Menjalankan Next.js lint rules
+npm run typecheck # Membuat ulang tipe route lalu menjalankan tsc
 npm test        # Menjalankan unit test Vitest + Testing Library
 npm run test:e2e # Menjalankan Playwright (mock backend otomatis)
 npm run build   # Build produksi Next.js
@@ -68,7 +59,7 @@ memiliki kebijakan yang konsisten.
 ## 🧪 Testing & Kualitas Kode
 - Unit test menggunakan **Vitest** dan **Testing Library**.
 - `setupTests.ts` mengaktifkan matcher `@testing-library/jest-dom`.
-- Playwright e2e berada di `tests/e2e` (menggunakan mock backend otomatis).
+- Playwright e2e berada di `tests/e2e`. Suite ini membuat password dan secret sendiri, login lewat form, dan gagal kalau ada error di console browser. Tambahkan route baru ke `tests/e2e/mock-backend.mjs` saat UI memanggil endpoint baru.
 - Konfigurasi linting mengikuti `eslint-config-next` (core web vitals + TypeScript).
 
 ## 🔗 Integrasi Backend

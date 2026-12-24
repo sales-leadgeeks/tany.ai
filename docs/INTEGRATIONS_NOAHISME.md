@@ -2,7 +2,7 @@
 
 Integrasi ini memungkinkan Tany.AI menarik proyek, layanan, dan artikel terbaru dari situs [noahis.me](https://noahis.me) secara otomatis. Konten yang berhasil disinkronkan akan muncul di basis pengetahuan serta dapat digunakan builder prompt saat merespons percakapan.
 
-> **Status QA (v1.1.0):** Sinkronisasi CLI/UI, workflow terjadwal, prompt builder, dan chat AI telah divalidasi end-to-end. Lihat laporan lengkap di [`docs/QA_RELEASE_V1.1.0.md`](./QA_RELEASE_V1.1.0.md).
+> **Status QA (v1.1.0):** Sinkronisasi CLI/UI, workflow terjadwal, prompt builder, dan chat AI telah divalidasi end-to-end. Laporan lengkapnya diarsipkan di [`archive/QA_RELEASE_V1.1.0.md`](archive/QA_RELEASE_V1.1.0.md).
 
 ## Alur singkat
 1. **Sumber eksternal** disimpan di tabel `external_sources`.
@@ -49,10 +49,8 @@ Sinkronisasi berikutnya mempertahankan nilai `visible` yang sudah diubah
 manual. Artinya, item yang telah disembunyikan tidak otomatis tampil kembali
 ketika judul atau isi remote berubah.
 
-> **Catatan QA:** Playwright `admin-sync-flow` memastikan tombol "Sinkron sekarang" memanggil action server dan toggle visibilitas langsung memperbarui state UI serta API backend.
-
 ## Penjadwalan otomatis
-Workflow GitHub Actions `external-sync.yml` menjalankan `make external-sync` terjadwal. Set `POSTGRES_URL` dan `JWT_SECRET` sebagai secret repository (`PROD_POSTGRES_URL`, `PROD_JWT_SECRET` misalnya) lalu mapping ke environment workflow. Workflow akan gagal bila sinkronisasi error sehingga dapat dipantau lewat notifikasi GitHub.
+Workflow GitHub Actions `external-sync.yml` menjalankan `make external-sync` terjadwal. Set secret repository `EXTERNAL_SYNC_POSTGRES_URL` dan `EXTERNAL_SYNC_JWT_SECRET`. Workflow akan gagal bila sinkronisasi error sehingga dapat dipantau lewat notifikasi GitHub.
 
 Hasil sinkronisasi dijaga idempoten berkat validasi hash konten dan pemanfaatan ETag/Last-Modified.
 
@@ -72,45 +70,12 @@ menambahkannya.
 
 ## Troubleshooting
 - **Kegagalan Unique Constraint (SQLSTATE 23505):** Jika sinkronisasi memunculkan error duplikasi kunci pada `idx_external_items_source_url`, pastikan repositori menggunakan target `ON CONFLICT (source_id, LOWER(url))` alih-alih `(source_id, hash)`. Karena URL merupakan bagian dari parameter hash, perubahan konten akan mengubah hash tapi tidak mengubah URL, sehingga target konflik harus berada pada tingkat URL.
-- **Sinkronisasi melewatkan konten baru:** pastikan server remote mengirim ETag/Last-Modified. Gunakan `make external-sync` dengan `LOG_LEVEL=debug` (opsional) untuk melihat log terperinci.
+- **Sinkronisasi melewatkan konten baru:** pastikan server remote mengirim ETag/Last-Modified.
 - **Permintaan diblokir:** cek `EXTERNAL_DOMAIN_ALLOWLIST` serta `robots.txt`. Ingestion tidak akan mengakses domain yang tidak ada di allowlist atau dilarang oleh robots.
 - **Redirect diblokir:** pastikan URL akhir tetap HTTPS dan resolve ke alamat publik yang tidak termasuk localhost/private/link-local/metadata. Redirect ke alamat internal memang ditolak untuk mencegah SSRF.
 - **HTML berformat kompleks:** Sanitizer berbasis [bluemonday](https://github.com/microcosm-cc/bluemonday) menghapus script/iframe. Jika informasi penting hilang, pertimbangkan untuk memperkaya metadata melalui `metadata` JSON.
-- **Konten tidak muncul di chat:** Pastikan item `visible = true`. Prompt builder hanya mengambil item aktif dan menggabungkannya sebagai blok "Portofolio unggulan" serta "Update terbaru".【F:backend/internal/services/prompt/builder.go†L71-L205】
-
-## Checklist pra-rilis
-- [x] `make external-sync` menghasilkan `status: ok` dan `itemsUpserted` ≥ 1.
-- [x] Tabel admin menampilkan item terbaru dan toggle visibilitas bekerja (lihat QA report).
-- [x] Endpoint `/api/v1/chat` menampilkan referensi noahis.me (uji dengan pertanyaan "Ceritakan portofolio luar kamu").
-- [x] Workflow `external-sync.yml` hijau minimal 1 siklus terakhir.
-- [x] Dokumentasi operator dan QA diperbarui sebelum tag `v1.1.0` dirilis.
+- **Konten tidak muncul di chat:** Pastikan item `visible = true`. Prompt builder hanya mengambil item aktif dan menggabungkannya sebagai blok "Portofolio unggulan" serta "Update terbaru".
 
 ## Referensi tabel
-```sql
--- external_sources
-id UUID PRIMARY KEY
-name TEXT NOT NULL
-base_url TEXT NOT NULL UNIQUE
-source_type TEXT NOT NULL DEFAULT 'auto'
-enabled BOOLEAN NOT NULL DEFAULT true
-etag TEXT
-last_modified TIMESTAMPTZ
-last_synced_at TIMESTAMPTZ
-created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 
--- external_items
-id UUID PRIMARY KEY DEFAULT gen_random_uuid()
-source_id UUID NOT NULL REFERENCES external_sources(id)
-kind TEXT NOT NULL
-title TEXT NOT NULL
-url TEXT NOT NULL
-summary TEXT
-content TEXT
-metadata JSONB NOT NULL DEFAULT '{}'
-published_at TIMESTAMPTZ
-hash TEXT NOT NULL
-visible BOOLEAN NOT NULL DEFAULT true
-created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-```
+Tabel `external_sources` dan `external_items` dijelaskan di [`DATA-MODEL.md`](DATA-MODEL.md).

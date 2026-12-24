@@ -36,7 +36,7 @@ See the first unchecked item.
 - [ ] P1-08: CHANGELOG and ROADMAP refreshed — v1.4 and v1.5 work recorded, SSE and sessions ticked.
 - [ ] P1-09: Citation artifacts removed — no `【F:` markers left in the repo.
 - [ ] P1-10: AGENTS.md accurate — mock path, versions and commands are correct.
-- [ ] P1-11: No broken links — a link check over every Markdown file passes.
+- [ ] P1-11: No broken links — a link check over every Markdown file passes in CI.
 
 ## Phase 2: UX completion
 

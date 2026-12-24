@@ -12,3 +12,9 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-24 | Production HTTPS redirect skips loopback hosts. | An opt-out environment variable. | `npm run start` and the container healthcheck work without a proxy; a public host still redirects. |
 | 2026-12-24 | `migrate` and `seed` read only the database settings. | Require the full configuration. | Storage and AI credentials are irrelevant to them and block a first bootstrap. |
 | 2026-12-24 | `graphify update .` (AGENTS.md §8) is not run. | Install the tool. | The graph output is git-ignored and absent from the repository, so there is nothing to update for other readers. |
+| 2026-12-24 | Stop storing visitor IPs anywhere; log only the network part. | Keep IPs with a short retention. | Nothing used the stored values, and the PRD promises minimal visitor data. |
+| 2026-12-24 | Default retention: chats 90 days, leads 365 days, analytics 90 days. | Keep everything unless configured. | Finite defaults make the privacy statement true without configuration. `0` restores the old behaviour. |
+| 2026-12-24 | One retention service replaces the analytics-only cleanup. | Add a second job for chats and leads. | One place to audit. It also runs when analytics is disabled. |
+| 2026-12-24 | `docs/ADRs.md` numbers win when merging the two ADR sets. | Keep the numbers of `docs/ADR/`. | The README linked to `ADRs.md`; the other set was linked from nowhere. |
+| 2026-12-24 | Remove the root `.env.example`. | Extend it. | It was a stale subset. Compose uses `backend/.env.example`. |
+| 2026-12-24 | The example configuration uses the mock AI provider. | Default to Gemini with a placeholder key. | A placeholder key makes every chat fail on a fresh clone. |

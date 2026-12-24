@@ -1,14 +1,15 @@
 # tany.ai Backend (Golang + Gin)
 
-Layanan API awal untuk prototipe tany.ai. Server ini menyiapkan endpoint dasar dan knowledge base statis yang akan digunakan
-sebagai konteks bagi AI assistant.
+API tany.ai: knowledge base, chat, autentikasi, dan panel admin. Cara menjalankan
+semuanya dari nol ada di [README utama](../README.md).
 
 ## 🚀 Fitur
 - Endpoint `GET /healthz` untuk pemeriksaan kesehatan database.
 - Endpoint `GET /api/v1/knowledge-base` yang mengagregasi profil, skills, layanan aktif, dan proyek dari PostgreSQL lengkap dengan cache in-memory single-flight, invalidasi versi lintas instance, dan header `ETag`.
 - Endpoint `POST /api/v1/chat` yang menyusun prompt grounded dari knowledge base internal, meneruskan ke provider AI (Gemini atau mock), serta menyimpan riwayat percakapan ke tabel `chat_history`.
 - Invalidasi cache otomatis ketika data admin (profil/skills/services/projects) berubah.
-- Analytics admin dengan rentang tanggal half-open, metrik session/user yang terpisah, dan cleanup retensi harian.
+- Analytics admin dengan rentang tanggal half-open dan metrik session/user yang terpisah.
+- Retensi harian untuk chat, lead, dan analytics.
 - Reindex embedding dan external sync berjalan sebagai background job dengan status dan guard concurrency.
 - Rate limit dan logging terstruktur untuk endpoint publik (`/knowledge-base`, `/chat`).
 
@@ -16,7 +17,6 @@ sebagai konteks bagi AI assistant.
 
 - Set `AI_PROVIDER=gemini` untuk menggunakan Google Gemini melalui endpoint server-side. Jika variabel ini tidak di-set atau key kosong, backend otomatis menggunakan provider mock deterministik.
 - Simpan credential pada `GOOGLE_GENAI_API_KEY` dan pilih model via `GEMINI_MODEL` (default `gemini-1.5-pro`).
-- Prompt builder baru (`internal/services/prompt`) memastikan konteks ringkas (top layanan & proyek) agar cocok dengan karakteristik Gemini.
 
 ## 🧱 Struktur Direktori
 ```
@@ -34,13 +34,17 @@ internal/repos/          # Repository database (profil, skills, services, projec
 go test ./...
 ```
 
-Unit test mencakup:
+Test yang butuh database memakai server di `POSTGRES_URL`, membuat database sementara sendiri, dan dilewati kalau variabel itu kosong.
+
+Test mencakup:
 - Aggregator knowledge base (memastikan filter layanan aktif, featured project diurutkan, cache hit/miss).
 - Prompt builder menghasilkan struktur teks konsisten.
 - Handler chat menyimpan riwayat dan men-set header/metadata.
 - Repository `chat_history` untuk memastikan SQL dijalankan benar.
 - Job manager menolak reindex dan sync yang berjalan bersamaan.
-- Analytics menghitung session terpisah dari user teridentifikasi dan menghapus data melewati retensi.
+- Analytics menghitung session terpisah dari user teridentifikasi.
+- Retensi hanya menghapus data yang melewati batas.
+- Migrasi berjalan naik, turun, lalu naik lagi.
 
 ## 🌱 Seeder & Test Notes
 - Seeder kini menggunakan `go:embed` untuk memaketkan data JSON dalam `internal/seed/data`. Tidak ada lagi ketergantungan pada working directory saat membaca file.
@@ -72,134 +76,16 @@ session analytics dan tabel `knowledge_base_cache_version`. Pada deployment
 multi-instance, semua API harus berbagi database yang sama agar invalidasi cache
 terdistribusi bekerja.
 
-## 🛠️ Admin API (Preview)
+## 🛠️ Admin API
 
-Backend menyediakan sekumpulan endpoint `REST` di bawah `/api/admin/*` untuk mengelola knowledge base. Semua response sukses menggunakan bentuk `{ "data": ... }` (atau `{items, page, limit, total}` untuk list) dan format error tunggal `{ "error": { code, message, details } }`.
+Kontrak lengkap semua endpoint, termasuk contoh dan skema, ada di
+[`docs/openapi.yaml`](../docs/openapi.yaml). `go test ./internal/server`
+gagal kalau spesifikasi itu tidak cocok dengan route yang terdaftar.
 
-> **Catatan**
->
-> * Seluruh endpoint admin kini wajib menggunakan JWT access token. Lakukan autentikasi melalui `POST /api/auth/login`, kirim header `Authorization: Bearer <token>` saat mengakses `/api/admin/**`, dan gunakan cookie refresh untuk memperbarui sesi.
-> * Operasi `DELETE` pada skills/services/projects bersifat hard delete.
-> * Reorder dilakukan dalam transaksi untuk menjaga konsistensi urutan.
-
-### Profil
-- `GET /api/admin/profile`
-- `PUT /api/admin/profile`
-
-`avatar_url` harus berupa URL HTTPS dengan host exact yang diizinkan oleh
-`AVATAR_ALLOWED_HOSTS` atau host storage publik yang dikonfigurasi. Endpoint
-storage internal tidak boleh dipakai sebagai avatar.
-
-Contoh request:
-```http
-PUT /api/admin/profile
-Content-Type: application/json
-
-{
-  "name": "Jane Doe",
-  "title": "Product Designer",
-  "bio": "Desainer dengan fokus pada SaaS dan AI products.",
-  "email": "jane@example.com",
-  "location": "Jakarta, Indonesia",
-  "avatar_url": "https://cdn.example.com/avatar.png"
-}
-```
-
-Contoh response:
-```json
-{
-  "data": {
-    "id": "11111111-1111-1111-1111-111111111111",
-    "name": "Jane Doe",
-    "title": "Product Designer",
-    "email": "jane@example.com",
-    "updated_at": "2024-10-10T09:30:00Z"
-  }
-}
-```
-
-### Skills
-- `GET /api/admin/skills?page=1&limit=20&sort=order&dir=asc`
-- `POST /api/admin/skills`
-- `PUT /api/admin/skills/:id`
-- `DELETE /api/admin/skills/:id`
-- `PATCH /api/admin/skills/reorder`
-
-Contoh reorder:
-```http
-PATCH /api/admin/skills/reorder
-Content-Type: application/json
-
-[
-  {"id": "22222222-1111-1111-1111-111111111111", "order": 1},
-  {"id": "22222222-3333-1111-1111-111111111111", "order": 2}
-]
-```
-
-### Services
-- `GET /api/admin/services`
-- `POST /api/admin/services`
-- `PUT /api/admin/services/:id`
-- `DELETE /api/admin/services/:id`
-- `PATCH /api/admin/services/reorder`
-- `PATCH /api/admin/services/:id/toggle`
-
-Contoh create:
-```http
-POST /api/admin/services
-Content-Type: application/json
-
-{
-  "name": "Website Development",
-  "description": "Pembuatan website custom dengan stack modern.",
-  "price_min": 5000000,
-  "price_max": 20000000,
-  "currency": "IDR",
-  "duration_label": "3-6 minggu",
-  "is_active": true,
-  "order": 1
-}
-```
-
-### Projects
-- `GET /api/admin/projects`
-- `POST /api/admin/projects`
-- `PUT /api/admin/projects/:id`
-- `DELETE /api/admin/projects/:id`
-- `PATCH /api/admin/projects/reorder`
-- `PATCH /api/admin/projects/:id/feature`
-
-Contoh set featured:
-```http
-PATCH /api/admin/projects/44444444-1111-1111-1111-111111111111/feature
-Content-Type: application/json
-
-{ "is_featured": true }
-```
-
-### Background jobs
-- `GET /api/admin/jobs/:id`
-- `POST /api/admin/external/sources/:id/sync` mengembalikan `202` dengan `jobId`.
-- `POST /api/admin/personalization/reindex` mengembalikan `202` dengan `jobId`.
-
-Polling status sampai `succeeded` atau `failed`. Jika sync atau reindex lain
-sedang berjalan, API mengembalikan `409`; jangan menjalankan dua operasi ini
-bersamaan.
-
-### Uploads
-- `POST /api/admin/uploads`
-
-Response sukses:
-```json
-{
-  "data": {
-    "url": "https://cdn.example.com/uploads/2026/08/09/file.png",
-    "key": "uploads/2026/08/09/file.png",
-    "contentType": "image/png",
-    "size": 12345
-  }
-}
-```
+- Semua endpoint `/api/admin/**` memerlukan header `Authorization: Bearer <accessToken>` dari akun dengan role `admin`.
+- Respons sukses berbentuk `{ "data": ... }`, atau `{ items, page, limit, total }` untuk list. Error berbentuk `{ "error": { code, message, details } }`.
+- `DELETE` pada skills, services, dan projects adalah hard delete.
+- Sync eksternal dan reindex mengembalikan `202` dengan `jobId`. Pantau `GET /api/admin/jobs/:id` sampai `succeeded` atau `failed`. API mengembalikan `409` kalau job lain sedang berjalan.
 
 ## 🔁 Workflow Pengembangan
 
@@ -247,20 +133,11 @@ go build ./...
 > **Catatan**
 > - Semua request ke `/api/admin/**` harus menyertakan header `Authorization: Bearer <accessToken>`.
 > - Login dibatasi default 5 percobaan per menit per kombinasi IP/email.
-> - Password admin dikelola di luar seed melalui mekanisme perubahan password operasional.
-
+> 
 ### Analytics
 
 Endpoint admin analytics berada di `/api/admin/analytics`. `from` inklusif dan
 `to` eksklusif; nilai date-only pada `to` mencakup seluruh hari tersebut.
 `unique_sessions` menghitung chat/session berbeda, sedangkan `unique_users`
-hanya menghitung user ID terautentikasi. `ANALYTICS_RETENTION_DAYS` menghapus
-event dan ringkasan lama secara otomatis setiap hari.
-
-## ✅ Checklist & Catatan
-
-- [x] CRUD Profile/Skills/Services/Projects + reorder/toggle/feature
-- [x] JWT access/refresh cookie, logout revoke, dan admin role guard
-- [x] Storage Supabase/S3 dengan validasi upload dan allowlist avatar
-- [x] Background jobs untuk reindex/sync dengan endpoint status
-- [x] Unit test handler (200/400/401/403/404) dan repository
+hanya menghitung user ID terautentikasi. Retensi semua data dijelaskan di
+[`docs/DATA-PRIVACY.md`](../docs/DATA-PRIVACY.md).

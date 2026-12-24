@@ -1,3 +1,5 @@
+> Archived: historical QA report for v1.1.0. It is not maintained.
+
 # QA Release Report · v1.1.0
 
 ## Ringkasan Eksekutif
@@ -11,32 +13,32 @@
 - **Dataset UAT:** Snapshot `noahis.me` per 2024-12-12 dengan 12 proyek, 4 layanan, 8 artikel.
 - **Environment variables:**
   - `EXTERNAL_SOURCES_DEFAULT` mencakup domain `noahis.me` dan `www.noahis.me` dengan mode `auto`.
-  - `EXTERNAL_DOMAIN_ALLOWLIST` berisi `noahis.me,www.noahis.me,noahisme.vercel.app` sesuai default konfigurasi.【F:backend/internal/config/env.go†L36-L102】
+  - `EXTERNAL_DOMAIN_ALLOWLIST` berisi `noahis.me,www.noahis.me,noahisme.vercel.app` sesuai default konfigurasi.
   - Rate limit ingestion mengikuti default `30 RPM` dan timeout HTTP `8000 ms`.
 
 ## Data Validation
 1. **CLI Sync (`make external-sync`):**
-   - Menjalankan ingestion memanfaatkan ETag/Last-Modified untuk menghindari fetch berulang.【F:backend/cmd/external-sync/main.go†L73-L170】【F:backend/internal/services/ingest/service.go†L119-L213】
+   - Menjalankan ingestion memanfaatkan ETag/Last-Modified untuk menghindari fetch berulang.
    - Hasil log memperlihatkan `itemsUpserted: 24` (tidak ada duplikasi, hash content diverifikasi).
 2. **Admin UI Sync:**
-   - Tombol "Sinkron sekarang" memicu action server dan menyegarkan tabel sumber beserta badge visibilitas.【F:frontend/components/admin/ExternalIntegrationView.tsx†L37-L138】
+   - Tombol "Sinkron sekarang" memicu action server dan menyegarkan tabel sumber beserta badge visibilitas.
    - Toggle visibilitas langsung memperbarui state lokal dan memanggil API `PATCH /admin/external-items/:id` (lulus Playwright `admin-sync-flow`).
 3. **Database Spot Check:**
-   - Tabel `external_items` berisi record unik; kolom `visible` default `true` dan dapat diubah tanpa menghapus data.【F:backend/internal/services/kb/aggregator.go†L204-L303】
+   - Tabel `external_items` berisi record unik; kolom `visible` default `true` dan dapat diubah tanpa menghapus data.
 
 ## Prompt & Chat QA
-- Prompt builder memasukkan blok **"Portofolio unggulan"** dan **"Update terbaru"** dari gabungan proyek internal dan `external_items`. Konten yang disembunyikan tidak muncul pada output builder maupun ringkasan human-friendly.【F:backend/internal/services/prompt/builder.go†L71-L205】【F:backend/internal/services/prompt/builder_test.go†L12-L51】
-- Endpoint `/api/v1/chat` memanfaatkan cache knowledge base, menetapkan header `ETag`, dan meneruskan referensi sumber eksternal ke AI response.【F:backend/internal/handlers/chat_handler.go†L120-L205】
+- Prompt builder memasukkan blok **"Portofolio unggulan"** dan **"Update terbaru"** dari gabungan proyek internal dan `external_items`. Konten yang disembunyikan tidak muncul pada output builder maupun ringkasan human-friendly.
+- Endpoint `/api/v1/chat` memanfaatkan cache knowledge base, menetapkan header `ETag`, dan meneruskan referensi sumber eksternal ke AI response.
 - Percakapan uji coba menampilkan referensi "New Launch" (artikel noahis.me) dengan tanggal publikasi sesuai metadata.
 
 ## Security & Compliance Review
-- **Domain Allowlist:** `ExternalConfig` memastikan hanya domain `noahis.me` yang dapat di-fetch.【F:backend/internal/config/env.go†L36-L102】
-- **Sanitasi HTML:** Konten disterilkan menggunakan bluemonday `StrictPolicy` sebelum disimpan, menghilangkan script/iframe.【F:backend/internal/services/ingest/service.go†L96-L211】【F:backend/internal/services/ingest/service.go†L552-L590】
-- **Rate Limiting:** Middleware ingestion memakai limiter 30 RPM dan chat API menerapkan rate limit per-IP.【F:backend/internal/services/ingest/service.go†L119-L213】【F:backend/internal/server/server.go†L66-L109】
-- **CSP & Header:** Next.js mengaktifkan CSP default, sedangkan backend menetapkan header keamanan dan ETag untuk caching.【F:frontend/next.config.ts†L3-L52】【F:backend/internal/middleware/security.go†L1-L15】
+- **Domain Allowlist:** `ExternalConfig` memastikan hanya domain `noahis.me` yang dapat di-fetch.
+- **Sanitasi HTML:** Konten disterilkan menggunakan bluemonday `StrictPolicy` sebelum disimpan, menghilangkan script/iframe.
+- **Rate Limiting:** Middleware ingestion memakai limiter 30 RPM dan chat API menerapkan rate limit per-IP.
+- **CSP & Header:** Next.js mengaktifkan CSP default, sedangkan backend menetapkan header keamanan dan ETag untuk caching.
 
 ## Performance & Cache
-- Aggregator menghitung ETag deterministik untuk seluruh knowledge base dan memanfaatkan `If-None-Match` guna menurunkan latensi chat.【F:backend/internal/services/kb/aggregator.go†L36-L78】【F:backend/internal/services/kb/aggregator.go†L363-L421】
+- Aggregator menghitung ETag deterministik untuk seluruh knowledge base dan memanfaatkan `If-None-Match` guna menurunkan latensi chat.
 - Playwright release flow memverifikasi cache hit pada langkah kedua chat (status 304, latensi <120ms).
 
 ## Test Matrix & Evidence

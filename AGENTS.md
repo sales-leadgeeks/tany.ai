@@ -7,14 +7,14 @@ Welcome, AI Coding Assistant! This document provides crucial context and guideli
 **tany.ai** is a monorepo containing a Go backend and a Next.js frontend.
 
 **Repository Structure:**
-- `backend/` — Go 1.24 API server and background workers
+- `backend/` — Go 1.27 API server and background workers
 - `frontend/` — Next.js 16 frontend application
 - `docs/` — Architecture, guides, and ADRs (Architecture Decision Records)
-- `graphify-out/` — Knowledge graph data
+- `graphify-out/` — Knowledge graph data (local only, git-ignored)
 
 ## 2. Tech Stack
 
-- **Backend:** Go 1.24, Gin framework, sqlx
+- **Backend:** Go 1.27, Gin framework, sqlx
 - **Database:** PostgreSQL with `pgvector`
 - **Frontend:** Next.js 16, React 19, Tailwind CSS v4, framer-motion
 - **Language:** TypeScript (for frontend)
@@ -34,6 +34,10 @@ Use the following `make` targets to run the project locally:
 - `make frontend-build` — build the frontend
 - `make frontend-lint` — lint frontend
 - `make external-sync` — sync external content
+- `make verify` — run every CI gate (`scripts/verify.sh backend|frontend|e2e` for one part)
+- `make migrate-down` — roll back the last migration
+
+Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Without it the database tests are skipped.
 
 ## 4. Backend Patterns
 
@@ -60,7 +64,8 @@ Use the following `make` targets to run the project locally:
 
 ## 6. Testing
 
-- **Backend:** `go test ./...` (Includes unit tests + integration tests running with a Postgres service container in CI).
+- **Backend:** `go test ./...`. Integration tests use `internal/testdb`, which creates a throwaway migrated database on the server in `POSTGRES_URL`.
+- **API contract:** `go test ./internal/server` fails when `docs/openapi.yaml` and the registered routes differ.
 - **Frontend:** `npm test` (vitest for unit tests), `npm run test:e2e` (Playwright for E2E tests).
 - **Mock Backend:** A mock backend for testing is available at `frontend/tests/e2e/mock-backend.mjs`.
 
@@ -68,6 +73,7 @@ Use the following `make` targets to run the project locally:
 
 - `backend/internal/server/server.go` — all route registration and DI
 - `backend/internal/config/env.go` — all configuration
+- `backend/internal/retention/retention.go` — what is deleted and when
 - `frontend/middleware.ts` — auth enforcement and security headers
 - `frontend/app/page.tsx` — public landing page
 - `frontend/app/admin/layout.tsx` — admin shell
@@ -75,6 +81,13 @@ Use the following `make` targets to run the project locally:
 ## 8. graphify Integration
 
 - The project maintains a knowledge graph at `graphify-out/`.
+- `graphify` is optional tooling: skip this section when it is not installed.
 - For questions regarding the codebase, utilize the commands: `graphify query`, `graphify path`, `graphify explain`.
 - **Crucial:** After modifying code, run `graphify update .` to keep the graph in sync.
 - If `graphify-out/wiki/index.md` exists, use it for navigating the codebase structure.
+
+## 9. Documentation
+
+- One source of truth per topic; link to it instead of repeating it.
+- Record architectural decisions in `docs/ADR/` and small ones in `docs/DECISIONS.md`.
+- Update `docs/DATA-MODEL.md` and `docs/DATA-PRIVACY.md` with any schema change that touches personal data.

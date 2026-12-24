@@ -1,26 +1,22 @@
-# ADR-006: Storage Driver Abstraction
+# ADR-006: Supabase/S3 Dual Storage Driver
 
-**Status**: Accepted
-**Date**: 2026-08-12
-**Decision Makers**: Noah (lead developer)
+- **Status:** Accepted
+- **Introduced in:** v1.0.0
 
 ## Context
-The application needs to store files, such as images or documents. We may need to switch storage providers in the future or use different ones for development vs. production.
+
+The application needs object storage for avatar images, project screenshots, and media uploads. Different deployment environments may prefer different storage backends.
 
 ## Decision
-The backend implements a `storage.Storage` interface providing a storage abstraction layer, with concrete implementations for Supabase and S3. The provider is configurable via a `STORAGE_DRIVER` environment variable.
+
+Define an `ObjectStorage` interface with two implementations: Supabase Storage and AWS S3 (compatible with any S3 API). Selection is via the `STORAGE_DRIVER` environment variable.
 
 ## Consequences
-### Positive
-- Operational flexibility to swap providers without rewriting business logic.
-- Easier to mock storage for testing.
-### Negative
-- Added code complexity to maintain the abstraction layer.
-- May miss out on provider-specific advanced features by using a common denominator interface.
-### Risks
-- Ensuring all implementations behave identically for edge cases.
+
+- **Positive:** Deployment flexibility — Supabase for hobby/staging, S3/R2/MinIO for production. Clean interface abstraction.
+- **Negative:** Two implementations to maintain and test. Upload handler must be storage-agnostic.
 
 ## Alternatives Considered
-- Direct integration with Supabase only.
-- Local filesystem storage only.
-- Cloudflare R2 direct integration.
+
+- **Supabase only:** Less code, but ties production to one vendor.
+- **Local filesystem:** Does not survive container restarts or multiple instances.
