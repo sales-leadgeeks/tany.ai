@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatKnowledgePriceRange,
   formatPriceRange,
+  formatRelativeTime,
   initialsFromName,
 } from "./format";
 
@@ -86,5 +87,20 @@ describe("initialsFromName", () => {
 
   it("returns TA for empty input", () => {
     expect(initialsFromName("")).toBe("TA");
+  });
+});
+
+describe("formatRelativeTime", () => {
+  const now = Date.parse("2026-12-24T12:00:00Z");
+  it.each([
+    ["2026-12-24T11:59:40Z", "Baru saja"],
+    ["2026-12-24T11:55:00Z", "5 menit yang lalu"],
+    ["2026-12-24T09:00:00Z", "3 jam yang lalu"],
+    ["2026-12-23T11:00:00Z", "kemarin"],
+    ["2026-12-20T12:00:00Z", "4 hari yang lalu"],
+    ["2026-12-01T12:00:00Z", "1 Des 2026"],
+    ["bukan tanggal", "–"],
+  ])("formats %s", (value, expected) => {
+    expect(formatRelativeTime(value, now)).toBe(expected);
   });
 });

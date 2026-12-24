@@ -1,9 +1,10 @@
+import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 
 const API_BASE_URL = `http://127.0.0.1:${process.env.MOCK_API_PORT ?? "4000"}`;
 
 type MockState = Partial<{
-  chatMode: "ok" | "error" | "slow";
+  chatMode: "ok" | "slow" | "fallback" | "limited" | "error";
   analyticsEnabled: boolean;
 }>;
 
@@ -59,4 +60,13 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
+}
+
+/** Asserts that axe finds no serious or critical accessibility problem. */
+export async function expectAccessible(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  const problems = violations
+    .filter(({ impact }) => impact === "serious" || impact === "critical")
+    .map(({ id, help, nodes }) => ({ id, help, targets: nodes.slice(0, 5).map((node) => `${node.target.join(" ")} ${node.failureSummary?.split("\n")[1] ?? ""}`) }));
+  expect(problems, `accessibility problems on ${page.url()}`).toEqual([]);
 }

@@ -1,33 +1,57 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 
-import { useToast } from "@/components/admin/ToastProvider";
-import type { BackgroundJob } from "@/lib/admin-api";
 import type { ActionResult } from "@/lib/action-result";
+import type { BackgroundJob, Job } from "@/lib/admin-api";
+import { formatDateTime, formatNumber } from "@/lib/format";
 import type { PersonalizationSummary } from "@/lib/types/admin";
+
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Card } from "./ui/card";
+import { Field } from "./ui/field";
+import { StatusMessage, STATUS_TONES, type Status } from "./ui/status-message";
+import { useJobPolling, type JobOutcome } from "./useJobPolling";
 
 export type PersonalizationPanelProps = {
   summary: PersonalizationSummary;
   updateWeight: (weight: number) => Promise<ActionResult<number>>;
   reindex: () => Promise<ActionResult<BackgroundJob>>;
   reset: () => Promise<ActionResult<null>>;
+  getJobStatus: (id: string) => Promise<ActionResult<Job | null>>;
 };
 
 const toPercent = (value: number) => Math.round((value ?? 0) * 100);
 
-export function PersonalizationPanel({ summary, updateWeight, reindex, reset }: PersonalizationPanelProps) {
-  const toast = useToast();
-  const [savedPercent, setSavedPercent] = useState(toPercent(summary.weight));
-  const [draftPercent, setDraftPercent] = useState(toPercent(summary.weight));
-  const [isPending, startTransition] = useTransition();
-  const [isActionPending, startActionTransition] = useTransition();
+function describeOutcome(outcome: JobOutcome): Status {
+  switch (outcome.kind) {
+    case "succeeded":
+      return { type: "success", message: "Data gaya bicara sudah diperbarui." };
+    case "failed":
+      return { type: "error", message: `Pembaruan gagal: ${outcome.error ?? "penyebab tidak diketahui"}` };
+    case "timeout":
+      return { type: "info", message: "Pembaruan masih berjalan. Muat ulang halaman ini beberapa saat lagi." };
+    case "gone":
+      return { type: "info", message: "Status pembaruan tidak tersedia lagi. Muat ulang untuk melihat hasil." };
+    case "unknown":
+      return { type: "error", message: outcome.error ?? "Gagal memeriksa status pembaruan." };
+  }
+}
 
-  const lastReindex = summary.lastReindexedAt ? new Date(summary.lastReindexedAt) : undefined;
-  const lastReset = summary.lastResetAt ? new Date(summary.lastResetAt) : undefined;
+export function PersonalizationPanel({ summary, updateWeight, reindex, reset, getJobStatus }: PersonalizationPanelProps) {
+  const router = useRouter();
+  const [savedPercent, setSavedPercent] = useState(toPercent(summary.weight));
+  const [draftPercent, setDraftPercent] = useState(savedPercent);
+  const [status, setStatus] = useState<Status>(null);
+  const [isPending, startTransition] = useTransition();
+  const { polling, follow } = useJobPolling(getJobStatus, (outcome) => {
+    setStatus(describeOutcome(outcome));
+    router.refresh();
+  });
   const disabled = !summary.enabled;
-  const disabledReason = "Personalisasi sedang dimatikan di server.";
+  const busy = isPending || polling;
 
   const handleSaveWeight = () => {
     startTransition(async () => {
@@ -36,154 +60,115 @@ export function PersonalizationPanel({ summary, updateWeight, reindex, reset }: 
         const next = toPercent(result.data);
         setSavedPercent(next);
         setDraftPercent(next);
-        toast({ type: "success", message: result.message ?? "Bobot personalisasi tersimpan." });
+        setStatus({ type: "success", message: "Bobot personalisasi tersimpan." });
       } else {
         setDraftPercent(savedPercent);
-        toast({ type: "error", message: result.error ?? "Tidak dapat memperbarui bobot personalisasi." });
+        setStatus({ type: "error", message: result.error });
       }
     });
   };
 
   const handleReindex = () => {
-    startActionTransition(async () => {
+    startTransition(async () => {
       const result = await reindex();
-      if (result.success) {
-        toast({
-          type: "success",
-          message: result.message ?? `Reindex embedding dijadwalkan (job ${result.data.jobId}).`,
-        });
-      } else {
-        toast({ type: "error", message: result.error ?? "Tidak dapat memproses reindex." });
+      if (!result.success) {
+        setStatus({ type: "error", message: result.error });
+        return;
       }
+      setStatus({ type: "info", message: "Data gaya bicara sedang diperbarui…" });
+      follow(result.data.jobId);
     });
   };
 
   const handleReset = () => {
-    if (!window.confirm("Hapus semua embedding? Tindakan ini tidak dapat dibatalkan.")) return;
-    startActionTransition(async () => {
+    if (!window.confirm("Hapus semua data gaya bicara? Asisten AI memakai gaya umum sampai data diperbarui lagi.")) return;
+    startTransition(async () => {
       const result = await reset();
-      if (result.success) {
-        toast({ type: "success", message: result.message ?? "Semua embedding dihapus." });
-      } else {
-        toast({ type: "error", message: result.error ?? "Tidak dapat mereset embedding." });
-      }
+      setStatus(
+        result.success ? { type: "success", message: "Data gaya bicara dihapus." } : { type: "error", message: result.error },
+      );
     });
   };
 
   return (
-    <section className="space-y-6 rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="space-y-4">
-          <StatusBadge enabled={summary.enabled} />
-          <Timeline label="Terakhir reindex" timestamp={lastReindex} fallback="Belum pernah" />
-          <Timeline label="Terakhir reset" timestamp={lastReset} fallback="Belum pernah" />
-          <details className="rounded-lg border border-slate-200/70 p-3 text-sm dark:border-slate-800">
-            <summary className="cursor-pointer font-medium text-slate-700 dark:text-slate-200">Lanjutan</summary>
-            <div className="mt-3 space-y-3">
-              <Stat label="Variabel server" value="ENABLE_PERSONALIZATION" />
-              <Stat label="Provider" value={summary.provider || "-"} />
-              <Stat label="Dimensi embedding" value={summary.dimension.toLocaleString("id-ID")} />
-              <Stat label="Total vektor" value={summary.count.toLocaleString("id-ID")} />
-            </div>
-          </details>
+    <div className="space-y-6">
+      <StatusMessage status={status} />
+      {disabled ? (
+        <div role="note" className={`space-y-2 rounded-2xl border p-4 text-sm ${STATUS_TONES.warning}`}>
+          <p className="font-semibold">Personalisasi sedang nonaktif.</p>
+          <p>
+            Untuk mengaktifkannya, set <code className="font-mono">ENABLE_PERSONALIZATION=true</code> dan API key penyedia
+            embedding di environment API, lalu restart API.
+          </p>
         </div>
-        <div className="flex flex-col gap-6">
-          <div className="rounded-xl border border-slate-200/70 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/60">
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Bobot personalisasi</h3>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Atur seberapa kuat gaya bicara khusus diterapkan pada jawaban AI. 0% mematikan gaya khusus, 100% memakai gaya penuh.
-            </p>
-            <div className="mt-4 flex items-center gap-3">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={draftPercent}
-                onChange={(event) => setDraftPercent(Number(event.target.value))}
-                className="flex-1"
-                aria-label="Bobot personalisasi"
-                disabled={disabled}
-              />
-              <span className="w-12 text-right text-sm font-semibold text-slate-700 dark:text-slate-200">
-                {draftPercent}%
-              </span>
-            </div>
-            <div className="mt-3 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Nilai tersimpan: {savedPercent}%</span>
-              <Button size="sm" onClick={handleSaveWeight} disabled={disabled || isPending || draftPercent === savedPercent}>
-                {isPending ? "Menyimpan..." : "Simpan"}
-              </Button>
-            </div>
-            {disabled ? (
-              <p className="mt-3 text-xs italic text-slate-500 dark:text-slate-400">
-                {disabledReason} Hubungi administrator server untuk mengaktifkannya.
-              </p>
-            ) : null}
+      ) : null}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card title="Bobot gaya bicara">
+          <Field label="Bobot personalisasi" hint="0% memakai gaya umum. 100% meniru gaya di profil dan tulisan Anda sekuat mungkin.">
+            <WeightSlider value={draftPercent} onChange={setDraftPercent} disabled={disabled || busy} />
+          </Field>
+          <div className="mt-4 flex items-center justify-between gap-3 text-sm text-muted-foreground">
+            <span>Nilai tersimpan: {savedPercent}%</span>
+            <Button onClick={handleSaveWeight} disabled={disabled || busy || draftPercent === savedPercent}>
+              Simpan
+            </Button>
           </div>
-          <div className="space-y-2">
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={handleReindex} disabled={disabled || isActionPending}>
-                {isActionPending ? "Memproses..." : "Reindex embedding"}
-              </Button>
-              <Button onClick={handleReset} variant="danger" disabled={disabled || isActionPending}>
-                Reset embedding
-              </Button>
-            </div>
-            {disabled ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">{disabledReason}</p>
-            ) : null}
+        </Card>
+
+        <Card
+          title="Data gaya bicara"
+          description="Disusun dari profil, layanan, proyek, dan artikel. Perbarui setelah isinya banyak berubah."
+          actions={<Badge tone={summary.enabled ? "success" : "warning"}>{summary.enabled ? "Aktif" : "Nonaktif"}</Badge>}
+        >
+          <dl className="space-y-2 text-sm">
+            <Row label="Jumlah potongan data" value={formatNumber(summary.count)} />
+            <Row label="Terakhir diperbarui" value={formatDateTime(summary.lastReindexedAt, "Belum pernah")} />
+            <Row label="Terakhir dihapus" value={formatDateTime(summary.lastResetAt, "Belum pernah")} />
+            <Row label="Penyedia embedding" value={summary.provider || "–"} />
+            <Row label="Dimensi vektor" value={formatNumber(summary.dimension)} />
+          </dl>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Button onClick={handleReindex} disabled={disabled || busy}>
+              {polling ? "Memperbarui…" : "Perbarui data"}
+            </Button>
+            <Button variant="danger" onClick={handleReset} disabled={disabled || busy}>
+              Hapus data
+            </Button>
           </div>
-        </div>
+        </Card>
       </div>
-    </section>
+    </div>
   );
 }
 
-type StatusBadgeProps = {
-  enabled: boolean;
-};
+type WeightSliderProps = { value: number; onChange: (value: number) => void; disabled: boolean };
 
-function StatusBadge({ enabled }: StatusBadgeProps) {
-  const label = enabled ? "Aktif" : "Nonaktif";
-  const color = enabled ? "bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300" : "bg-slate-200/60 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300";
-
+function WeightSlider({ value, onChange, disabled }: WeightSliderProps) {
   return (
     <div className="flex items-center gap-3">
-      <span className={`rounded-full px-3 py-1 text-xs font-medium ${color}`}>{label}</span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={1}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        aria-label="Bobot personalisasi"
+        aria-valuetext={`${value} persen`}
+        disabled={disabled}
+        className="h-11 flex-1 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
+      <output className="w-12 text-right text-sm font-semibold text-foreground">{value}%</output>
     </div>
   );
 }
 
-type StatProps = {
-  label: string;
-  value: string;
-  helper?: string;
-};
-
-function Stat({ label, value, helper }: StatProps) {
+function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="space-y-1">
-      <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</p>
-      <p className="text-lg font-semibold text-slate-800 dark:text-slate-100">{value}</p>
-      {helper ? <p className="text-xs text-slate-500 dark:text-slate-400">{helper}</p> : null}
-    </div>
-  );
-}
-
-type TimelineProps = {
-  label: string;
-  timestamp?: Date;
-  fallback: string;
-};
-
-function Timeline({ label, timestamp, fallback }: TimelineProps) {
-  return (
-    <div>
-      <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</p>
-      <p className="text-sm text-slate-700 dark:text-slate-300">
-        {timestamp ? timestamp.toLocaleString("id-ID") : fallback}
-      </p>
+    <div className="flex justify-between gap-4">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right font-medium text-foreground">{value}</dd>
     </div>
   );
 }

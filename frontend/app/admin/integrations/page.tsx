@@ -1,5 +1,7 @@
 import { ExternalIntegrationView } from "@/components/admin/ExternalIntegrationView";
 import { fetchExternalItems, fetchExternalSources } from "@/lib/admin-api";
+import { adminMetadata } from "@/lib/admin-nav";
+import { readListParams, type RawSearchParams } from "@/lib/list-params";
 
 import {
   getJobStatusAction,
@@ -7,18 +9,21 @@ import {
   toggleExternalItemVisibilityAction,
 } from "./actions";
 
-export const dynamic = "force-dynamic";
+export const metadata = adminMetadata("/admin/integrations");
 
-export default async function IntegrationsPage() {
+export default async function IntegrationsPage({ searchParams }: { searchParams: RawSearchParams }) {
+  const { q, page, first } = await readListParams(searchParams);
+  const kind = ["project", "service", "post"].find((value) => value === first("kind"));
+  const visible = ["true", "false"].find((value) => value === first("visible"));
   const [sources, items] = await Promise.all([
     fetchExternalSources(),
-    fetchExternalItems(),
+    fetchExternalItems({ q, page, kind, visible }),
   ]);
 
   return (
     <ExternalIntegrationView
       initialSources={sources.items}
-      initialItems={items.items}
+      initialItems={items}
       syncSource={syncExternalSourceAction}
       getJobStatus={getJobStatusAction}
       toggleItem={toggleExternalItemVisibilityAction}

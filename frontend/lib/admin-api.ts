@@ -1,10 +1,12 @@
-import { apiFetch } from "./api-client";
+import { apiFetch, isApiError } from "./api-client";
 import type {
   AnalyticsEvent,
   AnalyticsSummary,
-  ApiListParams,
+  Conversation,
+  ConversationMessage,
   ExternalItem,
   ExternalSource,
+  Lead,
   PaginatedResponse,
   PersonalizationSummary,
   Profile,
@@ -43,9 +45,27 @@ export type Job = {
   error?: string;
 };
 
-export async function fetchProfile(): Promise<Profile> {
-  const response = await apiFetch<{ data: Profile }>("/api/admin/profile");
-  return response.data;
+const MAX_PAGE_SIZE = 100;
+
+/** Loads a complete list. Reordering needs every record, not one page. */
+async function fetchAllPages<T>(path: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const response = await apiFetch<PaginatedResponse<T>>(`${path}&limit=${MAX_PAGE_SIZE}&page=${page}`);
+    items.push(...response.items);
+    if (response.items.length === 0 || items.length >= response.total) return items;
+  }
+}
+
+/** Null until the profile has been saved for the first time. */
+export async function fetchProfile(): Promise<Profile | null> {
+  try {
+    const response = await apiFetch<{ data: Profile }>("/api/admin/profile");
+    return response.data;
+  } catch (error) {
+    if (isApiError(error) && error.status === 404) return null;
+    throw error;
+  }
 }
 
 export async function updateProfile(payload: Partial<Profile>): Promise<Profile> {
@@ -56,8 +76,8 @@ export async function updateProfile(payload: Partial<Profile>): Promise<Profile>
   return response.data;
 }
 
-export async function fetchSkills(): Promise<PaginatedResponse<Skill>> {
-  return apiFetch<PaginatedResponse<Skill>>("/api/admin/skills?limit=100&sort=order&dir=asc");
+export async function fetchSkills(): Promise<Skill[]> {
+  return fetchAllPages<Skill>("/api/admin/skills?sort=order&dir=asc");
 }
 
 export async function createSkill(payload: { name: string; order?: number | null }): Promise<Skill> {
@@ -87,8 +107,8 @@ export async function reorderSkills(items: { id: string; order: number }[]): Pro
   });
 }
 
-export async function fetchServices(): Promise<PaginatedResponse<Service>> {
-  return apiFetch<PaginatedResponse<Service>>("/api/admin/services?limit=100&sort=order&dir=asc");
+export async function fetchServices(): Promise<Service[]> {
+  return fetchAllPages<Service>("/api/admin/services?sort=order&dir=asc");
 }
 
 export async function createService(payload: Partial<Service>): Promise<Service> {
@@ -127,8 +147,8 @@ export async function toggleService(id: string, isActive?: boolean): Promise<Ser
   return response.data;
 }
 
-export async function fetchProjects(): Promise<PaginatedResponse<Project>> {
-  return apiFetch<PaginatedResponse<Project>>("/api/admin/projects?limit=100&sort=order&dir=asc");
+export async function fetchProjects(): Promise<Project[]> {
+  return fetchAllPages<Project>("/api/admin/projects?sort=order&dir=asc");
 }
 
 export async function createProject(payload: Partial<Project>): Promise<Project> {
@@ -187,29 +207,42 @@ export async function fetchJob(id: string): Promise<Job> {
   return response.data;
 }
 
+export type ListQuery = { q?: string; page?: number; limit?: number };
+
+function buildQuery(params: Record<string, string | number | boolean | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") search.set(key, String(value));
+  }
+  const query = search.toString();
+  return query ? `?${query}` : "";
+}
+
 export async function fetchExternalItems(
-  params: Pick<ApiListParams, "sort" | "dir"> & { kind?: string; visible?: boolean } = {},
+  params: ListQuery & { kind?: string; visible?: string } = {},
 ): Promise<PaginatedResponse<ExternalItem>> {
-  const search = new URLSearchParams({ limit: "100" });
-  if (params.sort) {
-    search.set("sort", params.sort);
-  } else {
-    search.set("sort", "published_at");
-  }
-  if (params.dir) {
-    search.set("dir", params.dir);
-  } else {
-    search.set("dir", "desc");
-  }
-  if (params.kind) {
-    search.set("kind", params.kind);
-  }
-  if (typeof params.visible === "boolean") {
-    search.set("visible", String(params.visible));
-  }
-  return apiFetch<PaginatedResponse<ExternalItem>>(
-    `/api/admin/external/items?${search.toString()}`,
-  );
+  return apiFetch(`/api/admin/external/items${buildQuery({ limit: 20, ...params })}`);
+}
+
+export async function fetchLeads(params: ListQuery = {}): Promise<PaginatedResponse<Lead>> {
+  return apiFetch(`/api/admin/leads${buildQuery({ limit: 20, ...params })}`);
+}
+
+export async function deleteLead(id: string): Promise<void> {
+  await apiFetch(`/api/admin/leads/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function fetchConversations(params: ListQuery = {}): Promise<PaginatedResponse<Conversation>> {
+  return apiFetch(`/api/admin/chats${buildQuery({ limit: 20, ...params })}`);
+}
+
+export async function fetchConversation(id: string): Promise<ConversationMessage[]> {
+  const response = await apiFetch<{ data: ConversationMessage[] }>(`/api/admin/chats/${encodeURIComponent(id)}`);
+  return response.data;
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+  await apiFetch(`/api/admin/chats/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 export async function setExternalItemVisibility(id: string, visible: boolean): Promise<ExternalItem> {
@@ -247,50 +280,14 @@ export async function resetPersonalization(): Promise<void> {
   await apiFetch("/api/admin/personalization/reset", { method: "POST" });
 }
 
-function buildAnalyticsQuery(params: AnalyticsFilter = {}): string {
-  const search = new URLSearchParams();
-  if (params.from) {
-    search.set("from", params.from);
-  }
-  if (params.to) {
-    search.set("to", params.to);
-  }
-  if (params.source) {
-    search.set("source", params.source);
-  }
-  if (params.provider) {
-    search.set("provider", params.provider);
-  }
-  if (params.page) {
-    search.set("page", String(params.page));
-  }
-  if (params.limit) {
-    search.set("limit", String(params.limit));
-  }
-  if (params.type) {
-    search.set("type", params.type);
-  }
-  const query = search.toString();
-  return query ? `?${query}` : "";
-}
-
 export async function fetchAnalyticsSummary(params: AnalyticsFilter = {}): Promise<AnalyticsSummary> {
-  const query = buildAnalyticsQuery({
-    from: params.from,
-    to: params.to,
-    source: params.source,
-    provider: params.provider,
-  });
+  const { from, to, source, provider } = params;
+  const query = buildQuery({ from, to, source, provider });
   const response = await apiFetch<{ data: AnalyticsSummary }>(`/api/admin/analytics/summary${query}`);
   return response.data;
 }
 
 export async function fetchAnalyticsEvents(params: AnalyticsFilter = {}): Promise<PaginatedResponse<AnalyticsEvent>> {
-  const query = buildAnalyticsQuery(params);
+  const query = buildQuery(params);
   return apiFetch<PaginatedResponse<AnalyticsEvent>>(`/api/admin/analytics/events${query}`);
-}
-
-export async function fetchAnalyticsLeads(params: AnalyticsFilter = {}): Promise<PaginatedResponse<AnalyticsEvent>> {
-  const query = buildAnalyticsQuery(params);
-  return apiFetch<PaginatedResponse<AnalyticsEvent>>(`/api/admin/analytics/leads${query}`);
 }

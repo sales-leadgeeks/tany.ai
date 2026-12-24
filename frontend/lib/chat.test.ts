@@ -1,152 +1,150 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { apiFetch } from "./api-client";
-import { resolveApiUrl } from "./env";
-import {
-  askAssistant,
-  askAssistantStream,
-  createAssistantReplyFromText,
-  createUserMessage,
-  type ChatApiResponse,
-} from "./chat";
+import { askAssistantStream, ChatError, createMessage, listSessions, toChatMessages } from "./chat";
+import { PUBLIC_API_URL } from "./env";
+import { getVisitorToken } from "./visitor";
 
-vi.mock("./api-client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./api-client")>();
-  return {
-    ...actual,
-    apiFetch: vi.fn(),
-  };
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
-describe("chat helpers", () => {
-  beforeEach(() => {
-    vi.mocked(apiFetch).mockReset();
+describe("chat messages", () => {
+  it("get a unique ID", () => {
+    const first = createMessage("user", "Halo");
+    const second = createMessage("user", "Halo");
+    expect(first).toMatchObject({ role: "user", content: "Halo", streaming: false });
+    expect(first.id).not.toBe(second.id);
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  it("include the question and the answer of every stored exchange", () => {
+    const createdAt = "2026-12-24T08:00:00Z";
+    const messages = toChatMessages([
+      { id: "1", chatId: "c", userInput: "Apa?", responseText: "Ini.", model: "m", createdAt },
+      { id: "2", chatId: "c", userInput: "Lalu?", responseText: "Itu.", model: "m", createdAt },
+    ]);
+    expect(messages.map(({ role, content }) => [role, content])).toEqual([
+      ["user", "Apa?"],
+      ["assistant", "Ini."],
+      ["user", "Lalu?"],
+      ["assistant", "Itu."],
+    ]);
+    expect(new Set(messages.map((message) => message.id)).size).toBe(4);
+  });
+});
+
+describe("listSessions", () => {
+  it("identifies the visitor and unwraps the data", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ data: [{ id: "s1" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(listSessions()).resolves.toEqual([{ id: "s1" }]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${PUBLIC_API_URL}/api/v1/chats`,
+      expect.objectContaining({ headers: { "X-Visitor-Token": getVisitorToken() } }),
+    );
   });
 
-  it("creates user messages with unique IDs", () => {
-    const message = createUserMessage("Halo");
-    expect(message.role).toBe("user");
-    expect(message.id).toMatch(/user-/);
-    expect(message.createdAt).toBeInstanceOf(Date);
-  });
-
-  it("creates assistant replies from plain text", () => {
-    const message = createAssistantReplyFromText("Sukses");
-    expect(message.role).toBe("assistant");
-    expect(message.content).toBe("Sukses");
-  });
-
-  it("calls the chat API and maps the response", async () => {
-    const payload: ChatApiResponse = {
-      chatId: "123",
-      answer: "Halo kembali",
-      model: "mock-model",
-    };
-
-    const isServerLike = typeof window === "undefined";
-    let fetchMock: ReturnType<typeof vi.fn> | null = null;
-
-    if (isServerLike) {
-      vi.mocked(apiFetch).mockResolvedValueOnce(payload);
-    } else {
-      fetchMock = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => payload,
-        headers: new Headers({ "content-type": "application/json" }),
-      } as Response);
-      vi.stubGlobal("fetch", fetchMock);
-    }
-
-    const result = await askAssistant("Apa kabar?", null);
-
-    if (isServerLike) {
-      expect(apiFetch).toHaveBeenCalledWith("/api/v1/chat", {
-        method: "POST",
-        body: { question: "Apa kabar?" },
-        withAuth: false,
-      });
-    } else if (fetchMock) {
-      expect(fetchMock).toHaveBeenCalledWith(resolveApiUrl("/api/v1/chat"), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({ question: "Apa kabar?" }),
-        cache: "no-store",
-      });
-    }
-
-    expect(result.chatId).toBe("123");
-    expect(result.message.role).toBe("assistant");
-    expect(result.message.content).toBe("Halo kembali");
+  it("reports the status of a failure", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("busy", { status: 429 })));
+    await expect(listSessions()).rejects.toMatchObject({ name: "ChatError", status: 429 });
   });
 });
 
 describe("askAssistantStream", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  function streamOf(reads: string[]): Response {
+  function streamOf(reads: (string | Uint8Array)[]): Response {
     const encoder = new TextEncoder();
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
-        for (const r of reads) controller.enqueue(encoder.encode(r));
+        for (const read of reads) controller.enqueue(typeof read === "string" ? encoder.encode(read) : read);
         controller.close();
       },
     });
     return new Response(body, { status: 200 });
   }
 
-  async function run(reads: string[]) {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(streamOf(reads)));
+  async function run(response: Response | Error, chatId: string | null = null, signal?: AbortSignal) {
+    const fetchMock = vi.fn(async () => {
+      if (response instanceof Error) throw response;
+      return response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
     const deltas: string[] = [];
     const onComplete = vi.fn();
     const onError = vi.fn();
-    await askAssistantStream("Halo", null, {
-      onDelta: (t) => deltas.push(t),
-      onComplete,
-      onError,
-    });
-    return { deltas, onComplete, onError };
+    await askAssistantStream("Halo", chatId, { onDelta: (text) => deltas.push(text), onComplete, onError }, signal);
+    return { deltas, onComplete, onError, fetchMock };
   }
 
   const done = { done: true, chatId: "c1", model: "m1" };
-  const ev = (o: object) => `data: ${JSON.stringify(o)}`;
+  const result = { chatId: "c1", model: "m1", fallback: false };
+  const ev = (event: object) => `data: ${JSON.stringify(event)}`;
+
+  it("sends the question with the conversation and the visitor token", async () => {
+    const { fetchMock } = await run(streamOf([ev(done)]), "c1");
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${PUBLIC_API_URL}/api/v1/chat/stream`,
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ question: "Halo", chatId: "c1" }),
+        headers: { "Content-Type": "application/json", "X-Visitor-Token": getVisitorToken() },
+      }),
+    );
+  });
 
   it("handles multiple events in one read", async () => {
-    const { deltas, onComplete, onError } = await run([
-      `${ev({ text: "a" })}\n\n${ev({ text: "b" })}\n\n${ev(done)}\n\n`,
-    ]);
+    const { deltas, onComplete, onError } = await run(
+      streamOf([`${ev({ text: "a" })}\n\n${ev({ text: "b" })}\n\n${ev(done)}\n\n`]),
+    );
     expect(deltas).toEqual(["a", "b"]);
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(onComplete).toHaveBeenCalledWith({ chatId: "c1", model: "m1" });
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(result);
     expect(onError).not.toHaveBeenCalled();
   });
 
   it("handles an event split across two reads", async () => {
     const full = ev({ text: "halo dunia" });
-    const { deltas, onComplete } = await run([
-      `${ev({ text: "x" })}\n\n${full.slice(0, 12)}`,
-      `${full.slice(12)}\n\n${ev(done)}\n\n`,
-    ]);
+    const { deltas, onComplete } = await run(
+      streamOf([`${ev({ text: "x" })}\n\n${full.slice(0, 12)}`, `${full.slice(12)}\n\n${ev(done)}\n\n`]),
+    );
     expect(deltas).toEqual(["x", "halo dunia"]);
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(onComplete).toHaveBeenCalledWith({ chatId: "c1", model: "m1" });
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(result);
+  });
+
+  it("handles a character split across two reads", async () => {
+    const bytes = new TextEncoder().encode(`${ev({ text: "é" })}\n\n${ev(done)}\n\n`);
+    const middle = bytes.indexOf(0xc3) + 1;
+    const { deltas } = await run(streamOf([bytes.slice(0, middle), bytes.slice(middle)]));
+    expect(deltas).toEqual(["é"]);
   });
 
   it("flushes a final event without a trailing newline", async () => {
-    const { deltas, onComplete } = await run([
-      `${ev({ text: "a" })}\n\n${ev({ text: "b" })}\n\n`,
-      ev(done),
-    ]);
+    const { deltas, onComplete } = await run(
+      streamOf([`${ev({ text: "a" })}\n\n${ev({ text: "b" })}\n\n`, ev({ ...done, fallback: true })]),
+    );
     expect(deltas).toEqual(["a", "b"]);
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(onComplete).toHaveBeenCalledWith({ chatId: "c1", model: "m1" });
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith({ ...result, fallback: true });
+  });
+
+  it("skips a malformed event", async () => {
+    const { deltas, onComplete } = await run(streamOf([`data: {oops\n\n${ev({ text: "a" })}\n\n${ev(done)}\n\n`]));
+    expect(deltas).toEqual(["a"]);
+    expect(onComplete).toHaveBeenCalledOnce();
+  });
+
+  it("reports a stream that ends without its final event", async () => {
+    const { deltas, onComplete, onError } = await run(streamOf([`${ev({ text: "a" })}\n\n`]));
+    expect(deltas).toEqual(["a"]);
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledOnce();
+  });
+
+  it("reports the status of a rejected request", async () => {
+    const { onError } = await run(new Response("{}", { status: 429 }));
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(ChatError));
+    expect(onError.mock.calls[0][0].status).toBe(429);
+  });
+
+  it("stays silent after an abort", async () => {
+    const { onComplete, onError } = await run(new DOMException("aborted", "AbortError"), null, AbortSignal.abort());
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
   });
 });

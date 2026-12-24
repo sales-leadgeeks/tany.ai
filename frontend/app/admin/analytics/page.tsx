@@ -1,33 +1,24 @@
 import { AnalyticsDashboard } from "@/components/admin/analytics/AnalyticsDashboard";
+import { adminMetadata } from "@/lib/admin-nav";
+
 import { fetchAnalyticsAction } from "./actions";
 
-export const dynamic = "force-dynamic";
+export const metadata = adminMetadata("/admin/analytics");
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export default async function AnalyticsPage() {
   const now = new Date();
-  const toDate = now.toISOString().slice(0, 10);
-  const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6));
-  const fromDate = from.toISOString().slice(0, 10);
-
-  let initialData = null;
-  let initialError: string | null = null;
-  try {
-    const result = await fetchAnalyticsAction({ from: fromDate, to: toDate });
-    if (result.success) {
-      initialData = result.data;
-    } else {
-      initialError = result.error;
-    }
-  } catch (error) {
-    initialError = error instanceof Error && error.message ? error.message : "Gagal memuat data analytics.";
-  }
+  const to = now.toISOString().slice(0, 10);
+  const from = new Date(now.getTime() - 6 * DAY_MS).toISOString().slice(0, 10);
+  const result = await fetchAnalyticsAction({ from, to });
 
   return (
     <AnalyticsDashboard
-      initialData={initialData}
-      initialError={initialError}
+      initialData={result.success ? result.data : null}
+      initialError={result.success ? null : result.error}
       initialFetchedAt={now.toISOString()}
-      defaultRange={{ from: fromDate, to: toDate }}
+      defaultRange={{ from, to }}
       fetchAnalytics={fetchAnalyticsAction}
     />
   );

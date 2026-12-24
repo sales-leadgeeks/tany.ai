@@ -1,107 +1,43 @@
 "use client";
 
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 
-import type { AnalyticsFilter } from "@/lib/admin-api";
+import type { AnalyticsData } from "@/app/admin/analytics/actions";
 import type { ActionResult } from "@/lib/action-result";
-import type {
-  AnalyticsEvent,
-  AnalyticsSummary,
-  PaginatedResponse,
-} from "@/lib/types/admin";
-import {
-  buildDailyChart,
-  buildProviderChart,
-  calculateSummaryMetrics,
-  hasSeriesData,
-} from "./utils";
+import type { AnalyticsFilter } from "@/lib/admin-api";
+import { formatDateTime, formatDay, formatDuration, formatNumber, formatPercent, formatTime } from "@/lib/format";
+import type { AnalyticsEvent } from "@/lib/types/admin";
 
-const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes
-const PROVIDER_COLORS = ["#6366f1", "#22c55e", "#f97316", "#a855f7", "#0ea5e9", "#ef4444"];
+import { Badge } from "../ui/badge";
+import { Button, ButtonLink } from "../ui/button";
+import { Card } from "../ui/card";
+import { Field } from "../ui/field";
+import { Input } from "../ui/input";
+import { Pagination } from "../ui/pagination";
+import { Select } from "../ui/select";
+import { STATUS_TONES } from "../ui/status-message";
+import { buildDailySeries, buildProviderRows, calculateSummaryMetrics, type DailyPoint, type ProviderPoint } from "./utils";
 
-type FetchState = {
-  summary: AnalyticsSummary | null;
-  events: PaginatedResponse<AnalyticsEvent>;
-  leads: PaginatedResponse<AnalyticsEvent>;
-};
+// The chart library is large and only this page needs it.
+const TimeSeriesChart = dynamic(() => import("./TimeSeriesChart"), {
+  ssr: false,
+  loading: () => <div className="h-full animate-pulse rounded-xl bg-muted motion-reduce:animate-none" />,
+});
+
+const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000;
+const REFRESH_FALLBACK_ERROR = "Gagal memuat data analitik.";
+const NO_DATA = "–";
+
+type FilterState = { from: string; to: string; provider: string; source: string; page: number };
 
 type AnalyticsDashboardProps = {
-  initialData: {
-    summary: AnalyticsSummary;
-    events: PaginatedResponse<AnalyticsEvent>;
-    leads: PaginatedResponse<AnalyticsEvent>;
-  } | null;
+  initialData: AnalyticsData | null;
   initialError?: string | null;
   initialFetchedAt: string;
   defaultRange: { from: string; to: string };
-  fetchAnalytics: (
-    filter: AnalyticsFilter,
-  ) => Promise<ActionResult<{
-    summary: AnalyticsSummary;
-    events: PaginatedResponse<AnalyticsEvent>;
-    leads: PaginatedResponse<AnalyticsEvent>;
-  }>>;
+  fetchAnalytics: (filter: AnalyticsFilter) => Promise<ActionResult<AnalyticsData>>;
 };
-
-const EMPTY_PAGE: PaginatedResponse<AnalyticsEvent> = { items: [], page: 1, limit: 25, total: 0 };
-const REFRESH_FALLBACK_ERROR = "Gagal memuat data analytics.";
-
-type FilterState = {
-  from: string;
-  to: string;
-  provider: string;
-  source: string;
-};
-
-function toAnalyticsDate(value: string): string {
-  if (!value) {
-    return "";
-  }
-  // Keep date inputs date-only. The API treats `to=YYYY-MM-DD` as the next
-  // day's exclusive boundary, so the selected day is not truncated at 00:00.
-  return value;
-}
-
-function formatPercent(value: number): string {
-  return `${(value * 100).toFixed(1)}%`;
-}
-
-function formatLatency(value: number): string {
-  if (value >= 1000) {
-    return `${(value / 1000).toFixed(2)}s`;
-  }
-  return `${value}ms`;
-}
-
-const NO_DATA = "–";
-const CHART_INITIAL_DIMENSION = { width: 320, height: 256 };
-
-function EmptyChart() {
-  return (
-    <div className="flex h-full w-full items-center justify-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-      Belum ada data untuk rentang ini
-    </div>
-  );
-}
-
-function formatDateLabel(value: string): string {
-  const date = new Date(value);
-  return date.toLocaleDateString("id-ID", { month: "short", day: "numeric" });
-}
 
 export function AnalyticsDashboard({
   initialData,
@@ -110,68 +46,44 @@ export function AnalyticsDashboard({
   defaultRange,
   fetchAnalytics,
 }: AnalyticsDashboardProps) {
-  const [filters, setFilters] = useState<FilterState>({
-    from: defaultRange.from.split("T")[0],
-    to: defaultRange.to.split("T")[0],
-    provider: "",
-    source: "",
-  });
-  const [state, setState] = useState<FetchState>({
-    summary: initialData?.summary ?? null,
-    events: initialData?.events ?? EMPTY_PAGE,
-    leads: initialData?.leads ?? EMPTY_PAGE,
-  });
+  const [filters, setFilters] = useState<FilterState>({ ...defaultRange, provider: "", source: "", page: 1 });
+  const [data, setData] = useState(initialData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
-  const [lastUpdated, setLastUpdated] = useState<Date>(() => new Date(initialFetchedAt));
+  const [lastUpdated, setLastUpdated] = useState(initialFetchedAt);
   const initialLoad = useRef(true);
+  const latestRequest = useRef(0);
 
-  const providerOptions = useMemo(
-    () => Object.keys(state.summary?.providerBreakdown ?? {}),
-    [state.summary?.providerBreakdown],
-  );
-
-  const summaryMetrics = useMemo(
-    () => calculateSummaryMetrics(state.summary),
-    [state.summary],
-  );
-
-  const dailyChartData = useMemo(
-    () => buildDailyChart(state.summary),
-    [state.summary],
-  );
-
-  const providerChartData = useMemo(
-    () => buildProviderChart(state.summary),
-    [state.summary],
-  );
-
-  const hasDailyChats = hasSeriesData(dailyChartData, "totalChats");
-  const hasConversions = hasSeriesData(dailyChartData, "conversions");
-  const hasProviderChats = hasSeriesData(providerChartData, "totalChats");
+  const summary = data?.summary ?? null;
+  const metrics = useMemo(() => calculateSummaryMetrics(summary), [summary]);
+  const daily = useMemo(() => buildDailySeries(summary, filters.from, filters.to), [summary, filters.from, filters.to]);
+  const providers = useMemo(() => buildProviderRows(summary), [summary]);
 
   const refresh = useCallback(async () => {
+    const request = ++latestRequest.current;
     setLoading(true);
+    let result: ActionResult<AnalyticsData>;
     try {
-      const request: AnalyticsFilter = {
-        from: toAnalyticsDate(filters.from),
-        to: toAnalyticsDate(filters.to),
+      result = await fetchAnalytics({
+        from: filters.from,
+        to: filters.to,
         provider: filters.provider || undefined,
-        source: filters.source || undefined,
-      };
-      const result = await fetchAnalytics(request);
-      if (result.success) {
-        setState(result.data);
-        setLastUpdated(new Date());
-        setError(null);
-      } else {
-        setError(result.error || REFRESH_FALLBACK_ERROR);
-      }
+        source: filters.source.trim() || undefined,
+        page: filters.page,
+      });
     } catch {
-      setError(REFRESH_FALLBACK_ERROR);
-    } finally {
-      setLoading(false);
+      result = { success: false, error: REFRESH_FALLBACK_ERROR };
     }
+    // Ignore an answer that a newer filter has overtaken.
+    if (request !== latestRequest.current) return;
+    if (result.success) {
+      setData(result.data);
+      setLastUpdated(new Date().toISOString());
+      setError(null);
+    } else {
+      setError(result.error || REFRESH_FALLBACK_ERROR);
+    }
+    setLoading(false);
   }, [filters, fetchAnalytics]);
 
   useEffect(() => {
@@ -179,391 +91,266 @@ export function AnalyticsDashboard({
       initialLoad.current = false;
       return;
     }
-    void refresh();
+    // Wait for a pause, so typing a source does not send one request per letter.
+    const timer = setTimeout(() => void refresh(), 300);
+    return () => clearTimeout(timer);
   }, [refresh]);
 
   useEffect(() => {
-    const id = setInterval(() => {
-      void refresh();
-    }, AUTO_REFRESH_INTERVAL);
-    return () => {
-      clearInterval(id);
-    };
+    const id = setInterval(() => void refresh(), AUTO_REFRESH_INTERVAL);
+    return () => clearInterval(id);
   }, [refresh]);
 
-  const handleFilterChange = (key: keyof FilterState, value: string) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
-  };
+  const setFilter = (changes: Partial<FilterState>) => setFilters((current) => ({ ...current, page: 1, ...changes }));
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Analytics</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Pantau performa chat tany.ai, engagement klien, dan insight konversi secara real-time.
+    <div className="space-y-6" aria-busy={loading}>
+      {summary && !summary.enabled ? (
+        <div role="note" className={`space-y-2 rounded-2xl border p-4 text-sm ${STATUS_TONES.warning}`}>
+          <p className="font-semibold">Analitik sedang nonaktif, jadi chat baru tidak dihitung.</p>
+          <p>
+            Untuk mengaktifkannya, set <code className="font-mono">ENABLE_ANALYTICS=true</code> di environment API, lalu
+            restart API. Data yang sudah tercatat tetap tampil di bawah.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/80 p-4 text-xs shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
-          <span className="font-medium text-slate-500 dark:text-slate-300">Auto refresh</span>
-          <span className="rounded-full bg-emerald-100 px-2 py-1 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200">
-            setiap 5 menit
-          </span>
-          <span className="text-slate-400 dark:text-slate-500">
-            Terakhir diperbarui:{" "}
-            {lastUpdated.toLocaleTimeString("id-ID", {
-              hour: "2-digit",
-              minute: "2-digit",
-              timeZone: "Asia/Jakarta",
-            })}{" "}
-            WIB
-          </span>
-          {error && (
-            <span className="text-amber-600 dark:text-amber-400" data-testid="analytics-stale">
-              · data usang
-            </span>
-          )}
-          {loading && <span className="text-indigo-500">· Memuat data…</span>}
+      ) : null}
+
+      {error ? (
+        <div role="alert" className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 text-sm ${STATUS_TONES.error}`}>
+          <span>{error}</span>
+          <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={loading}>
+            Coba lagi
+          </Button>
         </div>
+      ) : null}
+
+      <Card>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Field label="Dari">
+            <Input type="date" max={filters.to} value={filters.from} onChange={(event) => setFilter({ from: event.target.value })} />
+          </Field>
+          <Field label="Sampai">
+            <Input type="date" min={filters.from} value={filters.to} onChange={(event) => setFilter({ to: event.target.value })} />
+          </Field>
+          <Field label="Penyedia AI">
+            <Select value={filters.provider} onChange={(event) => setFilter({ provider: event.target.value })}>
+              <option value="">Semua</option>
+              {[...new Set([filters.provider, ...providers.map((row) => row.provider)])].filter(Boolean).map((provider) => (
+                <option key={provider} value={provider}>
+                  {provider}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Sumber">
+            <Input placeholder="Contoh: web" value={filters.source} onChange={(event) => setFilter({ source: event.target.value })} />
+          </Field>
+        </div>
+        <p className="mt-4 text-xs text-muted-foreground" aria-live="polite">
+          {loading ? "Memuat data…" : `Diperbarui ${formatTime(lastUpdated)}, otomatis setiap 5 menit.`}
+          {error ? <span data-testid="analytics-stale"> Data di bawah mungkin sudah usang.</span> : null}
+        </p>
+      </Card>
+
+      <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric label="Chat" value={formatNumber(metrics.chats)} detail={`${formatNumber(metrics.uniqueSessions)} percakapan`} />
+        <Metric label="Rata-rata waktu respons" value={metrics.hasData ? formatDuration(metrics.avgResponse) : NO_DATA} />
+        <Metric
+          label="Dijawab penyedia AI"
+          value={metrics.hasData ? formatPercent(metrics.successRate) : NO_DATA}
+          detail="Sisanya memakai jawaban cadangan"
+        />
+        <Metric
+          label="Lead"
+          value={formatNumber(metrics.conversions)}
+          detail={metrics.hasData ? `${formatPercent(metrics.conversionRate)} dari jumlah chat` : undefined}
+        />
+      </dl>
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        <ChartCard title="Chat per hari" empty={!daily.some((point) => point.totalChats > 0)}>
+          <TimeSeriesChart data={daily} dataKey="totalChats" name="Chat" kind="bar" formatValue={formatNumber} />
+        </ChartCard>
+        <ChartCard title="Dijawab penyedia AI" empty={!daily.some((point) => point.successRate !== null)}>
+          <TimeSeriesChart data={daily} dataKey="successRate" name="Dijawab penyedia AI" kind="line" formatValue={formatPercent} domain={[0, 1]} />
+        </ChartCard>
+        <ChartCard
+          title="Lead per hari"
+          empty={!daily.some((point) => point.conversions > 0)}
+          actions={
+            <ButtonLink href="/admin/leads" variant="secondary" size="sm">
+              Buka lead
+            </ButtonLink>
+          }
+        >
+          <TimeSeriesChart data={daily} dataKey="conversions" name="Lead" kind="bar" formatValue={formatNumber} />
+        </ChartCard>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"
-        >
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            disabled={loading}
-            className="rounded-md border border-rose-400 px-3 py-1 text-xs font-medium hover:bg-rose-100 disabled:opacity-60 dark:border-rose-700 dark:hover:bg-rose-900/40"
-          >
-            Coba lagi
-          </button>
-        </div>
-      )}
+      <DailyTable points={daily} />
+      <ProviderTable rows={providers} />
 
-      <section className="rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-slate-200/60 bg-white/90 p-4 dark:border-slate-700/60 dark:bg-slate-900/70">
-            <p className="text-xs uppercase tracking-[0.35em] text-slate-400">Total Chat</p>
-            <p className="mt-3 text-2xl font-semibold text-slate-900 dark:text-slate-100">{summaryMetrics.chats}</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Rentang waktu terpilih</p>
+      <Card
+        title="Log interaksi"
+        actions={
+          <ButtonLink href="/admin/chats" variant="secondary" size="sm">
+            Baca percakapan
+          </ButtonLink>
+        }
+      >
+        <EventsTable events={data?.events.items ?? []} />
+        {data ? (
+          <div className="mt-4">
+            <Pagination {...data.events} itemLabel="interaksi" disabled={loading} onPageChange={(page) => setFilter({ page })} />
           </div>
-          <div className="rounded-xl border border-slate-200/60 bg-white/90 p-4 dark:border-slate-700/60 dark:bg-slate-900/70">
-            <p className="text-xs uppercase tracking-[0.35em] text-slate-400">Rata-rata Latensi</p>
-            <p className="mt-3 text-2xl font-semibold text-slate-900 dark:text-slate-100">
-              {summaryMetrics.hasData ? `${summaryMetrics.avgResponse.toFixed(0)} ms` : NO_DATA}
-            </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Hitung dari semua interaksi</p>
-          </div>
-          <div className="rounded-xl border border-slate-200/60 bg-white/90 p-4 dark:border-slate-700/60 dark:bg-slate-900/70">
-            <p className="text-xs uppercase tracking-[0.35em] text-slate-400">Success Rate</p>
-            <p
-              className={`mt-3 text-2xl font-semibold ${
-                summaryMetrics.hasData ? "text-emerald-500" : "text-slate-500 dark:text-slate-400"
-              }`}
-            >
-              {summaryMetrics.hasData ? formatPercent(summaryMetrics.successRate) : NO_DATA}
-            </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Respons AI tanpa fallback</p>
-          </div>
-          <div className="rounded-xl border border-slate-200/60 bg-white/90 p-4 dark:border-slate-700/60 dark:bg-slate-900/70">
-            <p className="text-xs uppercase tracking-[0.35em] text-slate-400">Konversi</p>
-            <p className="mt-3 text-2xl font-semibold text-slate-900 dark:text-slate-100">{summaryMetrics.conversions}</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Conversion rate {summaryMetrics.hasData ? formatPercent(summaryMetrics.conversionRate) : NO_DATA} · {summaryMetrics.uniqueSessions} sesi chat
-              {summaryMetrics.uniqueUsers > 0 ? ` · ${summaryMetrics.uniqueUsers} pengguna teridentifikasi` : ""}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Filter &amp; Rentang Waktu</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Sesuaikan periode analisis, sumber, dan provider untuk mempersempit insight.
-            </p>
-          </div>
-          <div className="flex w-full min-w-0 flex-col gap-3 text-xs sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-            <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto">
-              <span className="text-slate-500">Dari</span>
-              <input
-                type="date"
-                value={filters.from}
-                onChange={(event) => handleFilterChange("from", event.target.value)}
-                className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-700 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              />
-            </label>
-            <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto">
-              <span className="text-slate-500">Sampai</span>
-              <input
-                type="date"
-                value={filters.to}
-                onChange={(event) => handleFilterChange("to", event.target.value)}
-                className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-700 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              />
-            </label>
-            <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto">
-              <span className="text-slate-500">Provider</span>
-              <select
-                value={filters.provider}
-                onChange={(event) => handleFilterChange("provider", event.target.value)}
-                className="w-full min-w-0 rounded-md sm:min-w-[140px] border border-slate-300 bg-white px-2 py-1 text-slate-700 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              >
-                <option value="">Semua provider</option>
-                {providerOptions.map((provider) => (
-                  <option key={provider} value={provider}>
-                    {provider}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto">
-              <span className="text-slate-500">Sumber</span>
-              <input
-                value={filters.source}
-                onChange={(event) => handleFilterChange("source", event.target.value)}
-                placeholder="mis. landing-page"
-                className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-700 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              />
-            </label>
-          </div>
-        </div>
-      </section>
-
-      <section className="grid gap-4 xl:grid-cols-[2fr_1fr]">
-        <div className="rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Tren Chat Harian</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Volume chat vs success rate. Sumbu kiri menunjukkan jumlah chat, sumbu kanan success rate.
-              </p>
-            </div>
-          </div>
-          <div className="mt-4 h-64 w-full min-w-0">
-            {hasDailyChats ? (
-<ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={CHART_INITIAL_DIMENSION}>
-              <LineChart data={dailyChartData} margin={{ top: 10, right: 40, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="date" tickFormatter={formatDateLabel} stroke="#94a3b8" />
-                <YAxis yAxisId="left" stroke="#94a3b8" allowDecimals={false} />
-                <YAxis yAxisId="right" orientation="right" stroke="#94a3b8" domain={[0, 100]} />
-                <Tooltip
-                  contentStyle={{ borderRadius: 12 }}
-                  labelFormatter={(value) => new Date(value).toLocaleDateString("id-ID", { dateStyle: "medium" })}
-                  formatter={(value, name) => {
-                    if (name === "successRate") {
-                      return [`${(value as number).toFixed(1)}%`, "Success rate"];
-                    }
-                    return [value, name === "totalChats" ? "Total chat" : name];
-                  }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="totalChats"
-                  name="Total chat"
-                  stroke="#6366f1"
-                  strokeWidth={2}
-                  dot={false}
-                  yAxisId="left"
-                />
-                <Line
-                  type="monotone"
-                  dataKey="successRate"
-                  name="Success rate"
-                  stroke="#22c55e"
-                  strokeWidth={2}
-                  dot={false}
-                  yAxisId="right"
-                />
-              </LineChart>
-            </ResponsiveContainer>
-) : (
-<EmptyChart />
-)}
-          </div>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Performa Provider</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Bandingkan distribusi chat dan success rate antar provider model.
-          </p>
-          <div className="mt-4 h-64 w-full min-w-0">
-            {hasProviderChats ? (
-<ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={CHART_INITIAL_DIMENSION}>
-              <PieChart>
-                <Pie
-                  data={providerChartData}
-                  dataKey="totalChats"
-                  nameKey="provider"
-                  innerRadius={50}
-                  outerRadius={80}
-                  paddingAngle={3}
-                >
-                  {providerChartData.map((entry, index) => (
-                    <Cell key={entry.provider} fill={PROVIDER_COLORS[index % PROVIDER_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(value, name, payload) => {
-                    const item = payload?.payload as { successRate: number };
-                    return [
-                      `${value} chat · success ${(item.successRate ?? 0).toFixed(1)}%`,
-                      String(name),
-                    ];
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-) : (
-<EmptyChart />
-)}
-          </div>
-          <ul className="mt-4 space-y-2 text-sm">
-            {providerChartData.length === 0 && (
-              <li className="text-slate-500 dark:text-slate-400">Belum ada data provider untuk rentang ini.</li>
-            )}
-            {providerChartData.map((item, index) => (
-              <li key={item.provider} className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="inline-block h-2 w-2 rounded-full"
-                    style={{ backgroundColor: PROVIDER_COLORS[index % PROVIDER_COLORS.length] }}
-                  />
-                  <span className="text-slate-600 dark:text-slate-300">{item.provider}</span>
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">
-                  {item.totalChats} chat · success {item.successRate.toFixed(1)}%
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
-        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Lead &amp; Konversi</h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Monitor sumber lead terbaru dan konversi yang berasal dari chat.
-        </p>
-        <div className="mt-4 h-64 w-full min-w-0">
-          {hasConversions ? (
-<ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={CHART_INITIAL_DIMENSION}>
-            <BarChart data={dailyChartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="date" tickFormatter={formatDateLabel} stroke="#94a3b8" />
-              <YAxis stroke="#94a3b8" allowDecimals={false} />
-              <Tooltip
-                labelFormatter={(value) => new Date(value).toLocaleDateString("id-ID", { dateStyle: "medium" })}
-                formatter={(value) => [`${value} lead`, "Konversi"]}
-              />
-              <Bar dataKey="conversions" name="Konversi" fill="#6366f1" radius={[6, 6, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-) : (
-<EmptyChart />
-)}
-        </div>
-        <div className="mt-6 overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-800">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              <tr>
-                <th className="px-4 py-2">Timestamp</th>
-                <th className="px-4 py-2">Sumber</th>
-                <th className="px-4 py-2">Provider</th>
-                <th className="px-4 py-2">Metadata</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {state.leads.items.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-slate-500 dark:text-slate-400">
-                    Belum ada lead tercatat pada rentang ini.
-                  </td>
-                </tr>
-              )}
-              {state.leads.items.map((lead) => (
-                <tr key={lead.id} className="text-slate-600 dark:text-slate-300">
-                  <td className="px-4 py-2">
-                    {new Date(lead.timestamp).toLocaleString("id-ID", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
-                  </td>
-                  <td className="px-4 py-2">{lead.source}</td>
-                  <td className="px-4 py-2">{lead.provider}</td>
-                  <td className="px-4 py-2 text-xs">
-                    {lead.metadata && Object.keys(lead.metadata).length > 0
-                      ? JSON.stringify(lead.metadata)
-                      : "-"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
-        <div className="flex flex-col gap-2">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Log Interaksi Chat</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Riwayat percakapan terbaru lengkap dengan latensi dan status sukses provider.
-          </p>
-        </div>
-        <div className="mt-4 overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-800">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              <tr>
-                <th className="px-4 py-2">Timestamp</th>
-                <th className="px-4 py-2">Sumber</th>
-                <th className="px-4 py-2">Provider</th>
-                <th className="px-4 py-2">Durasi</th>
-                <th className="px-4 py-2">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {state.events.items.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-slate-500 dark:text-slate-400">
-                    Belum ada interaksi pada rentang ini.
-                  </td>
-                </tr>
-              )}
-              {state.events.items.map((event) => (
-                <tr key={event.id} className="text-slate-600 dark:text-slate-300">
-                  <td className="px-4 py-2">
-                    {new Date(event.timestamp).toLocaleString("id-ID", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
-                  </td>
-                  <td className="px-4 py-2">{event.source}</td>
-                  <td className="px-4 py-2">{event.provider}</td>
-                  <td className="px-4 py-2">{formatLatency(event.durationMs)}</td>
-                  <td className="px-4 py-2">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-                        event.success
-                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200"
-                          : "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-200"
-                      }`}
-                    >
-                      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-                      {event.success ? "Berhasil" : "Fallback"}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        ) : null}
+      </Card>
     </div>
+  );
+}
+
+function Metric({ label, value, detail }: { label: string; value: string; detail?: string }) {
+  return (
+    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="mt-2 text-2xl font-semibold text-foreground">{value}</dd>
+      {detail ? <dd className="mt-1 text-xs text-muted-foreground">{detail}</dd> : null}
+    </div>
+  );
+}
+
+function ChartCard({ title, empty, actions, children }: { title: string; empty: boolean; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <Card title={title} actions={actions}>
+      <div className="h-52 w-full min-w-0">
+        {empty ? (
+          <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
+            Belum ada data untuk rentang ini
+          </div>
+        ) : (
+          children
+        )}
+      </div>
+    </Card>
+  );
+}
+
+const CELL = "px-3 py-2";
+const HEAD = `${CELL} text-left font-semibold text-muted-foreground`;
+
+function TableFrame({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    // Focusable so keyboard users can scroll it sideways on narrow screens.
+    <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <table className="min-w-full text-sm text-foreground">{children}</table>
+    </div>
+  );
+}
+
+/** The numbers behind the charts, for anyone who cannot read them off a chart. */
+function DailyTable({ points }: { points: DailyPoint[] }) {
+  return (
+    <details className="rounded-2xl border border-border bg-card px-4 py-3 shadow-sm sm:px-6">
+      <summary className="cursor-pointer text-sm font-semibold text-foreground">Lihat angka harian</summary>
+      <div className="mt-3">
+        <TableFrame label="Angka harian">
+          <thead>
+            <tr>
+              {["Tanggal", "Chat", "Dijawab penyedia AI", "Lead"].map((header) => (
+                <th key={header} scope="col" className={HEAD}>
+                  {header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {points.map((point) => (
+              <tr key={point.date}>
+                <th scope="row" className={`${CELL} text-left font-normal`}>
+                  {formatDay(point.date)}
+                </th>
+                <td className={CELL}>{formatNumber(point.totalChats)}</td>
+                <td className={CELL}>{point.successRate === null ? NO_DATA : formatPercent(point.successRate)}</td>
+                <td className={CELL}>{formatNumber(point.conversions)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </TableFrame>
+      </div>
+    </details>
+  );
+}
+
+function ProviderTable({ rows }: { rows: ProviderPoint[] }) {
+  return (
+    <Card title="Penyedia AI">
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Belum ada data untuk rentang ini.</p>
+      ) : (
+        <TableFrame label="Penyedia AI">
+          <thead>
+            <tr>
+              {["Penyedia", "Porsi", "Chat", "Berhasil", "Waktu respons"].map((header) => (
+                <th key={header} scope="col" className={HEAD}>
+                  {header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {rows.map((row) => (
+              <tr key={row.provider}>
+                <th scope="row" className={`${CELL} text-left font-medium`}>
+                  {row.provider}
+                </th>
+                <td className={`${CELL} w-1/3 min-w-32`}>
+                  <span aria-hidden="true" className="block h-3 rounded-r bg-[var(--chart-1)]" style={{ width: `${Math.max(row.share * 100, 1)}%` }} />
+                  <span className="sr-only">{formatPercent(row.share)}</span>
+                </td>
+                <td className={CELL}>{formatNumber(row.totalChats)}</td>
+                <td className={CELL}>{formatPercent(row.successRate)}</td>
+                <td className={CELL}>{formatDuration(row.avgResponseTime)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </TableFrame>
+      )}
+    </Card>
+  );
+}
+
+function EventsTable({ events }: { events: AnalyticsEvent[] }) {
+  if (events.length === 0) {
+    return <p className="text-sm text-muted-foreground">Belum ada interaksi pada rentang ini.</p>;
+  }
+  return (
+    <TableFrame label="Log interaksi">
+      <thead>
+        <tr>
+          {["Waktu", "Jenis", "Sumber", "Penyedia AI", "Waktu respons", "Hasil"].map((header) => (
+            <th key={header} scope="col" className={HEAD}>
+              {header}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-border">
+        {events.map((event) => {
+          const isChat = event.eventType === "chat";
+          return (
+            <tr key={event.id}>
+              <td className={`${CELL} whitespace-nowrap`}>{formatDateTime(event.timestamp)}</td>
+              <td className={CELL}>{isChat ? "Chat" : event.eventType === "lead" ? "Lead" : event.eventType}</td>
+              <td className={CELL}>{event.source}</td>
+              <td className={CELL}>{isChat ? event.provider : NO_DATA}</td>
+              <td className={CELL}>{isChat ? formatDuration(event.durationMs) : NO_DATA}</td>
+              <td className={CELL}>
+                <Badge tone={event.success ? "success" : "warning"}>{event.success ? "Berhasil" : "Jawaban cadangan"}</Badge>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </TableFrame>
   );
 }

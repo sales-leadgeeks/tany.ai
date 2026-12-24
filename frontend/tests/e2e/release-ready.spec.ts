@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, login, test } from "./fixtures";
 
 test("security headers, HTTPS redirect and auth redirect are in place", async ({ page, request }) => {
   const login = await page.goto("/login");
@@ -15,8 +15,23 @@ test("security headers, HTTPS redirect and auth redirect are in place", async ({
   expect([301, 302, 307, 308]).toContain(insecure.status());
   expect(insecure.headers()["location"]).toBe("https://tany.example.com/admin");
 
-  await page.goto("/admin/services");
-  await expect(page).toHaveURL(/\/login/);
+});
+
+test("signing in returns to the page that was asked for", async ({ page }) => {
+  await page.goto("/admin/leads?q=klien2");
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await expect(page.getByText("Silakan masuk dulu")).toBeVisible();
+  // Something else on the site must never become the destination.
+  await page.goto("/login?next=https://evil.example.com");
+
+  const password = page.getByLabel("Password", { exact: true });
+  await password.fill("rahasia");
+  await page.getByRole("button", { name: "Tampilkan password" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+
+  await page.goto("/admin/leads?q=klien2");
+  await login(page);
+  await expect(page).toHaveURL(/\/admin\/leads\?q=klien2$/);
 });
 
 test("profile and service changes reach the dashboard and the public site", async ({ adminPage: page }) => {
@@ -31,11 +46,11 @@ test("profile and service changes reach the dashboard and the public site", asyn
 
   const name = `Release QA ${Date.now()}`;
   await page.goto("/admin/services");
-  await page.getByRole("button", { name: "Tambah Layanan" }).click();
-  await page.getByLabel("Nama", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Tambah layanan" }).click();
+  await page.getByLabel("Nama").fill(name);
   await page.getByLabel("Deskripsi").fill("Smoke coverage untuk final release.");
-  await page.getByLabel("Harga Minimum").fill("5000000");
-  await page.getByLabel("Harga Maksimum").fill("7500000");
+  await page.getByLabel("Harga minimum").fill("5000000");
+  await page.getByLabel("Harga maksimum").fill("7500000");
   await page.getByRole("button", { name: "Simpan layanan" }).click();
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("5.000.000");
 

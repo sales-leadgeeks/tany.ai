@@ -1,0 +1,52 @@
+import { isApiError } from "./api-client";
+
+// The API answers in English for every client. These are the messages an admin
+// can run into, in the interface language.
+const API_MESSAGES: [RegExp, string][] = [
+  [/^(invalid or expired token|authentication required)$/, "Sesi Anda sudah berakhir. Silakan masuk lagi."],
+  [/^invalid credentials$/, "Email atau password salah."],
+  [/^too many login attempts$/, "Terlalu banyak percobaan masuk. Tunggu sebentar lalu coba lagi."],
+  [/^too many requests$/, "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi."],
+  [/^admin access required$/, "Akun ini tidak punya akses admin."],
+  [/^(resource|session|job) not found$/, "Data tidak ditemukan. Mungkin sudah dihapus; muat ulang halaman ini."],
+  [/^another sync or reindex is already running$/, "Sinkronisasi atau reindex lain sedang berjalan. Coba lagi setelah selesai."],
+  [/^source disabled$/, "Sumber ini sedang dinonaktifkan."],
+  [/^invalid (request payload|payload|request body|lead)$/, "Periksa kembali data yang diisi."],
+  [/^unsupported media type$/, "Tipe file ini tidak didukung."],
+  [/^content type mismatch$/, "Isi file tidak sesuai dengan tipenya."],
+  [/^svg uploads are disabled$/, "File SVG tidak diizinkan."],
+  [/^file exceeds \d+ bytes$/, "Ukuran file terlalu besar."],
+  [/^(internal server error|login failed|session request failed|failed to .+)$/, "Server sedang bermasalah. Coba lagi sebentar lagi."],
+];
+
+const FIELD_MESSAGES: [RegExp, (match: RegExpMatchArray) => string][] = [
+  [/^is required$/, () => "Wajib diisi"],
+  [/^must be at least (\S+) characters$/, (m) => `Minimal ${m[1]} karakter`],
+  [/^must be at most (\S+) characters$/, (m) => `Maksimal ${m[1]} karakter`],
+  [/^must be at least (\S+)$/, (m) => `Minimal ${m[1]}`],
+  [/^must be a valid email address$/, () => "Format email tidak valid"],
+  [/^must be a valid URL$/, () => "URL tidak valid"],
+  [/^must be a three-letter currency code$/, () => "Gunakan kode mata uang tiga huruf, misalnya IDR"],
+  [/^must be greater than or equal to price_min$/, () => "Harga maksimal harus >= harga minimal"],
+  [/^avatar URL host is not approved$/, () => "Host gambar ini tidak diizinkan. Gunakan tombol Unggah."],
+];
+
+export function translateApiMessage(message: string): string {
+  return API_MESSAGES.find(([pattern]) => pattern.test(message))?.[1] ?? message;
+}
+
+export function translateFieldMessage(message: string): string {
+  for (const [pattern, translate] of FIELD_MESSAGES) {
+    const match = message.match(pattern);
+    if (match) return translate(match);
+  }
+  return message;
+}
+
+/** Text to show for a failed API call. */
+export function describeError(error: unknown, fallback: string): string {
+  if (isApiError(error)) {
+    return translateApiMessage(error.message) || fallback;
+  }
+  return fallback;
+}

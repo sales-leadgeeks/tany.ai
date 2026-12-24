@@ -1,27 +1,30 @@
 import type { AnalyticsSummary } from "@/lib/types/admin";
 
-type SummaryMetrics = {
+export type SummaryMetrics = {
   chats: number;
   avgResponse: number;
   successRate: number;
   conversions: number;
-  uniqueUsers: number;
   uniqueSessions: number;
   conversionRate: number;
   hasData: boolean;
 };
 
-type DailyChartPoint = {
+export type DailyPoint = {
   date: string;
   totalChats: number;
-  successRate: number;
+  /** Null on days without chats: there is no rate to show, and it is not zero. */
+  successRate: number | null;
   conversions: number;
 };
 
-type ProviderChartPoint = {
+export type ProviderPoint = {
   provider: string;
   totalChats: number;
+  /** Share of all chats in the range. */
+  share: number;
   successRate: number;
+  avgResponseTime: number;
 };
 
 export function calculateSummaryMetrics(summary?: AnalyticsSummary | null): SummaryMetrics {
@@ -32,34 +35,45 @@ export function calculateSummaryMetrics(summary?: AnalyticsSummary | null): Summ
     avgResponse: summary?.avgResponseTime ?? 0,
     successRate: summary?.successRate ?? 0,
     conversions,
-    uniqueUsers: summary?.uniqueUsers ?? 0,
-    uniqueSessions: summary?.uniqueSessions ?? summary?.uniqueUsers ?? 0,
+    uniqueSessions: summary?.uniqueSessions ?? 0,
     conversionRate: chats === 0 ? 0 : conversions / chats,
     hasData: chats > 0,
   };
 }
 
-export function buildDailyChart(summary?: AnalyticsSummary | null): DailyChartPoint[] {
-  return (summary?.daily ?? []).map((item) => ({
-    date: item.date,
-    totalChats: item.totalChats,
-    successRate: item.successRate * 100,
-    conversions: item.conversions,
-  }));
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_DAYS = 366;
+
+/** One point per day in the range. The API leaves out days without events. */
+export function buildDailySeries(summary: AnalyticsSummary | null, from: string, to: string): DailyPoint[] {
+  const byDay = new Map((summary?.daily ?? []).map((item) => [item.date.slice(0, 10), item]));
+  const start = Date.parse(from);
+  const end = Date.parse(to);
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return [];
+
+  const points: DailyPoint[] = [];
+  for (let time = start; time <= end && points.length < MAX_DAYS; time += DAY_MS) {
+    const date = new Date(time).toISOString().slice(0, 10);
+    const item = byDay.get(date);
+    points.push({
+      date,
+      totalChats: item?.totalChats ?? 0,
+      successRate: item && item.totalChats > 0 ? item.successRate : null,
+      conversions: item?.conversions ?? 0,
+    });
+  }
+  return points;
 }
 
-export function buildProviderChart(summary?: AnalyticsSummary | null): ProviderChartPoint[] {
-  const breakdown = summary?.providerBreakdown ?? {};
-  return Object.entries(breakdown).map(([provider, stats]) => ({
-    provider,
-    totalChats: stats.totalChats,
-    successRate: stats.successRate * 100,
-  }));
-}
-
-export function hasSeriesData<T extends object>(points: T[], key: keyof T): boolean {
-  return points.some((point) => {
-    const value = point[key];
-    return typeof value === "number" && value > 0;
-  });
+export function buildProviderRows(summary?: AnalyticsSummary | null): ProviderPoint[] {
+  const total = summary?.totalChats ?? 0;
+  return Object.entries(summary?.providerBreakdown ?? {})
+    .map(([provider, stats]) => ({
+      provider,
+      totalChats: stats.totalChats,
+      share: total === 0 ? 0 : stats.totalChats / total,
+      successRate: stats.successRate,
+      avgResponseTime: stats.avgResponseTime,
+    }))
+    .sort((a, b) => b.totalChats - a.totalChats || a.provider.localeCompare(b.provider));
 }

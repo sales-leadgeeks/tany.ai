@@ -1,104 +1,67 @@
 import { describe, expect, it } from "vitest";
 
 import type { AnalyticsSummary } from "@/lib/types/admin";
-import {
-  buildDailyChart,
-  buildProviderChart,
-  calculateSummaryMetrics,
-  hasSeriesData,
-} from "../analytics/utils";
 
-describe("analytics utils", () => {
-  const summary: AnalyticsSummary = {
-    rangeStart: "2025-01-01T00:00:00Z",
-    rangeEnd: "2025-01-07T23:59:59Z",
-    totalChats: 20,
-    avgResponseTime: 150,
-    successRate: 0.85,
-    uniqueUsers: 8,
-    uniqueSessions: 11,
-    conversions: 4,
-    providerBreakdown: {
-      gemini: {
-        totalChats: 12,
-        avgResponseTime: 140,
-        successRate: 0.9,
-      },
-      mock: {
-        totalChats: 8,
-        avgResponseTime: 170,
-        successRate: 0.75,
-      },
-    },
-    daily: [
-      {
-        date: "2025-01-01T00:00:00Z",
-        totalChats: 5,
-        avgResponseTime: 160,
-        successRate: 0.8,
-        conversions: 1,
-      },
-      {
-        date: "2025-01-02T00:00:00Z",
-        totalChats: 7,
-        avgResponseTime: 140,
-        successRate: 0.9,
-        conversions: 2,
-      },
-    ],
-  };
+import { buildDailySeries, buildProviderRows, calculateSummaryMetrics } from "../analytics/utils";
 
-  it("calculates summary metrics with fallback values", () => {
-    const metrics = calculateSummaryMetrics(summary);
-    expect(metrics.chats).toBe(20);
-    expect(metrics.avgResponse).toBe(150);
-    expect(metrics.successRate).toBeCloseTo(0.85);
-    expect(metrics.conversionRate).toBeCloseTo(0.2);
-    expect(metrics.uniqueUsers).toBe(8);
-    expect(metrics.uniqueSessions).toBe(11);
+const summary: AnalyticsSummary = {
+  enabled: true,
+  rangeStart: "2026-01-01T00:00:00Z",
+  rangeEnd: "2026-01-03T00:00:00Z",
+  totalChats: 10,
+  avgResponseTime: 800,
+  successRate: 0.9,
+  uniqueUsers: 0,
+  uniqueSessions: 6,
+  conversions: 2,
+  providerBreakdown: {
+    openai: { totalChats: 2, avgResponseTime: 500, successRate: 1 },
+    gemini: { totalChats: 8, avgResponseTime: 900, successRate: 0.875 },
+  },
+  daily: [
+    { date: "2026-01-01T00:00:00Z", totalChats: 10, avgResponseTime: 800, successRate: 0.9, conversions: 1 },
+    { date: "2026-01-03T00:00:00Z", totalChats: 0, avgResponseTime: 0, successRate: 0, conversions: 1 },
+  ],
+};
+
+describe("calculateSummaryMetrics", () => {
+  it("derives the conversion rate", () => {
+    expect(calculateSummaryMetrics(summary)).toMatchObject({ chats: 10, conversionRate: 0.2, uniqueSessions: 6, hasData: true });
   });
 
-  it("builds daily chart data with percentage conversion", () => {
-    const result = buildDailyChart(summary);
-    expect(result).toHaveLength(2);
-    expect(result[0]).toEqual({
-      date: "2025-01-01T00:00:00Z",
-      totalChats: 5,
-      successRate: 80,
-      conversions: 1,
-    });
+  it("handles missing and empty data", () => {
+    expect(calculateSummaryMetrics(null)).toMatchObject({ chats: 0, conversionRate: 0, hasData: false });
   });
+});
 
-  it("builds provider chart data with percentage conversion", () => {
-    const result = buildProviderChart(summary);
-    expect(result).toEqual([
-      { provider: "gemini", totalChats: 12, successRate: 90 },
-      { provider: "mock", totalChats: 8, successRate: 75 },
+describe("buildDailySeries", () => {
+  it("fills the days the API leaves out", () => {
+    const points = buildDailySeries(summary, "2026-01-01", "2026-01-03");
+    expect(points.map((point) => [point.date, point.totalChats])).toEqual([
+      ["2026-01-01", 10],
+      ["2026-01-02", 0],
+      ["2026-01-03", 0],
     ]);
   });
 
-  it("flags hasData true when there are chats", () => {
-    expect(calculateSummaryMetrics(summary).hasData).toBe(true);
+  it("has no success rate for days without chats", () => {
+    const points = buildDailySeries(summary, "2026-01-01", "2026-01-03");
+    expect(points.map((point) => point.successRate)).toEqual([0.9, null, null]);
+    expect(points[2].conversions).toBe(1);
   });
 
-  it("flags no data for missing summary or zero chats", () => {
-    expect(calculateSummaryMetrics(null).hasData).toBe(false);
-    expect(calculateSummaryMetrics(undefined).hasData).toBe(false);
-    const empty = calculateSummaryMetrics({ ...summary, totalChats: 0, conversions: 0 });
-    expect(empty.hasData).toBe(false);
-    expect(empty.conversionRate).toBe(0);
+  it("returns nothing for an incomplete or reversed range", () => {
+    expect(buildDailySeries(summary, "", "2026-01-03")).toEqual([]);
+    expect(buildDailySeries(summary, "2026-01-03", "2026-01-01")).toEqual([]);
   });
+});
 
-  it("detects empty or all-zero chart series", () => {
-    expect(hasSeriesData([], "totalChats" as never)).toBe(false);
-    const zero = buildDailyChart({
-      ...summary,
-      daily: summary.daily.map((d) => ({ ...d, totalChats: 0, conversions: 0 })),
-    });
-    expect(hasSeriesData(zero, "totalChats")).toBe(false);
-    expect(hasSeriesData(zero, "conversions")).toBe(false);
-    const filled = buildDailyChart(summary);
-    expect(hasSeriesData(filled, "totalChats")).toBe(true);
-    expect(hasSeriesData(buildProviderChart(summary), "totalChats")).toBe(true);
+describe("buildProviderRows", () => {
+  it("sorts by volume and computes the share", () => {
+    expect(buildProviderRows(summary).map((row) => [row.provider, row.share])).toEqual([
+      ["gemini", 0.8],
+      ["openai", 0.2],
+    ]);
+    expect(buildProviderRows(null)).toEqual([]);
   });
 });

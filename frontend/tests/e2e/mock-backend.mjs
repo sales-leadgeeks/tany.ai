@@ -4,7 +4,7 @@
 //
 // Test-only helpers (never present in the real API):
 //   POST /__test__/reset   restore the initial state
-//   POST /__test__/state   { chatMode: "ok" | "error" | "slow", analyticsEnabled: boolean }
+//   POST /__test__/state   { chatMode: "ok" | "slow" | "fallback" | "limited" | "error", analyticsEnabled: boolean }
 import { createServer } from "node:http";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 
@@ -25,6 +25,14 @@ function createState() {
     jobs: new Map(),
     sessions: new Map(),
     messages: new Map(),
+    leads: Array.from({ length: 23 }, (_, index) => ({
+      id: randomUUID(),
+      name: `Calon Klien ${index + 1}`,
+      email: `klien${index + 1}@example.com`,
+      message: "Halo, saya ingin tahu lebih lanjut tentang layanan chatbot.",
+      source: "contact_form",
+      createdAt: new Date(now - (index + 1) * DAY_MS).toISOString(),
+    })),
     skills: [
       { id: randomUUID(), name: "Next.js", order: 0 },
       { id: randomUUID(), name: "Golang", order: 1 },
@@ -326,13 +334,31 @@ function chatAnswer(question) {
   ].join("\n");
 }
 
-function saveMessage(chatId, question, answer) {
+const visitorOf = (req) => req.headers["x-visitor-token"] ?? "";
+
+/** The visitor's own conversation, like the real API: anyone else's does not exist. */
+function ownSession(req, id) {
+  const session = state.sessions.get(id);
+  if (!session || !visitorOf(req) || session.owner !== visitorOf(req)) throw notFound("session not found");
+  return session;
+}
+
+const publicSession = ({ id, title, createdAt, updatedAt }) => ({ id, title, createdAt, updatedAt });
+
+/** Resumes the requested conversation, or starts a new one when it is not the caller's. */
+function chatIdFor(req, body) {
+  const session = body.chatId ? state.sessions.get(body.chatId) : undefined;
+  return session && session.owner === visitorOf(req) ? session.id : randomUUID();
+}
+
+function saveMessage(chatId, question, answer, owner) {
   const now = new Date().toISOString();
   const session = state.sessions.get(chatId) ?? {
     id: chatId,
     title: question.slice(0, 60),
     createdAt: now,
     updatedAt: now,
+    owner,
   };
   session.updatedAt = now;
   state.sessions.set(chatId, session);
@@ -354,21 +380,25 @@ function parseQuestion(body) {
   return question;
 }
 
-async function streamChat(res, body, cors) {
+async function streamChat(req, res, body, cors) {
   const question = parseQuestion(body);
   if (state.chatMode === "error") {
     throw new HttpError(500, "INTERNAL", "failed to load knowledge base");
   }
-  const chatId = body.chatId ?? randomUUID();
-  const answer = chatAnswer(question);
+  if (state.chatMode === "limited") {
+    throw new HttpError(429, "RATE_LIMITED", "too many requests");
+  }
+  const chatId = chatIdFor(req, body);
+  const fallback = state.chatMode === "fallback";
+  const answer = fallback ? "Ringkasan dari knowledge base." : chatAnswer(question);
   const delay = state.chatMode === "slow" ? 400 : 5;
   res.writeHead(200, { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
   for (const part of answer.match(/[\s\S]{1,24}/g) ?? []) {
     res.write(`data: ${JSON.stringify({ text: part, done: false })}\n\n`);
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
-  saveMessage(chatId, question, answer);
-  res.end(`data: ${JSON.stringify({ text: "", done: true, chatId, model: "mock-model" })}\n\n`);
+  saveMessage(chatId, question, answer, visitorOf(req));
+  res.end(`data: ${JSON.stringify({ text: "", done: true, chatId, model: "mock-model", fallback })}\n\n`);
 }
 
 // --- Analytics -------------------------------------------------------------------
@@ -412,6 +442,7 @@ function analyticsSummary(query) {
   const events = filterEvents(query);
   const totals = aggregate(events);
   return {
+    enabled: state.analyticsEnabled,
     rangeStart: query.get("from") ?? new Date(Date.now() - 7 * DAY_MS).toISOString(),
     rangeEnd: query.get("to") ?? new Date().toISOString(),
     ...totals,
@@ -425,6 +456,30 @@ function analyticsSummary(query) {
     daily: [...groupBy(events, (event) => event.timestamp.slice(0, 10))]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([day, group]) => ({ date: `${day}T00:00:00Z`, ...aggregate(group) })),
+  };
+}
+
+// --- Leads and conversations -------------------------------------------------------
+
+function searchLeads(query) {
+  const search = (query.get("q") ?? "").toLowerCase();
+  return state.leads.filter((lead) => `${lead.name} ${lead.email} ${lead.message}`.toLowerCase().includes(search));
+}
+
+function searchConversations(query) {
+  const search = (query.get("q") ?? "").toLowerCase();
+  return [...state.sessions.values()]
+    .map((session) => ({ ...publicSession(session), messageCount: state.messages.get(session.id)?.length ?? 0 }))
+    .filter((session) => session.messageCount > 0 && session.title.toLowerCase().includes(search))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+function csv(name, header, rows) {
+  const cell = (value) => `"${String(value).replaceAll('"', '""')}"`;
+  return {
+    status: 200,
+    text: `\uFEFF${[header, ...rows].map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`,
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}.csv"` },
   };
 }
 
@@ -492,44 +547,111 @@ const routes = [
   [
     "POST",
     "/api/v1/chat",
-    ({ body }) => {
+    ({ req, body }) => {
       const question = parseQuestion(body);
-      const chatId = body.chatId ?? randomUUID();
+      const chatId = chatIdFor(req, body);
       const answer = chatAnswer(question);
-      saveMessage(chatId, question, answer);
-      return json(200, { chatId, answer, model: "mock-model" });
+      saveMessage(chatId, question, answer, visitorOf(req));
+      return json(200, { chatId, answer, model: "mock-model", fallback: false });
     },
   ],
-  ["POST", "/api/v1/chat/stream", ({ res, body, cors }) => streamChat(res, body, cors)],
+  ["POST", "/api/v1/chat/stream", ({ req, res, body, cors }) => streamChat(req, res, body, cors)],
   [
     "POST",
     "/api/v1/chats",
-    ({ body }) => {
+    ({ req, body }) => {
+      if (!visitorOf(req)) throw new HttpError(400, "VALIDATION_ERROR", "a valid X-Visitor-Token header is required");
       const now = new Date().toISOString();
-      const session = { id: randomUUID(), title: body.title ?? "", createdAt: now, updatedAt: now };
+      const session = { id: randomUUID(), title: body.title ?? "", createdAt: now, updatedAt: now, owner: visitorOf(req) };
       state.sessions.set(session.id, session);
-      return data(session, 201);
+      return data(publicSession(session), 201);
     },
   ],
-  ["GET", "/api/v1/chats", () => data([...state.sessions.values()])],
-  ["GET", "/api/v1/chats/:id/messages", ({ params }) => data(state.messages.get(params.id) ?? [])],
+  [
+    "GET",
+    "/api/v1/chats",
+    ({ req }) =>
+      data(
+        [...state.sessions.values()]
+          .filter((session) => visitorOf(req) && session.owner === visitorOf(req))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+          .map(publicSession),
+      ),
+  ],
+  ["GET", "/api/v1/chats/:id/messages", ({ req, params }) => data(state.messages.get(ownSession(req, params.id).id) ?? [])],
   [
     "PATCH",
     "/api/v1/chats/:id",
-    ({ params, body }) => {
-      const session = state.sessions.get(params.id);
-      if (!session) throw notFound("Session not found");
+    ({ req, params, body }) => {
+      const session = ownSession(req, params.id);
       session.title = body.title;
-      return data(session);
+      return data(publicSession(session));
     },
   ],
   [
     "DELETE",
     "/api/v1/chats/:id",
-    ({ params }) => {
-      if (!state.sessions.delete(params.id)) throw notFound("Session not found");
+    ({ req, params }) => {
+      state.sessions.delete(ownSession(req, params.id).id);
       state.messages.delete(params.id);
       return data({ message: "Session deleted" });
+    },
+  ],
+  [
+    "POST",
+    "/api/v1/leads",
+    ({ body }) => {
+      if (body.website) return data({ status: "received" }, 201);
+      if (!body.name || !body.email || !body.message) throw new HttpError(400, "VALIDATION_ERROR", "invalid lead");
+      state.leads.unshift({
+        id: randomUUID(),
+        name: body.name,
+        email: body.email,
+        message: body.message,
+        source: "contact_form",
+        createdAt: new Date().toISOString(),
+      });
+      return data({ status: "received" }, 201);
+    },
+  ],
+
+  ["GET", "/api/admin/leads", ({ query }) => paginate(searchLeads(query), query)],
+  [
+    "GET",
+    "/api/admin/leads/export",
+    ({ query }) => csv("leads", ["created_at", "name", "email", "message", "source"], searchLeads(query).map((lead) => [lead.createdAt, lead.name, lead.email, lead.message, lead.source])),
+  ],
+  ["DELETE", "/api/admin/leads/:id", ({ params }) => remove(state.leads, params.id)],
+
+  ["GET", "/api/admin/chats", ({ query }) => paginate(searchConversations(query), query)],
+  [
+    "GET",
+    "/api/admin/chats/export",
+    ({ query }) =>
+      csv(
+        "chats",
+        ["created_at", "chat_id", "question", "answer", "model"],
+        searchConversations(query).flatMap(({ id }) =>
+          state.messages.get(id).map((message) => [message.createdAt, id, message.userInput, message.responseText, message.model]),
+        ),
+      ),
+  ],
+  [
+    "GET",
+    "/api/admin/chats/:id",
+    ({ params }) => {
+      const messages = state.messages.get(params.id);
+      if (!messages) throw notFound("session not found");
+      return data(messages);
+    },
+  ],
+  [
+    "DELETE",
+    "/api/admin/chats/:id",
+    ({ params }) => {
+      if (!state.messages.delete(params.id)) throw notFound("session not found");
+      state.sessions.delete(params.id);
+      return noContent();
     },
   ],
 
@@ -712,14 +834,6 @@ const routes = [
 
   ["GET", "/api/admin/analytics/summary", ({ query }) => data(analyticsSummary(query))],
   ["GET", "/api/admin/analytics/events", ({ query }) => paginate(filterEvents(query), query)],
-  [
-    "GET",
-    "/api/admin/analytics/leads",
-    ({ query }) => {
-      query.set("type", "lead");
-      return paginate(filterEvents(query), query);
-    },
-  ],
 
   [
     "POST",
@@ -782,7 +896,7 @@ const server = createServer(async (req, res) => {
     const result = await match.handler({ req, res, body, cors, params: match.params, query: url.searchParams });
     if (res.headersSent) return; // streamed
 
-    const payload = result.body === undefined ? undefined : JSON.stringify(result.body);
+    const payload = result.text ?? (result.body === undefined ? undefined : JSON.stringify(result.body));
     res.writeHead(result.status, {
       ...cors,
       ...(payload ? { "Content-Type": "application/json" } : {}),

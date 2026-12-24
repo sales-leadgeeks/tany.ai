@@ -15,6 +15,7 @@ import type { AnalyticsSummary } from "@/lib/types/admin";
 
 const page = { items: [], page: 1, limit: 25, total: 0 };
 const summary = (totalChats: number): AnalyticsSummary => ({
+  enabled: true,
   rangeStart: "2026-01-01",
   rangeEnd: "2026-01-07",
   totalChats,
@@ -29,7 +30,7 @@ const summary = (totalChats: number): AnalyticsSummary => ({
 function setup(fetchAnalytics: Parameters<typeof AnalyticsDashboard>[0]["fetchAnalytics"]) {
   render(
     <AnalyticsDashboard
-      initialData={{ summary: summary(7), events: page, leads: page }}
+      initialData={{ summary: summary(7), events: page }}
       initialFetchedAt="2026-01-07T03:00:00.000Z"
       defaultRange={{ from: "2026-01-01", to: "2026-01-07" }}
       fetchAnalytics={fetchAnalytics}
@@ -43,7 +44,7 @@ describe("AnalyticsDashboard", () => {
     const action = vi
       .fn()
       .mockResolvedValueOnce({ success: false, error: "Backend mati" })
-      .mockResolvedValueOnce({ success: true, data: { summary: summary(42), events: page, leads: page } });
+      .mockResolvedValueOnce({ success: true, data: { summary: summary(42), events: page } });
     setup(action);
     expect((await screen.findByRole("alert")).textContent).toContain("Backend mati");
     expect(screen.getByText("7")).toBeTruthy();
@@ -56,13 +57,25 @@ describe("AnalyticsDashboard", () => {
 
   it("shows the same alert when the action rejects", async () => {
     setup(vi.fn().mockRejectedValue(new Error("network")));
-    expect((await screen.findByRole("alert")).textContent).toContain("Gagal memuat data analytics.");
+    expect((await screen.findByRole("alert")).textContent).toContain("Gagal memuat data analitik.");
   });
 
   it("replaces data on success", async () => {
-    setup(vi.fn().mockResolvedValue({ success: true, data: { summary: summary(42), events: page, leads: page } }));
+    setup(vi.fn().mockResolvedValue({ success: true, data: { summary: summary(42), events: page } }));
     await waitFor(() => expect(screen.getByText("42")).toBeTruthy());
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("explains how to turn analytics on when it is off", () => {
+    render(
+      <AnalyticsDashboard
+        initialData={{ summary: { ...summary(0), enabled: false }, events: page }}
+        initialFetchedAt="2026-01-07T03:00:00.000Z"
+        defaultRange={{ from: "2026-01-01", to: "2026-01-07" }}
+        fetchAnalytics={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("note")).toHaveTextContent("ENABLE_ANALYTICS=true");
   });
 
   it("formats the last-updated time in WIB", () => {

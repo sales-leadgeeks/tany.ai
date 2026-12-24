@@ -19,8 +19,7 @@ export function LogoutButton() {
       aria-label="Keluar"
       className="text-muted-foreground hover:text-destructive"
     >
-      <LogOut className="h-4 w-4" />
-      <span className="sr-only">Keluar</span>
+      <LogOut aria-hidden="true" className="h-4 w-4" />
     </Button>
   );
 }

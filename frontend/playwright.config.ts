@@ -28,6 +28,10 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // Differs from both the server and the site's time zone, so dates that depend
+    // on the visitor's clock show up as hydration errors.
+    timezoneId: "America/New_York",
+    locale: "id-ID",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
@@ -43,6 +47,8 @@ export default defineConfig({
         PORT: String(PORT),
         NODE_ENV: "production",
         ALLOW_INSECURE_AUTH_COOKIE: "true",
+        // Tests reset the mock API directly, which cannot expire the web server's copy.
+        KNOWLEDGE_CACHE_SECONDS: "0",
       },
     },
     {

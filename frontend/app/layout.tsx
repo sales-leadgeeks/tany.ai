@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
-import { GlobalErrorBoundary } from "@/components/global-error-boundary";
 import { ThemeProvider } from "@/components/theme-provider";
 import { getStoredTheme } from "@/lib/auth";
+import { SITE_URL } from "@/lib/env";
 import { headers } from "next/headers";
 import "./globals.css";
 
@@ -18,9 +18,9 @@ const body = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "tany.ai · AI Client Chat Assistant",
-  description:
-    "Prototipe tany.ai yang menggabungkan Next.js dan backend Golang untuk menjawab calon klien secara otomatis.",
+  metadataBase: new URL(SITE_URL),
+  title: "tany.ai · Asisten chat untuk calon klien",
+  description: "Asisten AI yang menjawab pertanyaan calon klien tentang layanan, harga, dan portofolio.",
 };
 
 export default async function RootLayout({
@@ -34,14 +34,11 @@ export default async function RootLayout({
 
   return (
     <html lang="id" suppressHydrationWarning>
-      <head>
-        {nonce && <meta name="x-nonce" content={nonce} />}
-      </head>
       <body
         className={`${display.variable} ${body.variable} min-h-screen bg-background font-sans text-foreground antialiased transition-colors duration-300`}
       >
         <ThemeProvider nonce={nonce || undefined} defaultTheme={storedTheme ?? "system"}>
-          <GlobalErrorBoundary>{children}</GlobalErrorBoundary>
+          {children}
         </ThemeProvider>
       </body>
     </html>

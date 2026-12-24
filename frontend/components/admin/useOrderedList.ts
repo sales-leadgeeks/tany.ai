@@ -1,0 +1,64 @@
+"use client";
+
+import { useCallback, useState, useTransition } from "react";
+
+import type { ActionResult } from "@/lib/action-result";
+
+import type { Status } from "./ui/status-message";
+
+type ReorderAction = (args: { items: { id: string; order: number }[] }) => Promise<ActionResult<null>>;
+
+/** State shared by the pages that manage an ordered list of records. */
+export function useOrderedList<T extends { id: string }>(initial: T[], reorder: ReorderAction) {
+  const [items, setItems] = useState(initial);
+  const [status, setStatus] = useState<Status>(null);
+  const [busy, startTransition] = useTransition();
+
+  /** Runs an action, reports the result and applies the change on success. */
+  const run = useCallback(<R,>(
+    task: () => Promise<ActionResult<R>>,
+    apply?: (data: R) => void,
+    onFieldErrors?: (errors: Record<string, string>) => void,
+  ) => {
+    startTransition(async () => {
+      setStatus(null);
+      const result = await task();
+      if (result.success) {
+        apply?.(result.data);
+        if (result.message) setStatus({ type: "success", message: result.message });
+      } else {
+        setStatus({ type: "error", message: result.error });
+        if (result.fieldErrors) onFieldErrors?.(result.fieldErrors);
+      }
+    });
+  }, []);
+
+  /** Moves an item optimistically and restores the old order if saving fails. */
+  const move = useCallback(
+    (id: string, targetId: string) => {
+      const from = items.findIndex((item) => item.id === id);
+      const to = items.findIndex((item) => item.id === targetId);
+      if (busy || from < 0 || to < 0 || from === to) return;
+      const next = [...items];
+      next.splice(to, 0, ...next.splice(from, 1));
+      setItems(next);
+      startTransition(async () => {
+        setStatus(null);
+        const result = await reorder({ items: next.map((item, order) => ({ id: item.id, order })) });
+        if (!result.success) {
+          setItems(items);
+          setStatus({ type: "error", message: result.error });
+        }
+      });
+    },
+    [busy, items, reorder],
+  );
+
+  const replace = useCallback((updated: T) => {
+    setItems((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
+  }, []);
+  const append = useCallback((created: T) => setItems((current) => [...current, created]), []);
+  const remove = useCallback((id: string) => setItems((current) => current.filter((item) => item.id !== id)), []);
+
+  return { items, status, setStatus, busy, run, move, replace, append, remove };
+}

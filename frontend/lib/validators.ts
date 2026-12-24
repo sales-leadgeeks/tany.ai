@@ -24,15 +24,14 @@ const priceField = (message: string) =>
     );
 
 export const loginSchema = z.object({
-  email: z.string({ error: "Email wajib diisi" }).min(1, "Email wajib diisi").email("Email tidak valid"),
-  password: z
-    .string({ error: "Password wajib diisi" })
-    .min(8, "Password minimal 8 karakter"),
+  email: z.string({ error: "Email wajib diisi" }).trim().min(1, "Email wajib diisi").email("Email tidak valid"),
+  // No length rule: it would only tell a guesser what real passwords look like.
+  password: z.string({ error: "Password wajib diisi" }).min(1, "Password wajib diisi"),
 });
 
 export const profileSchema = z.object({
-  name: z.string().min(2, "Nama minimal 2 karakter").max(120, "Nama maksimal 120 karakter"),
-  title: z.string().min(2, "Judul minimal 2 karakter").max(160, "Judul maksimal 160 karakter"),
+  name: z.string().trim().min(2, "Nama minimal 2 karakter").max(120, "Nama maksimal 120 karakter"),
+  title: z.string().trim().min(2, "Jabatan minimal 2 karakter").max(160, "Jabatan maksimal 160 karakter"),
   bio: optionalString(z.string().max(2000, "Bio maksimal 2000 karakter")),
   email: optionalString(z.string().email("Format email tidak valid")),
   phone: optionalString(z.string().max(64, "Telepon maksimal 64 karakter")),
@@ -41,16 +40,16 @@ export const profileSchema = z.object({
 });
 
 export const skillSchema = z.object({
-  name: z.string().min(2, "Nama skill minimal 2 karakter").max(80, "Nama skill maksimal 80 karakter"),
+  name: z.string().trim().min(2, "Nama keahlian minimal 2 karakter").max(80, "Nama keahlian maksimal 80 karakter"),
 });
 
 export const serviceSchema = z
   .object({
-    name: z.string().min(2, "Nama layanan minimal 2 karakter").max(120),
+    name: z.string().trim().min(2, "Nama layanan minimal 2 karakter").max(120, "Nama layanan maksimal 120 karakter"),
     description: optionalString(z.string().max(2000, "Deskripsi maksimal 2000 karakter")),
     price_min: priceField("Harga minimal tidak valid"),
     price_max: priceField("Harga maksimal tidak valid"),
-    currency: optionalString(z.string().max(3, "Maksimal 3 karakter")),
+    currency: optionalString(z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Gunakan kode tiga huruf, misalnya IDR")),
     duration_label: optionalString(z.string().max(80, "Durasi maksimal 80 karakter")),
     is_active: z.boolean().optional().default(true),
   })
@@ -65,20 +64,27 @@ export const serviceSchema = z
   );
 
 export const projectSchema = z.object({
-  title: z.string().min(2, "Judul minimal 2 karakter").max(160),
+  title: z.string().trim().min(2, "Judul minimal 2 karakter").max(160, "Judul maksimal 160 karakter"),
   description: optionalString(z.string().max(4000, "Deskripsi maksimal 4000 karakter")),
   tech_stack: z
-    .array(optionalString(z.string().max(32, "Tech stack maksimal 32 karakter")))
+    .array(optionalString(z.string().max(32, "Teknologi maksimal 32 karakter")))
     .transform((items) => items.map((item) => item.trim()).filter((item) => item !== "")),
   image_url: optionalString(z.string().url("URL gambar tidak valid")),
   project_url: optionalString(z.string().url("URL proyek tidak valid")),
   category: optionalString(z.string().max(80, "Kategori maksimal 80 karakter")),
   duration_label: optionalString(z.string().max(80, "Durasi maksimal 80 karakter")),
   price_label: optionalString(z.string().max(120, "Label harga maksimal 120 karakter")),
-  budget_label: optionalString(z.string().max(120, "Label budget maksimal 120 karakter")),
+  budget_label: optionalString(z.string().max(120, "Label anggaran maksimal 120 karakter")),
   is_featured: z.boolean().optional().default(false),
 });
 
+export const leadSchema = z.object({
+  name: z.string().trim().min(2, "Nama minimal 2 karakter").max(120, "Nama maksimal 120 karakter"),
+  email: z.string().trim().min(1, "Email wajib diisi").max(254, "Email terlalu panjang").email("Format email tidak valid"),
+  message: z.string().trim().min(10, "Pesan minimal 10 karakter").max(4000, "Pesan maksimal 4000 karakter"),
+});
+
+export type LeadFormValues = z.infer<typeof leadSchema>;
 export type LoginFormValues = z.infer<typeof loginSchema>;
 export type ProfileFormValues = z.infer<typeof profileSchema>;
 export type SkillFormValues = z.infer<typeof skillSchema>;

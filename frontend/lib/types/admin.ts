@@ -72,11 +72,30 @@ export type PaginatedResponse<T> = {
   total: number;
 };
 
-export type ApiListParams = {
-  page?: number;
-  limit?: number;
-  sort?: string;
-  dir?: "asc" | "desc";
+export type Lead = {
+  id: string;
+  name: string;
+  email: string;
+  message: string;
+  source: string;
+  createdAt: string;
+};
+
+export type Conversation = {
+  id: string;
+  title: string;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ConversationMessage = {
+  id: string;
+  chatId: string;
+  userInput: string;
+  responseText: string;
+  model: string;
+  createdAt: string;
 };
 
 export type AnalyticsProviderSnapshot = {
@@ -94,6 +113,8 @@ export type AnalyticsDailyPoint = {
 };
 
 export type AnalyticsSummary = {
+  /** False when the API is not recording events. */
+  enabled: boolean;
   rangeStart: string;
   rangeEnd: string;
   totalChats: number;

@@ -1,232 +1,143 @@
-import { resolveApiUrl } from "./env";
+import { PUBLIC_API_URL } from "./env";
+import { visitorHeaders } from "./visitor";
 
-export interface ChatSession {
+export type ChatSession = {
   id: string;
   title: string;
   createdAt: string;
   updatedAt: string;
-}
+};
 
-export interface ChatSessionMessage {
+export type ChatSessionMessage = {
   id: string;
   chatId: string;
   userInput: string;
   responseText: string;
   model: string;
   createdAt: string;
-}
-
-export type ChatRole = "user" | "assistant" | "system";
+};
 
 export type ChatMessage = {
   id: string;
-  role: ChatRole;
+  role: "user" | "assistant";
   content: string;
   createdAt: Date;
+  /** The answer is still arriving. */
   streaming?: boolean;
 };
 
-export type ChatApiResponse = {
-  chatId: string;
-  answer: string;
-  model: string;
-};
-
-export type AssistantReply = {
+export type StreamResult = {
   chatId: string;
   model: string;
-  message: ChatMessage;
+  /** The AI provider failed; the answer came from the knowledge base alone. */
+  fallback: boolean;
 };
 
-function createId(prefix: string): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return `${prefix}-${crypto.randomUUID()}`;
+export type StreamCallbacks = {
+  onDelta: (text: string) => void;
+  onComplete: (result: StreamResult) => void;
+  onError: (error: Error) => void;
+};
+
+export class ChatError extends Error {
+  constructor(readonly status: number) {
+    super(`chat request failed: ${status}`);
+    this.name = "ChatError";
   }
-  return `${prefix}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function createUserMessage(content: string): ChatMessage {
-  return {
-    id: createId("user"),
-    role: "user",
-    content,
-    createdAt: new Date(),
-  };
+export function createMessage(role: ChatMessage["role"], content: string, streaming = false): ChatMessage {
+  return { id: `${role}-${crypto.getRandomValues(new Uint32Array(2)).join("")}`, role, content, createdAt: new Date(), streaming };
 }
 
-export function createAssistantReplyFromText(content: string): ChatMessage {
-  return {
-    id: createId("assistant"),
-    role: "assistant",
-    content,
-    createdAt: new Date(),
-  };
+/** Turns stored exchanges into the messages the chat window shows. */
+export function toChatMessages(history: ChatSessionMessage[]): ChatMessage[] {
+  return history.flatMap((entry) => {
+    const createdAt = new Date(entry.createdAt);
+    return [
+      { id: `${entry.id}-q`, role: "user" as const, content: entry.userInput, createdAt },
+      { id: `${entry.id}-a`, role: "assistant" as const, content: entry.responseText, createdAt },
+    ];
+  });
 }
 
-export async function askAssistant(
-  question: string,
-  chatId?: string | null,
-): Promise<AssistantReply> {
-  const payload = {
-    question: question,
-    chatId: chatId || undefined
-  };
-
-  if (typeof window === "undefined") {
-    const { apiFetch } = await import("./api-client");
-    const response = await apiFetch<ChatApiResponse>("/api/v1/chat", {
-      method: "POST",
-      body: payload,
-      withAuth: false,
-    });
-
-    return {
-      chatId: response.chatId,
-      model: response.model,
-      message: createAssistantReplyFromText(response.answer),
-    };
-  }
-
-  const response = await fetch(resolveApiUrl("/api/v1/chat"), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify(payload),
+async function chatFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const response = await fetch(`${PUBLIC_API_URL}${path}`, {
+    ...init,
+    headers: { ...(init.body ? { "Content-Type": "application/json" } : {}), ...visitorHeaders() },
     cache: "no-store",
   });
   if (!response.ok) {
-    throw new Error(`Failed to call chat API: ${response.status}`);
+    throw new ChatError(response.status);
   }
-  const data = (await response.json()) as ChatApiResponse;
-
-  return {
-    chatId: data.chatId,
-    model: data.model,
-    message: createAssistantReplyFromText(data.answer),
-  };
+  return response;
 }
 
-export interface StreamCallbacks {
-  onDelta: (text: string) => void;
-  onComplete: (result: { chatId: string; model: string }) => void;
-  onError: (error: Error) => void;
-}
-
-/**
- * Sends a chat question and streams the response via SSE.
- * Falls back to the non-streaming endpoint if SSE fails.
- */
+/** Sends a question and reports the answer as it streams in (Server-Sent Events). */
 export async function askAssistantStream(
   question: string,
   chatId: string | null,
   callbacks: StreamCallbacks,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<void> {
-  const url = resolveApiUrl("/api/v1/chat/stream");
-  const body = JSON.stringify({ question, chatId: chatId ?? undefined });
-  
+  let result: StreamResult | null = null;
   try {
-    const response = await fetch(url, {
+    const response = await chatFetch("/api/v1/chat/stream", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
+      body: JSON.stringify({ question, chatId: chatId ?? undefined }),
       signal,
     });
-    
-    if (!response.ok) {
-      throw new Error(`Chat stream failed: ${response.status}`);
+    if (!response.body) {
+      throw new Error("this browser cannot read streamed responses");
     }
-    
-    const reader = response.body?.getReader();
-    if (!reader) {
-      throw new Error("ReadableStream not supported");
-    }
-    
-    const decoder = new TextDecoder();
-    let buffer = "";
 
     const processLine = (line: string) => {
-      if (!line.startsWith("data: ")) return;
-      const json = line.slice(6);
-      if (!json) return;
-
+      if (!line.startsWith("data:")) return;
+      let chunk: { text?: string; done?: boolean; chatId?: string; model?: string; fallback?: boolean };
       try {
-        const chunk = JSON.parse(json);
-        if (chunk.done) {
-          callbacks.onComplete({ chatId: chunk.chatId, model: chunk.model });
-        } else if (chunk.text) {
-          callbacks.onDelta(chunk.text);
-        }
+        chunk = JSON.parse(line.slice(5));
       } catch {
-        // skip malformed JSON lines
+        return; // a malformed event must not lose the rest of the answer
+      }
+      if (chunk.done) {
+        result = { chatId: chunk.chatId ?? "", model: chunk.model ?? "", fallback: chunk.fallback === true };
+      } else if (chunk.text) {
+        callbacks.onDelta(chunk.text);
       }
     };
 
-    while (true) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
       const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-
-      for (const line of lines) processLine(line);
+      buffer = done ? "" : (lines.pop() ?? "");
+      lines.forEach(processLine);
+      if (done) break;
     }
-
-    // Flush the decoder and process a final event that has no trailing newline.
-    buffer += decoder.decode();
-    if (buffer) processLine(buffer);
-  } catch (err) {
+    if (!result) {
+      throw new Error("the answer ended early");
+    }
+  } catch (error) {
     if (signal?.aborted) return;
-    callbacks.onError(err instanceof Error ? err : new Error(String(err)));
+    callbacks.onError(error instanceof Error ? error : new Error(String(error)));
+    return;
   }
-}
-
-export async function createSession(title?: string): Promise<ChatSession> {
-  const url = resolveApiUrl("/api/v1/chats");
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title: title ?? "" }),
-  });
-  if (!res.ok) throw new Error(`Failed to create session: ${res.status}`);
-  const json = await res.json();
-  return json.data;
+  callbacks.onComplete(result);
 }
 
 export async function listSessions(): Promise<ChatSession[]> {
-  const url = resolveApiUrl("/api/v1/chats");
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Failed to list sessions: ${res.status}`);
-  const json = await res.json();
-  return json.data ?? [];
+  const response = await chatFetch("/api/v1/chats");
+  return ((await response.json()) as { data: ChatSession[] }).data;
 }
 
 export async function getSessionMessages(sessionId: string): Promise<ChatSessionMessage[]> {
-  const url = resolveApiUrl(`/api/v1/chats/${sessionId}/messages`);
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Failed to get messages: ${res.status}`);
-  const json = await res.json();
-  return json.data ?? [];
-}
-
-export async function updateSessionTitle(sessionId: string, title: string): Promise<ChatSession> {
-  const url = resolveApiUrl(`/api/v1/chats/${sessionId}`);
-  const res = await fetch(url, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title }),
-  });
-  if (!res.ok) throw new Error(`Failed to update title: ${res.status}`);
-  const json = await res.json();
-  return json.data;
+  const response = await chatFetch(`/api/v1/chats/${encodeURIComponent(sessionId)}/messages`);
+  return ((await response.json()) as { data: ChatSessionMessage[] }).data;
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {
-  const url = resolveApiUrl(`/api/v1/chats/${sessionId}`);
-  const res = await fetch(url, { method: "DELETE" });
-  if (!res.ok) throw new Error(`Failed to delete session: ${res.status}`);
+  await chatFetch(`/api/v1/chats/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
 }
-

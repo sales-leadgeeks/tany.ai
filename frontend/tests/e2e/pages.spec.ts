@@ -1,12 +1,14 @@
-import { expect, expectNoHorizontalOverflow, test } from "./fixtures";
+import { expect, expectAccessible, expectNoHorizontalOverflow, test } from "./fixtures";
 
-const PUBLIC_ROUTES = ["/", "/login"];
+const PUBLIC_ROUTES = ["/", "/login", "/403"];
 const ADMIN_ROUTES = [
   "/admin",
   "/admin/profile",
   "/admin/skills",
   "/admin/services",
   "/admin/projects",
+  "/admin/leads",
+  "/admin/chats",
   "/admin/integrations",
   "/admin/personalization",
   "/admin/analytics",
@@ -17,30 +19,47 @@ const VARIANTS = [
   { name: "desktop light", viewport: { width: 1440, height: 900 }, colorScheme: "light" },
   { name: "desktop dark", viewport: { width: 1440, height: 900 }, colorScheme: "dark" },
   { name: "mobile light", viewport: { width: 390, height: 844 }, colorScheme: "light" },
+  { name: "mobile dark", viewport: { width: 390, height: 844 }, colorScheme: "dark" },
 ] as const;
 
 // Console errors (hydration, CSP, 404s) are asserted by the consoleErrors fixture.
 for (const variant of VARIANTS) {
   test.describe(variant.name, () => {
-    test.use({ viewport: variant.viewport, colorScheme: variant.colorScheme });
+    // Reduced motion shows every section at full opacity, which the contrast check needs.
+    test.use({
+      viewport: variant.viewport,
+      colorScheme: variant.colorScheme,
+      contextOptions: { reducedMotion: "reduce" },
+    });
 
     for (const route of PUBLIC_ROUTES) {
       test(`${route} renders cleanly`, async ({ page }) => {
         const response = await page.goto(route);
         expect(response?.status()).toBe(200);
-        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
         await page.waitForLoadState("networkidle");
         await expectNoHorizontalOverflow(page);
+        await expectAccessible(page);
       });
     }
+
+    test("an unknown page renders cleanly", async ({ page, consoleErrors }) => {
+      const response = await page.goto("/tidak-ada");
+      expect(response?.status()).toBe(404);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Halaman tidak ditemukan");
+      await expectAccessible(page);
+      // The browser logs the 404 of the page itself.
+      consoleErrors.splice(0);
+    });
 
     test("every admin page renders cleanly", async ({ adminPage: page }) => {
       for (const route of ADMIN_ROUTES) {
         const response = await page.goto(route);
         expect(response?.status(), route).toBe(200);
-        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
         await page.waitForLoadState("networkidle");
         await expectNoHorizontalOverflow(page);
+        await expectAccessible(page);
       }
     });
   });

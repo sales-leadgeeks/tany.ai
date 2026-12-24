@@ -42,7 +42,7 @@ const securityHeaders = [
     key: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains; preload",
   },
-  // CSP dihandle di middleware.ts dengan nonce untuk keamanan lebih baik
+  // The Content Security Policy needs a nonce per request, so proxy.ts sets it.
 ];
 
 const nextConfig: NextConfig = {

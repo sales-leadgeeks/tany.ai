@@ -5,6 +5,85 @@ const numberFormatter = new Intl.NumberFormat("id-ID", {
   maximumFractionDigits: 2,
 });
 
+// Fixed on purpose: the server and the browser must render the same text, and
+// the owner's local time is what matters in the admin panel.
+const TIME_ZONE = process.env.NEXT_PUBLIC_TIME_ZONE || "Asia/Jakarta";
+
+const dateFormatter = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: TIME_ZONE,
+});
+
+const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: TIME_ZONE,
+});
+
+const timeFormatter = new Intl.DateTimeFormat("id-ID", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: TIME_ZONE,
+  timeZoneName: "short",
+});
+
+// For values that are calendar days ("2026-01-07T00:00:00Z"), not moments.
+const dayFormatter = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
+
+const relativeFormatter = new Intl.RelativeTimeFormat("id-ID", { numeric: "auto" });
+
+function format(formatter: Intl.DateTimeFormat, value: string | Date | null | undefined, fallback: string): string {
+  if (!value) return fallback;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? fallback : formatter.format(date);
+}
+
+export function formatDate(value: string | Date | null | undefined, fallback = "–"): string {
+  return format(dateFormatter, value, fallback);
+}
+
+export function formatDateTime(value: string | Date | null | undefined, fallback = "–"): string {
+  return format(dateTimeFormatter, value, fallback);
+}
+
+export function formatTime(value: string | Date | null | undefined, fallback = "–"): string {
+  return format(timeFormatter, value, fallback);
+}
+
+export function formatDay(value: string | Date | null | undefined, fallback = "–"): string {
+  return format(dayFormatter, value, fallback);
+}
+
+/** "5 menit yang lalu". Depends on the current time, so only use it on the client. */
+export function formatRelativeTime(value: string, now = Date.now()): string {
+  const minutes = Math.floor((now - new Date(value).getTime()) / 60_000);
+  if (Number.isNaN(minutes)) return "–";
+  if (minutes < 1) return "Baru saja";
+  if (minutes < 60) return relativeFormatter.format(-minutes, "minute");
+  if (minutes < 24 * 60) return relativeFormatter.format(-Math.floor(minutes / 60), "hour");
+  const days = Math.floor(minutes / (24 * 60));
+  return days < 7 ? relativeFormatter.format(-days, "day") : formatDate(value);
+}
+
+export function formatPercent(fraction: number): string {
+  return `${(fraction * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`;
+}
+
+export function formatDuration(milliseconds: number): string {
+  return milliseconds >= 1000
+    ? `${(milliseconds / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} detik`
+    : `${Math.round(milliseconds)} ms`;
+}
+
+export function formatNumber(value: number): string {
+  return numberFormatter.format(value);
+}
+
 export type PriceRangeInput = {
   min?: number | null;
   max?: number | null;

@@ -1,0 +1,74 @@
+import { readFile } from "node:fs/promises";
+
+import { expect, login, test } from "./fixtures";
+
+test("a contact request reaches the admin and can be exported", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("banner").getByRole("link", { name: "Hubungi" }).click();
+  const form = page.locator("#contact form");
+  await form.getByRole("button", { name: "Kirim pesan" }).click();
+  await expect(form.getByText("Email wajib diisi")).toBeVisible();
+
+  await form.getByLabel("Nama").fill("Sari Pembeli");
+  await form.getByLabel("Email").fill("sari@example.com");
+  await form.getByLabel("Pesan").fill("Saya ingin membuat chatbot untuk toko.");
+  await form.getByRole("button", { name: "Kirim pesan" }).click();
+  await expect(form.getByText("Pesan Anda sudah kami terima")).toBeVisible();
+
+  await login(page);
+  await page.goto("/admin/leads");
+  await expect(page.getByRole("heading", { name: "Sari Pembeli" })).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "Cari lead" }).fill("sari@");
+  await expect(page).toHaveURL(/q=sari/);
+  await expect(page.locator("main h2")).toHaveCount(1);
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: /CSV/ }).click();
+  const csv = await readFile(await (await download).path(), "utf8");
+  expect(csv).toContain("Saya ingin membuat chatbot untuk toko.");
+  expect(csv).not.toContain("klien1@example.com");
+});
+
+test("search engines get metadata, structured data, a sitemap and a share image", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("Tanya Admin – Lead AI Consultant");
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /knowledge base/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
+  const jsonLd = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent()) ?? "");
+  expect(jsonLd["@graph"].map((node: { "@type": string }) => node["@type"])).toEqual(["Person", "ProfessionalService"]);
+
+  const image = await page.locator('meta[property="og:image"]').getAttribute("content");
+  const response = await request.get(new URL(image!).pathname);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toBe("image/png");
+
+  expect(await (await request.get("/robots.txt")).text()).toMatch(/Disallow: \/admin[\s\S]*Sitemap: http/);
+  expect(await (await request.get("/sitemap.xml")).text()).toContain("<loc>http");
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the whole page is readable", async ({ page }) => {
+    await page.goto("/");
+    for (const id of ["services", "portfolio", "contact"]) {
+      const heading = page.locator(`#${id} h2`);
+      await heading.scrollIntoViewIfNeeded();
+      await expect(heading).toBeVisible();
+    }
+    const card = page.locator("#services li").first();
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toHaveCSS("opacity", "1");
+  });
+});
+
+test.describe("with reduced motion", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  test("nothing waits for scrolling to appear", async ({ page }) => {
+    await page.goto("/");
+    const opacities = await page.locator(".reveal").evaluateAll((elements) => elements.map((el) => getComputedStyle(el).opacity));
+    expect(opacities.length).toBeGreaterThan(3);
+    expect(new Set(opacities)).toEqual(new Set(["1"]));
+  });
+});

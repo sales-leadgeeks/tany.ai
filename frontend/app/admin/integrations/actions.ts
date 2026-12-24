@@ -1,7 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-
+import type { ActionResult } from "@/lib/action-result";
 import {
   fetchJob,
   setExternalItemVisibility,
@@ -10,61 +9,38 @@ import {
   type Job,
   type SyncOutcome,
 } from "@/lib/admin-api";
-import { ApiError, isApiError } from "@/lib/api-client";
-import { type ActionResult } from "@/lib/action-result";
+import { isApiError } from "@/lib/api-client";
+import { runAction } from "@/lib/server-action";
 import type { ExternalItem } from "@/lib/types/admin";
 
-export async function syncExternalSourceAction(
-  id: string,
-): Promise<ActionResult<BackgroundJob | SyncOutcome>> {
-  try {
-    const result = await syncExternalSource(id);
-    revalidatePath("/admin/integrations");
-    revalidatePath("/admin");
-    return { success: true, data: result, message: "Sinkronisasi dijadwalkan." };
-  } catch (error) {
-    // The job lock is shared with personalization reindex (jobs.ErrActive).
-    if (isApiError(error) && error.status === 409) {
-      return {
-        success: false,
-        error: "Sinkronisasi atau reindex lain sedang berjalan. Coba lagi setelah selesai.",
-      };
-    }
-    return normalizeIntegrationError(error, "Gagal sinkronisasi sumber.");
-  }
+export async function syncExternalSourceAction(id: string): Promise<ActionResult<BackgroundJob | SyncOutcome>> {
+  return runAction(() => syncExternalSource(id), {
+    fallback: "Gagal menyinkronkan sumber.",
+    revalidate: ["/admin/integrations", "/admin"],
+    message: "Sinkronisasi dijadwalkan.",
+  });
 }
 
-// Polled every ~2s, so it must not revalidate. `data: null` means the backend
-// answered 404 (jobs live in memory, so the API restarted or the job expired).
+// Polled every ~2s, so it must not revalidate. `data: null` means the API no
+// longer knows the job (404).
 export async function getJobStatusAction(id: string): Promise<ActionResult<Job | null>> {
-  try {
-    const job = await fetchJob(id);
-    return { success: true, data: job };
-  } catch (error) {
-    if (isApiError(error) && error.status === 404) {
-      return { success: true, data: null };
-    }
-    return normalizeIntegrationError(error, "Gagal memeriksa status sinkronisasi.");
-  }
+  return runAction(
+    () =>
+      fetchJob(id).catch((error) => {
+        if (isApiError(error) && error.status === 404) return null;
+        throw error;
+      }),
+    { fallback: "Gagal memeriksa status pekerjaan." },
+  );
 }
 
 export async function toggleExternalItemVisibilityAction(params: {
   id: string;
   visible: boolean;
 }): Promise<ActionResult<ExternalItem>> {
-  try {
-    const updated = await setExternalItemVisibility(params.id, params.visible);
-    revalidatePath("/admin/integrations");
-    return { success: true, data: updated };
-  } catch (error) {
-    return normalizeIntegrationError(error, "Gagal memperbarui visibilitas konten.");
-  }
-}
-
-function normalizeIntegrationError(error: unknown, fallback: string): ActionResult<never> {
-  if (isApiError(error)) {
-    const apiError = error as ApiError;
-    return { success: false, error: apiError.message || fallback };
-  }
-  return { success: false, error: fallback };
+  return runAction(() => setExternalItemVisibility(params.id, params.visible), {
+    fallback: "Visibilitas konten gagal diubah.",
+    changesKnowledge: true,
+    revalidate: ["/admin/integrations"],
+  });
 }

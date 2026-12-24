@@ -1,14 +1,9 @@
 "use client";
 
-import { useTransition } from "react";
+import { useThemeMode } from "@/components/theme-provider";
+import type { ThemeMode } from "@/lib/theme";
 
-import { setThemePreferenceAction } from "@/app/admin/settings/actions";
-
-import { useAdminTheme } from "./AdminThemeProvider";
-
-type ThemeValue = "light" | "dark" | "system";
-
-const themeOptions: { value: ThemeValue; label: string; description: string }[] = [
+const themeOptions: { value: ThemeMode; label: string; description: string }[] = [
   { value: "light", label: "Mode terang", description: "Latar belakang terang untuk ruang kerja cerah." },
   { value: "dark", label: "Mode gelap", description: "Kontras tinggi yang nyaman untuk sesi malam." },
   {
@@ -19,32 +14,23 @@ const themeOptions: { value: ThemeValue; label: string; description: string }[] 
 ];
 
 export function SettingsTheme() {
-  const { theme, setTheme, mounted } = useAdminTheme();
-  const [isPending, startTransition] = useTransition();
-
-  const handleSelect = (value: ThemeValue) => {
-    setTheme(value);
-    startTransition(async () => {
-      await setThemePreferenceAction(value);
-    });
-  };
+  const { theme, setTheme } = useThemeMode();
 
   return (
-    <fieldset className="grid gap-3 sm:grid-cols-3" disabled={isPending}>
+    <fieldset className="grid gap-3 sm:grid-cols-3">
       <legend className="sr-only">Preferensi tema</legend>
       {themeOptions.map((option) => {
-        const checked = mounted && option.value === theme;
         return (
           <label
             key={option.value}
-            className="relative flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/50 p-4 text-left transition-colors hover:bg-muted/60 has-[:checked]:border-primary has-[:checked]:ring-2 has-[:checked]:ring-primary/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-70"
+            className="relative flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/50 p-4 text-left transition-colors hover:bg-muted/60 has-[:checked]:border-primary has-[:checked]:ring-2 has-[:checked]:ring-primary/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
           >
             <input
               type="radio"
               name="admin-theme"
               value={option.value}
-              checked={checked}
-              onChange={() => handleSelect(option.value)}
+              checked={option.value === theme}
+              onChange={() => setTheme(option.value)}
               className="peer sr-only"
             />
             <span

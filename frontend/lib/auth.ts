@@ -3,9 +3,9 @@ import { redirect } from "next/navigation";
 
 import { decodeJwt, type JwtPayload } from "./jwt";
 import { verifyAccessToken } from "./jwt-verify";
+import { isThemeMode, THEME_COOKIE, type ThemeMode } from "./theme";
 
 export const ACCESS_TOKEN_COOKIE = "ta_access";
-export const THEME_COOKIE = "ta_theme";
 
 export type CurrentUser = {
   id: string;
@@ -112,23 +112,7 @@ export async function requireAdminOrRedirect(): Promise<CurrentUser> {
   return user;
 }
 
-export async function getStoredTheme(): Promise<"light" | "dark" | "system" | null> {
-  const cookieStore = await cookies();
-  const theme = cookieStore.get(THEME_COOKIE)?.value;
-  if (theme === "light" || theme === "dark" || theme === "system") {
-    return theme;
-  }
-  return null;
-}
-
-export async function persistThemePreference(theme: "light" | "dark" | "system"): Promise<void> {
-  const cookieStore = await cookies();
-  cookieStore.set({
-    name: THEME_COOKIE,
-    value: theme,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-  });
+export async function getStoredTheme(): Promise<ThemeMode | null> {
+  const theme = (await cookies()).get(THEME_COOKIE)?.value;
+  return isThemeMode(theme) ? theme : null;
 }

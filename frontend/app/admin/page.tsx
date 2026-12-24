@@ -1,118 +1,128 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 
-import {
-  fetchProfile,
-  fetchProjects,
-  fetchServices,
-  fetchSkills,
-} from "@/lib/admin-api";
+import { ButtonLink } from "@/components/admin/ui/button";
+import { Card } from "@/components/admin/ui/card";
+import { fetchLeads, fetchProfile, fetchProjects, fetchServices, fetchSkills } from "@/lib/admin-api";
+import { adminMetadata } from "@/lib/admin-nav";
+import { formatDate, formatDateTime, formatNumber, formatPriceRange } from "@/lib/format";
+
+export const metadata = adminMetadata("/admin");
 
 export default async function AdminDashboardPage() {
-  const [profile, skills, services, projects] = await Promise.all([
+  const [profile, skills, services, projects, leads] = await Promise.all([
     fetchProfile(),
     fetchSkills(),
     fetchServices(),
     fetchProjects(),
+    fetchLeads({ limit: 3 }),
   ]);
-
-  const profileUpdatedAt = profile.updated_at ? new Date(profile.updated_at) : new Date();
-  const profileUpdatedAtLabel = profileUpdatedAt.toLocaleDateString("id-ID");
+  const activeServices = services.filter((service) => service.is_active);
 
   return (
-    <div className="space-y-8">
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <DashboardCard title="Skill Aktif" value={skills.items.length} href="/admin/skills" />
-        <DashboardCard title="Layanan" value={services.items.length} href="/admin/services" />
-        <DashboardCard title="Proyek" value={projects.items.length} href="/admin/projects" />
-        <DashboardCard title="Profil Diperbarui" value={profileUpdatedAtLabel} href="/admin/profile" />
-      </section>
+    <div className="space-y-6">
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric href="/admin/services" label="Layanan aktif" value={`${formatNumber(activeServices.length)} dari ${formatNumber(services.length)}`} />
+        <Metric href="/admin/projects" label="Proyek" value={formatNumber(projects.length)} />
+        <Metric href="/admin/skills" label="Keahlian" value={formatNumber(skills.length)} />
+        <Metric href="/admin/leads" label="Lead" value={formatNumber(leads.total)} />
+      </ul>
 
-      <section className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Ringkasan Profil</h2>
-          <dl className="mt-4 space-y-2 text-sm text-slate-600 dark:text-slate-300">
-            <div className="flex justify-between">
-              <dt>Nama</dt>
-              <dd className="font-medium text-slate-900 dark:text-slate-100">{profile.name}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt>Jabatan</dt>
-              <dd>{profile.title}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt>Email</dt>
-              <dd>{profile.email || "-"}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt>Lokasi</dt>
-              <dd>{profile.location || "-"}</dd>
-            </div>
-          </dl>
-          <Link
-            href="/admin/profile"
-            className="mt-4 inline-flex text-sm font-semibold text-indigo-500 hover:text-indigo-400"
-          >
-            Kelola profil →
-          </Link>
-        </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card title="Profil" actions={<More href="/admin/profile">{profile ? "Edit profil" : "Isi profil"}</More>}>
+          {profile ? (
+            <dl className="space-y-2 text-sm">
+              {(
+                [
+                  ["Nama", profile.name],
+                  ["Jabatan", profile.title],
+                  ["Email", profile.email],
+                  ["Lokasi", profile.location],
+                  ["Diperbarui", formatDate(profile.updated_at)],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4">
+                  <dt className="shrink-0 text-muted-foreground">{label}</dt>
+                  <dd className="min-w-0 break-words text-right font-medium text-foreground">{value || "–"}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="text-sm text-muted-foreground">Profil belum diisi. Situs dan asisten AI membutuhkannya.</p>
+          )}
+        </Card>
 
-        <div className="rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Layanan Populer</h2>
-          <ul className="mt-4 space-y-3 text-sm text-slate-600 dark:text-slate-300">
-            {services.items.slice(0, 3).map((service) => (
-              <li key={service.id} className="rounded-lg border border-slate-200/60 bg-white/60 p-3 dark:border-slate-800/60 dark:bg-slate-950/40">
-                <p className="font-semibold text-slate-900 dark:text-slate-100">{service.name}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {service.duration_label || "Durasi menyesuaikan"}
-                </p>
-              </li>
-            ))}
-          </ul>
-          <Link
-            href="/admin/services"
-            className="mt-4 inline-flex text-sm font-semibold text-indigo-500 hover:text-indigo-400"
-          >
-            Atur layanan →
-          </Link>
-        </div>
-      </section>
+        <Card title="Lead terbaru" actions={<More href="/admin/leads">Semua lead</More>}>
+          <RecordList
+            empty="Belum ada lead."
+            items={leads.items.map((lead) => ({
+              id: lead.id,
+              title: lead.name || lead.email || "Tanpa nama",
+              detail: formatDateTime(lead.createdAt),
+            }))}
+          />
+        </Card>
 
-      <section className="rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
-        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Proyek Terbaru</h2>
-        <ul className="mt-4 space-y-3 text-sm text-slate-600 dark:text-slate-300">
-          {projects.items.slice(0, 4).map((project) => (
-            <li key={project.id} className="rounded-lg border border-slate-200/60 bg-white/60 p-3 dark:border-slate-800/60 dark:bg-slate-950/40">
-              <p className="font-semibold text-slate-900 dark:text-slate-100">{project.title}</p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{project.category || "Tanpa kategori"}</p>
-            </li>
-          ))}
-        </ul>
-        <Link
-          href="/admin/projects"
-          className="mt-4 inline-flex text-sm font-semibold text-indigo-500 hover:text-indigo-400"
-        >
-          Kelola proyek →
-        </Link>
-      </section>
+        <Card title="Layanan teratas" actions={<More href="/admin/services">Kelola layanan</More>}>
+          <RecordList
+            empty="Belum ada layanan aktif."
+            items={activeServices.slice(0, 3).map((service) => ({
+              id: service.id,
+              title: service.name,
+              detail: formatPriceRange({ min: service.price_min, max: service.price_max, currency: service.currency }),
+            }))}
+          />
+        </Card>
+
+        <Card title="Proyek teratas" actions={<More href="/admin/projects">Kelola proyek</More>}>
+          <RecordList
+            empty="Belum ada proyek."
+            items={projects.slice(0, 3).map((project) => ({
+              id: project.id,
+              title: project.title,
+              detail: project.category || "Tanpa kategori",
+            }))}
+          />
+        </Card>
+      </div>
     </div>
   );
 }
 
-type DashboardCardProps = {
-  title: string;
-  value: string | number;
-  href: string;
-};
-
-function DashboardCard({ title, value, href }: DashboardCardProps) {
+function Metric({ href, label, value }: { href: string; label: string; value: string }) {
   return (
-    <Link
-      href={href}
-      className="group rounded-2xl border border-slate-200 bg-white/80 p-5 text-left shadow-sm transition hover:-translate-y-1 hover:border-indigo-400 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900/70"
-    >
-      <p className="text-xs uppercase tracking-[0.25em] text-slate-400 group-hover:text-indigo-300">{title}</p>
-      <p className="mt-4 text-2xl font-semibold text-slate-900 dark:text-slate-100">{value}</p>
-      <p className="mt-4 text-sm font-semibold text-indigo-500 group-hover:text-indigo-400">Lihat detail →</p>
-    </Link>
+    <li>
+      <Link
+        href={href}
+        className="block rounded-2xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="block text-sm text-muted-foreground">{label}</span>
+        <span className="mt-2 block text-2xl font-semibold text-foreground">{value}</span>
+      </Link>
+    </li>
+  );
+}
+
+function More({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <ButtonLink href={href} variant="secondary" size="sm">
+      {children}
+    </ButtonLink>
+  );
+}
+
+function RecordList({ items, empty }: { items: { id: string; title: string; detail: string }[]; empty: string }) {
+  if (items.length === 0) {
+    return <p className="text-sm text-muted-foreground">{empty}</p>;
+  }
+  return (
+    <ul className="divide-y divide-border text-sm">
+      {items.map((item) => (
+        <li key={item.id} className="py-2 first:pt-0 last:pb-0">
+          <p className="break-words font-medium text-foreground">{item.title}</p>
+          <p className="text-muted-foreground">{item.detail}</p>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -102,15 +102,31 @@ describe("ChatInput", () => {
     expect(handleSend).not.toHaveBeenCalled();
   });
 
-  it("'/' membuka menu command dan Escape menutupnya", async () => {
+  it("'/' membuka menu perintah dan Escape menutupnya", async () => {
     const user = userEvent.setup();
     render(<ChatInput onSend={vi.fn()} />);
     const textarea = getTextarea();
     await user.click(textarea);
     await user.keyboard("/");
-    expect(screen.getByText("Command")).toBeTruthy();
+    expect(screen.getByText("Perintah cepat")).toBeTruthy();
     expect(textarea.value).toBe("");
     await user.keyboard("{Escape}");
-    expect(screen.queryByText("Command")).toBeNull();
+    expect(screen.queryByText("Perintah cepat")).toBeNull();
+    expect(document.activeElement).toBe(textarea);
+  });
+
+  it("menu perintah dapat dipakai dengan keyboard", async () => {
+    const user = userEvent.setup();
+    render(<ChatInput onSend={vi.fn()} />);
+    const textarea = getTextarea();
+    await user.click(textarea);
+    await user.keyboard("/{ArrowDown}{Enter}");
+    expect(textarea.value).toMatch(/konsultasi awal/);
+    expect(document.activeElement).toBe(textarea);
+
+    await user.clear(textarea);
+    await user.keyboard("/b");
+    expect(screen.queryByText("Perintah cepat")).toBeNull();
+    expect(textarea.value).toBe("b");
   });
 });

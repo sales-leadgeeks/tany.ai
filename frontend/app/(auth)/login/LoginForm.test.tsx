@@ -4,8 +4,10 @@ import { vi } from "vitest";
 
 import { LoginForm } from "./LoginForm";
 
+const replaceMock = vi.fn();
+
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ replace: replaceMock, refresh: vi.fn() }),
 }));
 
 const loginActionMock = vi.fn();
@@ -20,7 +22,7 @@ describe("LoginForm", () => {
     render(<LoginForm />);
 
     await userEvent.type(screen.getByLabelText(/email/i), "wrong");
-    await userEvent.type(screen.getByLabelText(/password/i), "password123");
+    await userEvent.type(screen.getByLabelText("Password"), "password123");
     await userEvent.click(screen.getByRole("button", { name: /masuk/i }));
 
     expect(await screen.findByText(/email tidak valid/i)).toBeInTheDocument();
@@ -32,7 +34,7 @@ describe("LoginForm", () => {
     render(<LoginForm />);
 
     await userEvent.type(screen.getByLabelText(/email/i), "admin@example.com");
-    await userEvent.type(screen.getByLabelText(/password/i), "test-password-123");
+    await userEvent.type(screen.getByLabelText("Password"), "test-password-123");
     await userEvent.click(screen.getByRole("button", { name: /masuk/i }));
 
     await waitFor(() => {
@@ -40,5 +42,26 @@ describe("LoginForm", () => {
     });
 
     expect(await screen.findByText(/email atau password salah/i)).toBeInTheDocument();
+  });
+
+  it("returns to the requested page after signing in", async () => {
+    loginActionMock.mockResolvedValue({ success: true, data: null });
+    render(<LoginForm nextPath="/admin/leads?page=2" />);
+
+    await userEvent.type(screen.getByLabelText("Email"), "admin@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "test-password-123");
+    await userEvent.click(screen.getByRole("button", { name: "Masuk" }));
+
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/admin/leads?page=2"));
+  });
+
+  it("can show and hide the password", async () => {
+    render(<LoginForm />);
+    const input = screen.getByLabelText("Password");
+    expect(input).toHaveAttribute("type", "password");
+    await userEvent.click(screen.getByRole("button", { name: "Tampilkan password" }));
+    expect(input).toHaveAttribute("type", "text");
+    await userEvent.click(screen.getByRole("button", { name: "Sembunyikan password" }));
+    expect(input).toHaveAttribute("type", "password");
   });
 });

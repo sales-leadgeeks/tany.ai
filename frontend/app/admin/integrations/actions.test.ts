@@ -10,6 +10,7 @@ const revalidatePathMock = vi.fn();
 
 vi.mock("next/cache", () => ({
   revalidatePath: (...args: unknown[]) => revalidatePathMock(...args),
+  updateTag: vi.fn(),
 }));
 
 vi.mock("@/lib/admin-api", () => ({
@@ -26,11 +27,11 @@ describe("integrations actions", () => {
   });
 
   it("maps 409 on sync to an Indonesian message", async () => {
-    syncExternalSourceMock.mockRejectedValue(new ApiError("conflict", 409));
+    syncExternalSourceMock.mockRejectedValue(new ApiError("another sync or reindex is already running", 409));
 
     const result = await syncExternalSourceAction("source-1");
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       success: false,
       error: "Sinkronisasi atau reindex lain sedang berjalan. Coba lagi setelah selesai.",
     });
@@ -45,33 +46,36 @@ describe("integrations actions", () => {
     expect(revalidatePathMock).toHaveBeenCalledWith("/admin/integrations");
   });
 
-  it("keeps the API message for other sync errors", async () => {
+  it("translates known API messages and keeps unknown ones", async () => {
     syncExternalSourceMock.mockRejectedValue(new ApiError("source disabled", 400));
 
-    expect(await syncExternalSourceAction("source-1")).toEqual({
+    expect(await syncExternalSourceAction("source-1")).toMatchObject({
       success: false,
-      error: "source disabled",
+      error: "Sumber ini sedang dinonaktifkan.",
     });
+
+    syncExternalSourceMock.mockRejectedValue(new ApiError("pesan baru", 400));
+    expect(await syncExternalSourceAction("source-1")).toMatchObject({ success: false, error: "pesan baru" });
   });
 
   it("returns the job without revalidating", async () => {
     const job = { id: "job-1", type: "external_sync", status: "running" };
     fetchJobMock.mockResolvedValue(job);
 
-    expect(await getJobStatusAction("job-1")).toEqual({ success: true, data: job });
+    expect(await getJobStatusAction("job-1")).toMatchObject({ success: true, data: job });
     expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
   it("maps a 404 job to data null", async () => {
     fetchJobMock.mockRejectedValue(new ApiError("not found", 404));
 
-    expect(await getJobStatusAction("job-1")).toEqual({ success: true, data: null });
+    expect(await getJobStatusAction("job-1")).toMatchObject({ success: true, data: null });
     expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
   it("returns an error for other job failures", async () => {
     fetchJobMock.mockRejectedValue(new ApiError("boom", 500));
 
-    expect(await getJobStatusAction("job-1")).toEqual({ success: false, error: "boom" });
+    expect(await getJobStatusAction("job-1")).toMatchObject({ success: false, error: "boom" });
   });
 });

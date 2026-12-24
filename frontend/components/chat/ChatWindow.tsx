@@ -1,423 +1,329 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { History, X } from "lucide-react";
+import { clsx } from "clsx";
 
 import {
   askAssistantStream,
-  ChatMessage,
-  createAssistantReplyFromText,
-  createUserMessage,
-  ChatSession,
-  listSessions,
+  ChatError,
+  type ChatMessage,
+  type ChatSession,
+  createMessage,
+  deleteSession,
   getSessionMessages,
-  deleteSession
+  listSessions,
+  toChatMessages,
 } from "@/lib/chat";
-import { fetchKnowledgeBase, type KnowledgeBase } from "@/lib/knowledge";
+import type { ChatIntro } from "@/lib/chat-intro";
+import { hasVisitorToken } from "@/lib/visitor";
+import { STATUS_TONES } from "@/components/admin/ui/status-message";
+
 import { ChatBubble } from "./ChatBubble";
 import { ChatInput } from "./ChatInput";
 import { ChatSessionList } from "./ChatSessionList";
-import { History } from "lucide-react";
 
-function buildAssistSnippet(base: KnowledgeBase): string {
-  const services = base.services.slice(0, 3).map((service) => service.name);
-  const projects = base.projects
-    .filter((project) => project.isFeatured)
-    .concat(base.projects)
-    .slice(0, 1);
-  const intro = base.profile.name
-    ? `Hai! Saya ${base.profile.name}.`
-    : "Hai!";
-  const serviceText = services.length
-    ? `Saya bisa membantu ${services.join(", ")}.`
-    : "Saya siap membantu kebutuhanmu.";
-  const projectText = projects.length
-    ? `Contoh proyek terbaru: ${projects[0].title}.`
-    : "Senang bisa berbagi portofolio saya.";
+const LAST_SESSION_KEY = "tany_last_session";
+/** Distance from the bottom, in pixels, that still counts as reading the latest message. */
+const STICKY_DISTANCE = 80;
 
-  return `${intro} ${serviceText} ${projectText}`;
-}
-
-function toChatMessages(
-  msgs: Awaited<ReturnType<typeof getSessionMessages>>,
-): ChatMessage[] {
-  return msgs.map((m) => ({
-    id: m.id,
-    role: m.userInput ? "user" : "assistant",
-    content: m.userInput || m.responseText,
-    createdAt: new Date(m.createdAt),
-  }));
-}
-
-type ChatWindowProps = {
-  initialKnowledge?: KnowledgeBase | null;
+type Notice = {
+  tone: "error" | "warning";
+  text: string;
+  /** Question to send again, and the messages the new attempt replaces. */
+  retry?: { question: string; messageIds: string[] };
 };
 
-export function ChatWindow({ initialKnowledge = null }: ChatWindowProps) {
-  const shouldReduceMotion = useReducedMotion();
+function rememberSession(id: string | null) {
+  try {
+    if (id) localStorage.setItem(LAST_SESSION_KEY, id);
+    else localStorage.removeItem(LAST_SESSION_KEY);
+  } catch {
+    // Storage is blocked: the conversation is not restored after a reload.
+  }
+}
+
+function lastSession(): string | null {
+  try {
+    return localStorage.getItem(LAST_SESSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function describeFailure(error: Error): string {
+  if (error instanceof ChatError && error.status === 429) {
+    return "Terlalu banyak pertanyaan dalam waktu singkat. Tunggu sebentar, lalu coba lagi.";
+  }
+  if (error instanceof ChatError) {
+    return "Maaf, terjadi kendala saat memproses pertanyaan Anda.";
+  }
+  return "Koneksi terputus sebelum jawaban selesai.";
+}
+
+export function ChatWindow({ intro }: { intro: ChatIntro }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [, setIsStreaming] = useState(false);
+  const [isAnswering, setIsAnswering] = useState(false);
   const [chatId, setChatId] = useState<string | null>(null);
-  const [knowledge, setKnowledge] = useState<KnowledgeBase | null>(initialKnowledge);
-  const [knowledgeError, setKnowledgeError] = useState<string | null>(null);
-  const [retryMessage, setRetryMessage] = useState<string | null>(null);
-  
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [announcement, setAnnouncement] = useState("");
   const [sessions, setSessions] = useState<ChatSession[]>([]);
-  const [showSessions, setShowSessions] = useState(false);
-  
-  const containerRef = useRef<HTMLDivElement>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const interactedRef = useRef(false);
 
-  useEffect(() => {
-    return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-    };
-  }, []);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
+  const drawerRef = useRef<HTMLDialogElement>(null);
+  // Aborts whatever the current conversation is waiting for.
+  const requestRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    listSessions().then(setSessions).catch(() => {});
-  }, []);
-
-  const loadSessionMessages = async (id: string) => {
-    try {
-      const msgs = await getSessionMessages(id);
-      setMessages(toChatMessages(msgs));
-    } catch {
-      // Error loading messages
-    }
+  const beginRequest = () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    return controller.signal;
   };
 
+  useEffect(() => () => requestRef.current?.abort(), []);
+
+  // Only a returning visitor has something to restore.
   useEffect(() => {
-    const lastSessionId = localStorage.getItem("tany_last_session");
-    if (!lastSessionId) return;
+    if (!hasVisitorToken()) return;
     let active = true;
-    getSessionMessages(lastSessionId)
-      .then((msgs) => {
-        // Skip if the user already started or switched a conversation meanwhile.
-        if (!active || interactedRef.current) return;
-        setChatId(lastSessionId);
-        setMessages(toChatMessages(msgs));
-      })
-      .catch(() => {
-        if (!active) return;
-        if (localStorage.getItem("tany_last_session") === lastSessionId) {
-          localStorage.removeItem("tany_last_session");
-        }
-      });
+    listSessions()
+      .then((list) => active && setSessions(list))
+      .catch(() => {});
+
+    const id = lastSession();
+    if (id) {
+      getSessionMessages(id)
+        .then((history) => {
+          // Skip when the visitor has already started or opened a conversation.
+          if (!active || requestRef.current) return;
+          setChatId(id);
+          setMessages(toChatMessages(history));
+        })
+        .catch(() => active && rememberSession(null));
+    }
     return () => {
       active = false;
     };
   }, []);
 
+  // Follow the answer while it grows, unless the visitor scrolled up to read.
   useEffect(() => {
-    if (chatId) {
-      localStorage.setItem("tany_last_session", chatId);
-    }
-  }, [chatId]);
+    const element = scrollRef.current;
+    if (element && stickToBottomRef.current) element.scrollTop = element.scrollHeight;
+  }, [messages, notice]);
 
-  useEffect(() => {
-    if (initialKnowledge) {
-      return;
-    }
-    let active = true;
-    fetchKnowledgeBase()
-      .then((data) => {
-        if (!active) return;
-        setKnowledge(data);
-      })
-      .catch(() => {
-        if (!active) return;
-        setKnowledgeError("Gagal memuat knowledge base.");
-      });
-    return () => {
-      active = false;
-    };
-  }, [initialKnowledge]);
+  const refreshSessions = () => {
+    listSessions().then(setSessions, () => {});
+  };
 
-  const handleSend = async (question: string) => {
-    interactedRef.current = true;
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    const abortController = new AbortController();
-    abortControllerRef.current = abortController;
+  const send = async (question: string, replacedIds: string[] = []) => {
+    const signal = beginRequest();
+    const asked = createMessage("user", question);
+    const answer = createMessage("assistant", "", true);
+    let content = "";
+    const updateAnswer = (change: Partial<ChatMessage>) =>
+      setMessages((current) => current.map((item) => (item.id === answer.id ? { ...item, ...change } : item)));
 
-    const userMessage = createUserMessage(question);
-    const botMessage = { ...createAssistantReplyFromText(""), streaming: true };
-    setMessages((previous) => [...previous, userMessage, botMessage]);
-    setIsLoading(false);
-    setIsStreaming(true);
-    setRetryMessage(null);
+    stickToBottomRef.current = true;
+    setNotice(null);
+    setIsAnswering(true);
+    setAnnouncement("Asisten sedang mengetik…");
+    setMessages((current) => [...current.filter((item) => !replacedIds.includes(item.id)), asked, answer]);
 
     await askAssistantStream(
       question,
       chatId,
       {
         onDelta: (text) => {
-          if (abortController.signal.aborted) return;
-          setMessages((prev) => {
-            const updated = [...prev];
-            const last = updated[updated.length - 1];
-            if (last && last.role === "assistant") {
-              updated[updated.length - 1] = { ...last, content: last.content + text };
-            }
-            return updated;
-          });
+          content += text;
+          updateAnswer({ content });
         },
         onComplete: (result) => {
-          if (abortController.signal.aborted) return;
-          setIsStreaming(false);
-          const isNewSession = !chatId;
+          updateAnswer({ streaming: false });
+          setAnnouncement(`Jawaban asisten: ${content}`);
           setChatId(result.chatId);
-          setMessages((prev) => {
-            const updated = [...prev];
-            const last = updated[updated.length - 1];
-            if (last && last.role === "assistant") {
-              updated[updated.length - 1] = { ...last, streaming: false };
-            }
-            return updated;
-          });
-          
-          if (isNewSession) {
-            listSessions().then(setSessions).catch(() => {});
+          rememberSession(result.chatId);
+          refreshSessions();
+          if (result.fallback) {
+            setNotice({
+              tone: "warning",
+              text: "Layanan AI sedang terganggu, jadi jawaban ini mungkin tidak lengkap.",
+              retry: { question, messageIds: [asked.id, answer.id] },
+            });
           }
         },
-        onError: () => {
-          if (abortController.signal.aborted) return;
-          setIsStreaming(false);
-          setMessages((previous) => {
-            const updated = [...previous];
-            const last = updated[updated.length - 1];
-            const fallback = createAssistantReplyFromText(
-              "Maaf, terjadi kendala saat memproses pesan. Silakan coba lagi.",
-            );
-            if (last && last.role === "assistant" && last.content === "") {
-              updated[updated.length - 1] = fallback;
-            } else {
-              updated.push(fallback);
-            }
-            return updated;
+        onError: (error) => {
+          if (content) updateAnswer({ streaming: false });
+          else setMessages((current) => current.filter((item) => item.id !== answer.id));
+          setAnnouncement("");
+          setNotice({
+            tone: "error",
+            text: describeFailure(error),
+            retry: { question, messageIds: [asked.id, answer.id] },
           });
-          setRetryMessage(question);
         },
       },
-      abortController.signal
+      signal,
     );
+    if (!signal.aborted) setIsAnswering(false);
   };
 
-  const orderedMessages = useMemo(() => {
-    return [...messages].sort(
-      (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
-    );
-  }, [messages]);
-
-  const assistSnippet = knowledge ? buildAssistSnippet(knowledge) : null;
-  const quickReplies = useMemo(() => {
-    const base = ["Harga layanan", "Durasi pengerjaan", "Contoh proyek"];
-    const servicePrompts = knowledge
-      ? knowledge.services.slice(0, 3).map((service) => `Ceritakan tentang ${service.name}`)
-      : [];
-    return Array.from(new Set([...base, ...servicePrompts]));
-  }, [knowledge]);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-    containerRef.current.scrollTo({
-      top: containerRef.current.scrollHeight,
-      behavior: shouldReduceMotion ? "auto" : "smooth",
-    });
-  }, [orderedMessages, isLoading, shouldReduceMotion]);
-
-  const handleQuickReply = (text: string) => {
-    if (isLoading) {
-      return;
-    }
-    void handleSend(text);
+  /** For buttons that disappear once pressed: keyboard focus moves to the conversation. */
+  const sendFromButton = (question: string, replacedIds?: string[]) => {
+    scrollRef.current?.focus({ preventScroll: true });
+    void send(question, replacedIds);
   };
 
-  const handleRetry = () => {
-    if (!retryMessage) {
-      return;
-    }
-    void handleSend(retryMessage);
-  };
-
-  const handleNewChat = () => {
-    interactedRef.current = true;
+  const startNewChat = () => {
+    beginRequest();
+    setIsAnswering(false);
     setMessages([]);
     setChatId(null);
-    localStorage.removeItem("tany_last_session");
-    if (window.innerWidth < 768) {
-      setShowSessions(false);
-    }
+    setNotice(null);
+    setAnnouncement("");
+    rememberSession(null);
+    drawerRef.current?.close();
   };
 
-  const handleSelectSession = (id: string) => {
-    interactedRef.current = true;
-    setChatId(id);
-    loadSessionMessages(id);
-    if (window.innerWidth < 768) {
-      setShowSessions(false);
-    }
-  };
-
-  const handleDeleteSession = async (id: string) => {
+  const openSession = async (id: string) => {
+    const signal = beginRequest();
+    drawerRef.current?.close();
+    setIsAnswering(false);
+    setNotice(null);
     try {
-      await deleteSession(id);
-      setSessions(prev => prev.filter(s => s.id !== id));
-      if (chatId === id) {
-        handleNewChat();
-      }
+      const history = await getSessionMessages(id);
+      if (signal.aborted) return;
+      stickToBottomRef.current = true;
+      setChatId(id);
+      setMessages(toChatMessages(history));
+      rememberSession(id);
     } catch {
-      // Failed to delete
+      if (!signal.aborted) setNotice({ tone: "error", text: "Percakapan itu tidak dapat dibuka. Coba lagi nanti." });
     }
   };
 
-  const showSkeleton = !knowledge && !knowledgeError;
+  const removeSession = async (session: ChatSession) => {
+    if (!window.confirm(`Hapus percakapan "${session.title}" beserta semua pesannya?`)) return;
+    try {
+      await deleteSession(session.id);
+      setSessions((current) => current.filter((item) => item.id !== session.id));
+      if (session.id === chatId) startNewChat();
+    } catch {
+      drawerRef.current?.close();
+      setNotice({ tone: "error", text: "Percakapan gagal dihapus. Coba lagi nanti." });
+    }
+  };
+
+  const retry = notice?.retry;
+  const sessionList = (
+    <ChatSessionList
+      sessions={sessions}
+      activeSessionId={chatId}
+      onSelect={openSession}
+      onNewChat={startNewChat}
+      onDelete={removeSession}
+    />
+  );
 
   return (
-    <div className="flex h-full w-full flex-1 relative">
-      <ChatSessionList
-        sessions={sessions}
-        activeSessionId={chatId}
-        onSelectSession={handleSelectSession}
-        onNewChat={handleNewChat}
-        onDeleteSession={handleDeleteSession}
-        isOpen={showSessions}
-        onClose={() => setShowSessions(false)}
-      />
-      <div className="flex flex-1 flex-col gap-4 h-full relative pl-0 md:pl-6 overflow-hidden min-w-0">
-        <button
-          onClick={() => setShowSessions(true)}
-          className="md:hidden absolute left-0 top-0 z-10 p-2 text-muted-foreground hover:text-foreground bg-foreground/5 rounded-xl border border-border"
-        >
-          <History className="w-5 h-5" />
-        </button>
-      <div
-        ref={containerRef}
-        className="flex-1 space-y-4 overflow-y-auto rounded-3xl border border-border bg-foreground/5 p-5 shadow-inner shadow-black/20"
+    <div className="flex h-full w-full min-w-0 gap-6">
+      <aside aria-label="Riwayat percakapan" className="hidden w-64 shrink-0 flex-col gap-3 md:flex">
+        {sessionList}
+      </aside>
+
+      <dialog
+        ref={drawerRef}
+        aria-label="Riwayat percakapan"
+        onClick={(event) => {
+          // A click on the backdrop targets the dialog itself.
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+        className="m-0 h-dvh max-h-none w-[300px] max-w-[85vw] border-r border-border bg-card text-foreground backdrop:bg-black/60 md:hidden"
       >
-        {assistSnippet ? (
-          <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: -12, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={shouldReduceMotion ? { duration: 0 } : { type: "spring", stiffness: 300, damping: 22 }}
-            className="rounded-3xl border border-cyan-400/20 bg-gradient-to-r from-cyan-500/10 via-foreground/10 to-purple-500/10 p-4 text-sm leading-relaxed text-foreground/80 shadow-md backdrop-blur-md"
-          >
-            {assistSnippet}
-          </motion.div>
-        ) : null}
-        {knowledgeError ? (
-          <div className="rounded-3xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-200">
-            {knowledgeError}
-          </div>
-        ) : null}
-        {showSkeleton ? <KnowledgeSkeleton /> : null}
-        <AnimatePresence initial={false}>
-          {orderedMessages.map((message) => (
-            <motion.div
-              key={message.id}
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 20, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={shouldReduceMotion ? undefined : { opacity: 0, y: -10, scale: 0.95 }}
-              transition={shouldReduceMotion ? { duration: 0 } : { type: "spring", stiffness: 350, damping: 22 }}
-            >
-              <ChatBubble message={message} />
-            </motion.div>
-          ))}
-        </AnimatePresence>
-        {isLoading ? <TypingIndicator /> : null}
-        <div />
-      </div>
-      <div className="space-y-3">
-        {quickReplies.length ? (
-          <div className="flex flex-wrap gap-2">
-            {quickReplies.map((reply) => (
-              <motion.button
-                key={reply}
-                type="button"
-                onClick={() => handleQuickReply(reply)}
-                disabled={isLoading}
-                whileHover={shouldReduceMotion ? undefined : { scale: 1.05, y: -2 }}
-                whileTap={shouldReduceMotion ? undefined : { scale: 0.95 }}
-                className="rounded-full border border-border bg-foreground/5 px-3.5 py-1.5 text-sm text-foreground/80 transition-colors hover:border-cyan-400/40 hover:bg-foreground/15 hover:text-cyan-700 dark:hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-50"
-              >
-                {reply}
-              </motion.button>
-            ))}
-          </div>
-        ) : null}
-        {retryMessage ? (
-          <div className="flex items-center justify-between rounded-2xl border border-yellow-400/30 bg-yellow-400/10 px-4 py-3 text-xs text-yellow-800 dark:text-yellow-100">
-            <span>Kendala jaringan. Coba kirim ulang?</span>
+        <div className="flex h-full flex-col gap-3 p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-semibold">Riwayat percakapan</p>
             <button
               type="button"
-              onClick={handleRetry}
-              className="rounded-lg border border-yellow-200/30 px-3 py-1 font-semibold uppercase tracking-wide text-[10px] text-yellow-800 dark:text-yellow-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              onClick={() => drawerRef.current?.close()}
+              aria-label="Tutup riwayat"
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Retry
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
-        ) : null}
-        <ChatInput onSend={handleSend} disabled={isLoading} />
-      </div>
-      </div>
-    </div>
-  );
-}
-
-function KnowledgeSkeleton() {
-  return (
-    <div className="space-y-4">
-      {[0, 1, 2].map((index) => (
-        <div
-          key={index}
-          className="animate-pulse motion-reduce:animate-none rounded-3xl border border-border bg-foreground/[0.08] p-4"
-        >
-          <div className="h-3 w-1/4 rounded-full bg-foreground/10" />
-          <div className="mt-3 h-4 w-3/4 rounded-full bg-foreground/10" />
-          <div className="mt-2 h-4 w-2/3 rounded-full bg-foreground/5" />
+          {sessionList}
         </div>
-      ))}
-    </div>
-  );
-}
+      </dialog>
 
-function TypingIndicator() {
-  const shouldReduceMotion = useReducedMotion();
-  return (
-    <div className="flex justify-start">
-      <div className="rounded-3xl border border-cyan-400/20 bg-foreground/10 px-4 py-2.5 text-xs text-foreground/80 backdrop-blur-md">
-        <div className="flex items-center gap-1.5">
-          {[0, 1, 2].map((index) => (
-            shouldReduceMotion ? (
-              <span
-                key={index}
-                className="inline-block h-2 w-2 rounded-full bg-cyan-500 dark:bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.6)]"
-              />
-            ) : (
-              <motion.span
-                key={index}
-                className="inline-block h-2 w-2 rounded-full bg-cyan-500 dark:bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.6)]"
-                animate={{
-                  y: [0, -5, 0],
-                  opacity: [0.4, 1, 0.4],
-                  scale: [0.85, 1.2, 0.85],
-                }}
-                transition={{
-                  duration: 0.7,
-                  repeat: Infinity,
-                  delay: index * 0.15,
-                  ease: "easeInOut",
-                }}
-              />
-            )
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <button
+          type="button"
+          onClick={() => drawerRef.current?.showModal()}
+          className="inline-flex min-h-11 items-center gap-2 self-start rounded-xl border border-border px-3 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+        >
+          <History className="h-4 w-4" aria-hidden="true" />
+          Riwayat
+        </button>
+
+        <div
+          ref={scrollRef}
+          onScroll={(event) => {
+            const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+            stickToBottomRef.current = scrollHeight - scrollTop - clientHeight < STICKY_DISTANCE;
+          }}
+          role="region"
+          aria-label="Isi percakapan"
+          tabIndex={0}
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain rounded-3xl border border-border bg-background/60 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
+        >
+          <p className="rounded-3xl border border-border bg-card p-4 text-sm leading-relaxed">{intro.greeting}</p>
+          {messages.length === 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {intro.suggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => sendFromButton(suggestion)}
+                  className="min-h-9 rounded-2xl border border-border bg-card px-3.5 py-1.5 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {messages.map((message) => (
+            <ChatBubble key={message.id} message={message} />
           ))}
         </div>
+
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
+        <div role="alert">
+          {notice ? (
+            <div
+              className={clsx(
+                "flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-sm",
+                STATUS_TONES[notice.tone],
+              )}
+            >
+              <span>{notice.text}</span>
+              {retry ? (
+                <button
+                  type="button"
+                  onClick={() => sendFromButton(retry.question, retry.messageIds)}
+                  className="min-h-9 rounded-lg border border-current px-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+                >
+                  Coba lagi
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        <ChatInput onSend={send} answering={isAnswering} />
       </div>
     </div>
   );

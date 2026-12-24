@@ -2,88 +2,71 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  BarChart3,
-  Brain,
-  BriefcaseBusiness,
-  FolderKanban,
-  LayoutDashboard,
-  Plug,
-  Settings,
-  Sparkles,
-  UserRound,
-} from "lucide-react";
 import { clsx } from "clsx";
 
 import { LogoMark } from "@/components/LogoMark";
+import { ADMIN_NAV_ITEMS, isNavItemActive } from "@/lib/admin-nav";
 
-export const ADMIN_NAV_ITEMS = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/profile", label: "Profil", icon: UserRound },
-  { href: "/admin/skills", label: "Skills", icon: Sparkles },
-  { href: "/admin/services", label: "Layanan", icon: BriefcaseBusiness },
-  { href: "/admin/projects", label: "Proyek", icon: FolderKanban },
-  { href: "/admin/integrations", label: "Integrasi", icon: Plug },
-  { href: "/admin/personalization", label: "Personalization", icon: Brain },
-  { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/admin/settings", label: "Settings", icon: Settings },
-];
+type AdminNavProps = { onNavigate?: () => void };
 
-export function isNavItemActive(pathname: string, href: string) {
-  if (href === "/admin") {
-    return pathname === "/admin";
-  }
-  return pathname === href || pathname.startsWith(`${href}/`);
+/** The admin menu, shared by the sidebar and the mobile drawer. */
+export function AdminNav({ onNavigate }: AdminNavProps) {
+  const pathname = usePathname();
+  return (
+    <nav aria-label="Menu admin">
+      <ul className="space-y-1">
+        {ADMIN_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          const active = isNavItemActive(pathname, href);
+          return (
+            <li key={href}>
+              <Link
+                href={href}
+                onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
+                className={clsx(
+                  "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  active
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <Icon aria-hidden="true" className="h-4 w-4" />
+                <span>{label}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
 }
 
-type AdminSidebarProps = {
-  email: string;
-};
-
-export function AdminSidebar({ email }: AdminSidebarProps) {
-  const pathname = usePathname();
-
+export function AdminSidebar({ email }: { email: string }) {
   return (
-    <aside className="hidden w-64 flex-col border-r border-border/70 bg-card/95 px-4 py-6 shadow-sm transition-colors duration-300 supports-[backdrop-filter]:bg-card/80 supports-[backdrop-filter]:backdrop-blur lg:flex">
+    <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-card px-4 py-6 lg:flex">
       <Link
         href="/admin"
-        className="flex items-center gap-3 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 hover:bg-muted"
+        className="flex items-center gap-3 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors duration-200 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <LogoMark className="h-10 w-10" />
-        <div className="flex flex-col">
-          <span className="text-xs uppercase tracking-[0.35em] text-primary/70">tany.ai</span>
-          <span>Admin Panel</span>
-        </div>
+        <span className="flex flex-col">
+          <span className="text-xs uppercase tracking-[0.25em] text-link">tany.ai</span>
+          <span>Panel Admin</span>
+        </span>
       </Link>
-      <div className="mt-6 rounded-lg border border-border bg-card/90 p-3 text-xs text-muted-foreground shadow-sm supports-[backdrop-filter]:bg-card/70 supports-[backdrop-filter]:backdrop-blur">
+      <div className="mt-6 rounded-lg border border-border p-3 text-xs text-muted-foreground">
         <p className="font-semibold text-foreground">Masuk sebagai</p>
         <p className="mt-1 break-all">{email}</p>
       </div>
-      <nav className="mt-6 flex-1">
-        <ul className="space-y-1">
-          {ADMIN_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = isNavItemActive(pathname, item.href);
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className={clsx(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
-                    active
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.label}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-      <p className="mt-auto text-xs text-muted-foreground">Data di panel ini menjadi knowledge base untuk chat tany.ai.</p>
+      <div className="mt-6 flex-1">
+        <AdminNav />
+      </div>
+      <Link
+        href="/"
+        className="mt-6 rounded-lg px-3 py-2 text-sm font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Lihat situs publik
+      </Link>
     </aside>
   );
 }

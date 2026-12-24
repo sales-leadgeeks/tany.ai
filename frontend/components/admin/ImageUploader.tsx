@@ -1,14 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { UploadCloud, RotateCcw } from "lucide-react";
 
 import { useToast } from "@/components/admin/ToastProvider";
+import { translateApiMessage } from "@/lib/api-messages";
 
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { STATUS_TONES } from "./ui/status-message";
 
-const ACCEPTED_TYPES = "image/png,image/jpeg,image/webp,image/svg+xml";
+// SVG is off by default in the API (ALLOW_SVG), so it is not offered here.
+const ACCEPTED_TYPES = "image/png,image/jpeg,image/webp";
 
 type UploadResponse = {
   url: string;
@@ -25,8 +28,10 @@ type ImageUploaderProps = {
   name?: string;
   accept?: string;
   disabled?: boolean;
-  /** Shown in place of the preview when the image fails to load. */
+  /** Shown in place of the preview when there is no image or it fails to load. */
   fallback?: ReactNode;
+  /** Previews the image as a circle, for avatars. */
+  round?: boolean;
 };
 
 type UploadState = {
@@ -49,7 +54,8 @@ export function ImageUploader({
   name,
   accept = ACCEPTED_TYPES,
   disabled = false,
-  fallback = "Gambar tidak dapat dimuat",
+  fallback,
+  round = false,
 }: ImageUploaderProps) {
   const pushToast = useToast();
   const [state, setState] = useState<UploadState>(initialState);
@@ -91,7 +97,7 @@ export function ImageUploader({
     if (xhr.responseType === "json" && xhr.response) {
       const errorBody = xhr.response.error;
       if (errorBody && typeof errorBody.message === "string") {
-        return errorBody.message;
+        return translateApiMessage(errorBody.message);
       }
     }
     try {
@@ -99,7 +105,7 @@ export function ImageUploader({
       if (raw) {
         const payload = JSON.parse(raw);
         if (payload?.error?.message) {
-          return String(payload.error.message);
+          return translateApiMessage(String(payload.error.message));
         }
       }
     } catch {
@@ -187,7 +193,6 @@ export function ImageUploader({
     }
   };
 
-  const acceptLabel = useMemo(() => accept.replace(/,/g, ", "), [accept]);
   const preview = objectURL ?? value ?? "";
   const previewFailed = Boolean(preview) && failedSrc === preview;
 
@@ -200,7 +205,7 @@ export function ImageUploader({
           value={preview}
           onChange={handleManualChange}
           onBlur={onBlur}
-          placeholder="https://cdn.example.com/image.png"
+          placeholder="https://"
           disabled={state.isUploading || disabled}
         />
         <Button
@@ -209,7 +214,7 @@ export function ImageUploader({
           onClick={triggerFilePicker}
           disabled={state.isUploading || disabled}
         >
-          <UploadCloud className="mr-2 h-4 w-4" /> Unggah
+          <UploadCloud aria-hidden="true" className="h-4 w-4" /> Unggah
         </Button>
       </div>
       <input
@@ -220,7 +225,7 @@ export function ImageUploader({
         onChange={onFileSelect}
         data-testid="image-uploader-input"
       />
-      <p className="text-xs text-muted-foreground">Tipe diperbolehkan: {acceptLabel}.</p>
+      <p className="text-xs text-muted-foreground">JPG, PNG, atau WebP. Gambar langsung diunggah, tetapi baru dipakai setelah formulir disimpan.</p>
       {state.isUploading ? (
         <div className="space-y-1">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -236,23 +241,17 @@ export function ImageUploader({
         </div>
       ) : null}
       {state.error ? (
-        <div className="flex items-center justify-between rounded-md border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <div role="alert" className={`flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-xs ${STATUS_TONES.error}`}>
           <span>{state.error}</span>
           {lastFile ? (
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 text-rose-200 underline"
-              onClick={retryUpload}
-            >
-              <RotateCcw className="h-3 w-3" /> Coba lagi
+            <button type="button" className="inline-flex shrink-0 items-center gap-1 font-semibold underline" onClick={retryUpload}>
+              <RotateCcw aria-hidden="true" className="h-3 w-3" /> Coba lagi
             </button>
           ) : null}
         </div>
       ) : null}
-      <div className="flex items-center justify-center overflow-hidden rounded-lg border border-dashed border-border bg-muted/50 p-2 text-xs text-muted-foreground supports-[backdrop-filter]:bg-muted/40">
-        {previewFailed ? (
-          <span>{fallback}</span>
-        ) : preview ? (
+      <div className="flex items-center justify-center rounded-lg border border-dashed border-border bg-muted/50 p-3 text-xs text-muted-foreground">
+        {preview && !previewFailed ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             ref={(img) => {
@@ -262,10 +261,18 @@ export function ImageUploader({
             src={preview}
             onError={() => setFailedSrc(preview)}
             alt="Pratinjau gambar"
-            className="max-h-40 w-full rounded-md object-cover"
+            className={round ? "h-32 w-32 rounded-full object-cover" : "max-h-40 w-full rounded-md object-cover"}
           />
+        ) : round ? (
+          <span
+            role="img"
+            aria-label="Inisial nama"
+            className="flex h-32 w-32 items-center justify-center rounded-full bg-muted text-2xl font-semibold text-foreground"
+          >
+            {fallback}
+          </span>
         ) : (
-          <span>Tidak ada gambar</span>
+          <span>{previewFailed ? (fallback ?? "Gambar tidak dapat dimuat") : "Belum ada gambar"}</span>
         )}
       </div>
     </div>

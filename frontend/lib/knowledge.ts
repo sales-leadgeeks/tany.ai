@@ -1,4 +1,5 @@
-import { resolveApiUrl } from "./env";
+import { apiFetch } from "./api-client";
+import { KNOWLEDGE_TAG } from "./knowledge-tag";
 
 export type KnowledgeProfile = {
   name: string;
@@ -46,24 +47,23 @@ export type KnowledgeBase = {
   projects: KnowledgeProject[];
 };
 
-export async function fetchKnowledgeBase(): Promise<KnowledgeBase> {
-  const path = "/api/v1/knowledge-base";
-  if (typeof window === "undefined") {
-    const { apiFetch } = await import("./api-client");
-    return apiFetch<KnowledgeBase>(path, {
-      withAuth: false,
-      cache: "no-store",
-    });
-  }
+// Short, because changes that do not come from an admin form (a finished sync,
+// another web server's admin action) only show up once the copy expires.
+const DEFAULT_CACHE_SECONDS = 60;
 
-  const response = await fetch(resolveApiUrl(path), {
-    headers: {
-      Accept: "application/json",
-    },
-    cache: "no-store",
+function cacheSeconds(): number {
+  const configured = Number(process.env.KNOWLEDGE_CACHE_SECONDS || DEFAULT_CACHE_SECONDS);
+  return Number.isInteger(configured) && configured >= 0 ? configured : DEFAULT_CACHE_SECONDS;
+}
+
+/**
+ * The public knowledge base, for Server Components. It is cached so that page
+ * views do not each cost an API request, which the API limits per address.
+ */
+export async function fetchKnowledgeBase(): Promise<KnowledgeBase> {
+  const seconds = cacheSeconds();
+  return apiFetch<KnowledgeBase>("/api/v1/knowledge-base", {
+    withAuth: false,
+    ...(seconds > 0 ? { next: { revalidate: seconds, tags: [KNOWLEDGE_TAG] } } : { cache: "no-store" }),
   });
-  if (!response.ok) {
-    throw new Error(`Failed to load knowledge base: ${response.status}`);
-  }
-  return (await response.json()) as KnowledgeBase;
 }

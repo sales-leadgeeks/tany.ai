@@ -1,143 +1,131 @@
 "use client";
 
-import {
-  FormEvent,
-  KeyboardEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { SendHorizontal } from "lucide-react";
 
-type ChatInputProps = {
-  onSend: (message: string) => Promise<void> | void;
-  placeholder?: string;
-  disabled?: boolean;
-};
+/** The API rejects longer questions. */
+const MAX_LENGTH = 2000;
 
-type Command = {
-  id: string;
-  label: string;
-  description: string;
-  value: string;
-};
-
-const commands: Command[] = [
+const SHORTCUTS = [
   {
-    id: "pricing",
-    label: "Pricing",
+    label: "/harga",
     description: "Lihat struktur paket dan kisaran biaya",
     value: "Bisakah jelaskan paket harga layanan Anda?",
   },
   {
-    id: "lead",
-    label: "Lead magnet",
+    label: "/konsultasi",
     description: "Tanya proses konsultasi awal",
     value: "Bagaimana proses konsultasi awal jika saya ingin mulai?",
   },
   {
-    id: "timeline",
-    label: "Timeline",
+    label: "/durasi",
     description: "Estimasi durasi pengerjaan proyek",
     value: "Berapa estimasi durasi untuk proyek standar?",
   },
 ];
 
-export function ChatInput({ onSend, placeholder, disabled }: ChatInputProps) {
+type ChatInputProps = {
+  onSend: (message: string) => Promise<void> | void;
+  /** An answer is still arriving, whoever asked the question. */
+  answering?: boolean;
+};
+
+export function ChatInput({ onSend, answering = false }: ChatInputProps) {
   const [message, setMessage] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showCommands, setShowCommands] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
+  const sendingRef = useRef(false);
+  const refocusRef = useRef(false);
+  const busy = answering || isSending;
 
-  const submittingRef = useRef(false);
-  const justSentRef = useRef(false);
-
-  const sendMessage = useCallback(async () => {
-    const trimmed = message.trim();
-    if (!trimmed || disabled || submittingRef.current) {
-      return;
-    }
-
-    // Set synchronously: the isSubmitting state updates too late to stop a double Enter.
-    submittingRef.current = true;
-    justSentRef.current = true;
+  const send = async () => {
+    const question = message.trim();
+    // The ref is set synchronously; the state updates too late to stop a double Enter.
+    if (!question || answering || sendingRef.current) return;
+    sendingRef.current = true;
+    refocusRef.current = true;
+    setIsSending(true);
+    setMessage("");
     try {
-      setIsSubmitting(true);
-      await onSend(trimmed);
-      setMessage("");
+      await onSend(question);
     } finally {
-      submittingRef.current = false;
-      setIsSubmitting(false);
+      sendingRef.current = false;
+      setIsSending(false);
     }
-  }, [message, onSend, disabled]);
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    void sendMessage();
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+  // A disabled textarea loses focus, so give it back once it is enabled again.
+  // refocusRef keeps this from firing on mount.
+  useEffect(() => {
+    if (isSending || !refocusRef.current) return;
+    refocusRef.current = false;
+    textareaRef.current?.focus({ preventScroll: true });
+  }, [isSending]);
+
+  useEffect(() => {
+    if (showShortcuts) menuRef.current?.querySelector("button")?.focus();
+  }, [showShortcuts]);
+
+  const closeShortcuts = () => {
+    setShowShortcuts(false);
+    textareaRef.current?.focus();
+  };
+
+  const handleInputKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey) {
-      if (event.nativeEvent.isComposing || event.keyCode === 229) {
-        return;
-      }
+      // Enter also confirms a suggestion of an input method editor (keyCode 229).
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       event.preventDefault();
-      void sendMessage();
-      return;
-    }
-    if (event.key === "/" && message === "") {
+      void send();
+    } else if (event.key === "/" && message === "") {
       event.preventDefault();
-      setShowCommands(true);
-    }
-    if (event.key === "Escape") {
-      setShowCommands(false);
+      setShowShortcuts(true);
     }
   };
 
-  // The textarea is disabled while submitting, so focus once it is enabled again.
-  // justSentRef keeps this from firing on mount.
-  useEffect(() => {
-    if (isSubmitting || !justSentRef.current) {
-      return;
+  const handleMenuKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const items = Array.from(menuRef.current?.querySelectorAll("button") ?? []);
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "Escape") {
+      closeShortcuts();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      items[(index + step + items.length) % items.length]?.focus();
+    } else if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey) {
+      // Focus moves before the character is typed, so it lands in the textarea.
+      closeShortcuts();
     }
-    justSentRef.current = false;
-    textareaRef.current?.focus();
-  }, [isSubmitting]);
-
-  useEffect(() => {
-    if (!showCommands) {
-      return;
-    }
-    textareaRef.current?.focus();
-  }, [showCommands]);
-
-  const filteredCommands = useMemo(() => commands, []);
-
-  const applyCommand = (command: Command) => {
-    setMessage(command.value);
-    setShowCommands(false);
-    requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
   return (
     <div className="relative">
-      {showCommands ? (
-        <div className="absolute bottom-[72px] left-0 right-0 z-30 space-y-2 rounded-2xl border border-border bg-popover p-4 shadow-[0_20px_40px_rgba(8,12,24,0.45)] backdrop-blur-xl">
-          <p className="text-xs uppercase tracking-[0.32em] text-muted-foreground">Command</p>
-          <ul className="space-y-2 text-sm text-foreground/80">
-            {filteredCommands.map((command) => (
-              <li key={command.id}>
+      {showShortcuts ? (
+        <div
+          onKeyDown={handleMenuKeyDown}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setShowShortcuts(false);
+          }}
+          className="absolute inset-x-0 bottom-full z-30 mb-2 space-y-2 rounded-2xl border border-border bg-popover p-4 shadow-xl"
+        >
+          <p id="chat-shortcuts" className="text-xs font-semibold text-muted-foreground">
+            Perintah cepat
+          </p>
+          <ul ref={menuRef} aria-labelledby="chat-shortcuts" className="space-y-2">
+            {SHORTCUTS.map((shortcut) => (
+              <li key={shortcut.label}>
                 <button
                   type="button"
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    applyCommand(command);
+                  onClick={() => {
+                    setMessage(shortcut.value);
+                    closeShortcuts();
                   }}
-                  className="flex w-full flex-col gap-1 rounded-xl border border-border bg-foreground/5 px-4 py-3 text-left transition hover:border-foreground/20 hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="flex w-full flex-col gap-0.5 rounded-xl border border-border px-4 py-2.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span className="text-sm font-semibold">/{command.label.toLowerCase()}</span>
-                  <span className="text-xs text-muted-foreground">{command.description}</span>
+                  <span className="text-sm font-semibold">{shortcut.label}</span>
+                  <span className="text-xs text-muted-foreground">{shortcut.description}</span>
                 </button>
               </li>
             ))}
@@ -145,30 +133,37 @@ export function ChatInput({ onSend, placeholder, disabled }: ChatInputProps) {
         </div>
       ) : null}
       <form
-        onSubmit={handleSubmit}
-        className="sticky bottom-0 flex w-full items-end gap-3 rounded-3xl border border-border bg-foreground/10 p-3 shadow-[0_12px_40px_rgba(8,12,24,0.35)] backdrop-blur-xl"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+        className="flex w-full items-end gap-2 rounded-3xl border border-input bg-card p-2 pl-4 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40"
       >
         <textarea
           ref={textareaRef}
           value={message}
           onChange={(event) => setMessage(event.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={
-            placeholder ??
-            "Tanyakan layanan, harga, atau proses kerja tany.ai (ketik / untuk command)"
-          }
+          onKeyDown={handleInputKeyDown}
+          aria-label="Pertanyaan Anda"
+          placeholder="Tanyakan layanan, harga, …"
           rows={1}
-          className="max-h-40 flex-1 resize-none bg-transparent text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
-          disabled={disabled || isSubmitting}
+          maxLength={MAX_LENGTH}
+          enterKeyHint="send"
+          disabled={busy}
+          className="max-h-40 min-h-11 flex-1 resize-none self-center bg-transparent py-2.5 text-base leading-6 text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground sm:text-sm"
         />
         <button
           type="submit"
-          className="btn-accent inline-flex items-center justify-center rounded-2xl px-5 py-2 text-sm font-semibold uppercase tracking-wide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={disabled || isSubmitting}
+          disabled={busy}
+          className="btn-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {isSubmitting ? "Mengirim…" : "Kirim"}
+          <SendHorizontal className="h-4 w-4" aria-hidden="true" />
+          {busy ? "Menjawab…" : "Kirim"}
         </button>
       </form>
+      <p className="mt-2 hidden px-4 text-xs text-muted-foreground sm:block">
+        Ketik / untuk perintah cepat, Shift+Enter untuk baris baru.
+      </p>
     </div>
   );
 }

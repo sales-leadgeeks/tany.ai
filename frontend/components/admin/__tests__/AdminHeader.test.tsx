@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/admin",
 }));
 vi.mock("../LogoutButton", () => ({ LogoutButton: () => <button>Keluar</button> }));
-vi.mock("../ThemeToggle", () => ({ ThemeToggle: () => <button>Tema</button> }));
+vi.mock("../../ThemeToggle", () => ({ ThemeToggle: () => <button>Tema</button> }));
 
 let mqlListeners: Array<(e: { matches: boolean }) => void> = [];
 

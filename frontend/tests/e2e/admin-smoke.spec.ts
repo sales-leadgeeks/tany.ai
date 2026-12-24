@@ -1,38 +1,42 @@
 import { expect, test } from "./fixtures";
 
-test("skills can be added, reordered, renamed and deleted", async ({ adminPage: page }) => {
+test("skills can be added, reordered, renamed, searched and deleted", async ({ adminPage: page }) => {
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/admin/skills");
 
-  await page.getByPlaceholder("Contoh: Prompt Engineering").fill("Playwright");
+  await page.getByLabel("Nama keahlian").fill("Playwright");
   await page.getByRole("button", { name: "Tambah" }).click();
   const rows = page.locator("tbody tr");
   await expect(rows).toHaveCount(3);
 
-  const added = rows.filter({ hasText: "Playwright" });
-  await added.getByRole("button", { name: "Pindah ke atas" }).click();
+  await page.getByRole("button", { name: "Pindahkan Playwright ke atas" }).click();
   await expect(rows.nth(1)).toContainText("Playwright");
+  await expect(page.getByRole("button", { name: "Pindahkan Playwright ke atas" })).toBeEnabled();
   // The order must survive a reload, i.e. it was saved.
   await page.reload();
   await expect(rows.nth(1)).toContainText("Playwright");
 
-  await rows.nth(1).getByRole("button", { name: "Edit" }).click();
-  await rows.nth(1).getByRole("textbox").fill("Playwright E2E");
+  await page.getByRole("button", { name: "Edit Playwright" }).click();
+  await page.getByRole("textbox", { name: "Nama baru untuk Playwright" }).fill("Playwright E2E");
   await rows.nth(1).getByRole("button", { name: "Simpan" }).click();
   await expect(rows.nth(1)).toContainText("Playwright E2E");
 
-  await rows.nth(1).getByRole("button", { name: "Hapus" }).click();
+  await page.getByRole("searchbox", { name: "Cari keahlian" }).fill("e2e");
+  await expect(rows).toHaveCount(1);
+  await page.getByRole("searchbox", { name: "Cari keahlian" }).fill("");
+  await page.getByRole("button", { name: "Hapus Playwright E2E" }).click();
   await expect(rows).toHaveCount(2);
 });
 
 test("a deactivated service disappears from the public site", async ({ adminPage: page }) => {
   const name = "AI Discovery Workshop";
   await page.goto("/admin/services");
-  const toggle = page.getByRole("checkbox", { name: new RegExp(name) });
+  const toggle = page.getByRole("switch", { name: `Tampilkan ${name} ke publik` });
   await expect(toggle).toBeChecked();
   // The input is visually hidden; toggle it the way a keyboard user does.
   await toggle.press("Space");
   await expect(toggle).not.toBeChecked();
+  await expect(toggle).toBeEnabled();
 
   await page.goto("/");
   await expect(page.locator("#services").getByRole("heading", { name: "Chatbot Optimization" })).toBeVisible();
@@ -43,30 +47,83 @@ test("projects can be created and deleted", async ({ adminPage: page }) => {
   page.on("dialog", (dialog) => dialog.accept());
   const title = `Proyek QA ${Date.now()}`;
   await page.goto("/admin/projects");
-  await page.getByRole("button", { name: "Tambah Proyek" }).click();
-  await page.getByLabel("Judul", { exact: true }).fill(title);
+  await page.getByRole("button", { name: "Tambah proyek" }).click();
+  await page.getByRole("button", { name: "Simpan proyek" }).scrollIntoViewIfNeeded();
+  await page.getByLabel("Judul").fill(title);
   await page.getByLabel("Deskripsi").fill("Dibuat oleh Playwright.");
   await page.getByRole("button", { name: "Simpan proyek" }).click();
   const row = page.getByRole("row", { name: new RegExp(title) });
   await expect(row).toBeVisible();
 
-  await row.getByRole("button", { name: "Hapus" }).click();
+  await row.getByRole("button", { name: `Hapus ${title}` }).click();
   await expect(row).toHaveCount(0);
 });
 
 test("external content can be synced and hidden", async ({ adminPage: page }) => {
   await page.goto("/admin/integrations");
-  await page.getByRole("button", { name: "Sinkron sekarang" }).click();
-  await expect(page.getByRole("status")).toContainText("Sinkronisasi selesai (1 item diperbarui)", {
-    timeout: 15_000,
-  });
+  await page.getByRole("button", { name: "Sinkron sekarang" }).first().click();
+  await expect(page.getByText("Sinkronisasi selesai (1 item diperbarui)")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/^Synced Item/)).toBeVisible();
 
-  const toggle = page.getByRole("checkbox", { name: "Atur visibilitas Mock External Project" });
+  const toggle = page.getByRole("switch", { name: "Atur visibilitas Mock External Project" });
   await toggle.press("Space");
   await expect(toggle).not.toBeChecked();
+  await expect(toggle).toBeEnabled();
   await page.reload();
   await expect(toggle).not.toBeChecked();
+});
+
+test("unsaved profile changes are not lost by accident", async ({ adminPage: page }) => {
+  await page.goto("/admin/profile");
+  await page.getByLabel("Lokasi").fill("Bandung");
+
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("link", { name: "Keahlian" }).click();
+  await expect(page).toHaveURL(/\/admin\/profile/);
+  await expect(page.getByLabel("Lokasi")).toHaveValue("Bandung");
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("link", { name: "Keahlian" }).click();
+  await expect(page).toHaveURL(/\/admin\/skills/);
+});
+
+test("invalid input is explained next to the field", async ({ adminPage: page }) => {
+  await page.goto("/admin/profile");
+  await page.getByLabel("Email").fill("bukan-email");
+  await page.getByRole("button", { name: "Simpan perubahan" }).click();
+  await expect(page.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("Email")).toHaveAccessibleDescription(/Format email tidak valid/);
+});
+
+test("conversations can be read and deleted", async ({ page, adminPage }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Pertanyaan Anda" }).fill("Apakah bisa cicilan?");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Salin jawaban" })).toBeVisible();
+
+  adminPage.on("dialog", (dialog) => dialog.accept());
+  await adminPage.goto("/admin/chats");
+  await adminPage.getByRole("link", { name: /Apakah bisa cicilan/ }).click();
+  await expect(adminPage.locator("strong", { hasText: "Layanan aktif" })).toBeVisible();
+  await adminPage.getByRole("button", { name: "Hapus percakapan" }).click();
+  await expect(adminPage).toHaveURL(/\/admin\/chats$/);
+  await expect(adminPage.getByText("Belum ada percakapan")).toBeVisible();
+});
+
+test("long lists are split into pages", async ({ adminPage: page }) => {
+  await page.goto("/admin/leads");
+  await expect(page.locator("main h2")).toHaveCount(20);
+  await page.getByRole("button", { name: /berikutnya/i }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(page.locator("main h2")).toHaveCount(3);
+});
+
+test("analytics says when it is switched off", async ({ adminPage: page, mockState }) => {
+  await page.goto("/admin/analytics");
+  await expect(page.getByText("Analitik sedang nonaktif", { exact: false })).toHaveCount(0);
+  await mockState({ analyticsEnabled: false });
+  await page.reload();
+  await expect(page.getByRole("note")).toContainText("ENABLE_ANALYTICS=true");
 });
 
 test("logging out ends the session", async ({ adminPage: page }) => {
