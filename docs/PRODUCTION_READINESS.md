@@ -11,7 +11,18 @@ not in the brief; they are defects discovered during the run.
 
 ## In progress
 
-See the first unchecked item.
+Phase 6. Plan:
+1. Logs: a `slog` handler that adds the request ID from the context and masks
+   personal data; one request line instead of two. The frontend creates the ID in
+   `proxy.ts`, sends it to the API and logs JSON as well.
+2. `/metrics` with the Prometheus client, off until `METRICS_TOKEN` is set.
+3. Tracing with the OpenTelemetry SDK and its standard environment variables:
+   requests, queries, AI calls and jobs. Off without an OTLP endpoint.
+4. Readiness: the database decides; storage and AI provider are checked in the
+   background and reported, because no other instance could do better.
+5. Images: distroless for the API, standalone output for the frontend.
+6. `docker-compose.prod.yml` with TLS, deployment manifests, CD workflow.
+7. A backup and restore drill that runs as a script, then `docs/RUNBOOKS.md`.
 
 ## Phase 0: Green baseline
 
@@ -93,10 +104,10 @@ See the first unchecked item.
 
 ## Phase 5: Internationalization
 
-- [ ] P5-01: i18n framework with `id` default and `en`; all UI strings in message files.
-- [ ] P5-02: Locale-aware dates, numbers and currency.
-- [ ] P5-03: The assistant answers in the visitor's language.
-- [ ] P5-04: Language switcher on the public site and in admin; `hreflang` and localized metadata.
+- [x] P5-01: i18n framework with `id` default and `en`; all UI strings in message files.
+- [x] P5-02: Locale-aware dates, numbers and currency.
+- [x] P5-03: The assistant answers in the visitor's language.
+- [x] P5-04: Language switcher on the public site and in admin; `hreflang` and localized metadata.
 
 ## Phase 6: Observability and operations
 
@@ -202,3 +213,7 @@ One line per completed item: date, commit, how it was verified.
 - 2026-12-24 P4-07 (a621f5b): ADR-016; switching the model asks for a reindex (e2e)
 - 2026-12-24 P4-08 (a621f5b): make eval 11/11 offline; negative tests catch invented prices and missing facts
 - 2026-12-24 P4-09 (a621f5b): repository tests on PostgreSQL with known angles
+- 2026-12-24 P5-01 (05bb6d9): message files compared by tests, no text left in components, every page opened in English by e2e
+- 2026-12-24 P5-02 (05bb6d9): format tests in both languages; screenshots
+- 2026-12-24 P5-03 (20a72f6): prompt, fallback and handler tests; 14 of 14 evaluation cases offline. The language check against a real model needs a key
+- 2026-12-24 P5-04 (05bb6d9): e2e for the switch, hreflang, canonical, sitemap and share image; axe in English
