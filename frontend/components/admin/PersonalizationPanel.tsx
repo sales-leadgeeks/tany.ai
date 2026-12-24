@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import type { ActionResult } from "@/lib/action-result";
 import type { BackgroundJob, Job } from "@/lib/admin-api";
+import { providerLabel } from "@/lib/ai";
 import { translateApiMessage } from "@/lib/api-messages";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import type { PersonalizationSummary } from "@/lib/types/admin";
@@ -104,6 +105,13 @@ export function PersonalizationPanel({ summary, updateWeight, reindex, reset, ge
         </div>
       ) : null}
 
+      {summary.needsReindex && !polling ? (
+        <div role="note" className={`space-y-2 rounded-2xl border p-4 text-sm ${STATUS_TONES.warning}`}>
+          <p className="font-semibold">Data gaya bicara perlu diperbarui.</p>
+          <p>Model embedding yang dipilih belum memproses basis pengetahuan, jadi jawaban belum dipersonalisasi.</p>
+        </div>
+      ) : null}
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Bobot gaya bicara">
           <Field label="Bobot personalisasi" hint="0% memakai gaya umum. 100% meniru gaya di profil dan tulisan Anda sekuat mungkin.">
@@ -126,8 +134,8 @@ export function PersonalizationPanel({ summary, updateWeight, reindex, reset, ge
             <Row label="Jumlah potongan data" value={formatNumber(summary.count)} />
             <Row label="Terakhir diperbarui" value={formatDateTime(summary.lastReindexedAt, "Belum pernah")} />
             <Row label="Terakhir dihapus" value={formatDateTime(summary.lastResetAt, "Belum pernah")} />
-            <Row label="Penyedia embedding" value={summary.provider || "–"} />
-            <Row label="Dimensi vektor" value={formatNumber(summary.dimension)} />
+            <Row label="Penyedia embedding" value={summary.provider ? providerLabel(summary.provider) : "–"} />
+            <Row label="Model embedding" value={summary.model || "–"} />
           </dl>
           <div className="mt-4 flex flex-wrap gap-3">
             <Button onClick={handleReindex} disabled={disabled || busy}>

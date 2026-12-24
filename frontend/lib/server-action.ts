@@ -16,6 +16,8 @@ type RunOptions = {
   /** The change is visible on the public site or in chat answers. */
   changesKnowledge?: boolean;
   message?: string;
+  /** Explains failures that need more than a translation. Null for the rest. */
+  describe?: (error: unknown) => string | null;
 };
 
 /** Runs an API call for a Server Action and turns the outcome into an ActionResult. */
@@ -33,7 +35,7 @@ export async function runAction<T>(task: () => Promise<T>, options: RunOptions):
     const fieldErrors = details
       ? Object.fromEntries(Object.entries(details).map(([field, text]) => [field, translateFieldMessage(text)]))
       : undefined;
-    return { success: false, error: describeError(error, options.fallback), fieldErrors };
+    return { success: false, error: options.describe?.(error) ?? describeError(error, options.fallback), fieldErrors };
   }
   if (options.changesKnowledge) {
     updateTag(KNOWLEDGE_TAG);

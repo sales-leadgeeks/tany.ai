@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { AnalyticsData } from "@/app/admin/analytics/actions";
 import type { ActionResult } from "@/lib/action-result";
 import type { AnalyticsFilter } from "@/lib/admin-api";
+import { providerLabel } from "@/lib/ai";
 import { formatDateTime, formatDay, formatDuration, formatNumber, formatPercent, formatTime } from "@/lib/format";
 import type { AnalyticsEvent } from "@/lib/types/admin";
 
@@ -17,17 +17,12 @@ import { Input } from "../ui/input";
 import { Pagination } from "../ui/pagination";
 import { Select } from "../ui/select";
 import { STATUS_TONES } from "../ui/status-message";
+import { CELL, ChartCard, HEAD, Metric, NO_DATA, TableFrame, TimeSeriesChart } from "./parts";
+import { UsageSection } from "./UsageSection";
 import { buildDailySeries, buildProviderRows, calculateSummaryMetrics, type DailyPoint, type ProviderPoint } from "./utils";
-
-// The chart library is large and only this page needs it.
-const TimeSeriesChart = dynamic(() => import("./TimeSeriesChart"), {
-  ssr: false,
-  loading: () => <div className="h-full animate-pulse rounded-xl bg-muted motion-reduce:animate-none" />,
-});
 
 const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000;
 const REFRESH_FALLBACK_ERROR = "Gagal memuat data analitik.";
-const NO_DATA = "–";
 
 type FilterState = { from: string; to: string; provider: string; source: string; page: number };
 
@@ -137,7 +132,7 @@ export function AnalyticsDashboard({
               <option value="">Semua</option>
               {[...new Set([filters.provider, ...providers.map((row) => row.provider)])].filter(Boolean).map((provider) => (
                 <option key={provider} value={provider}>
-                  {provider}
+                  {providerLabel(provider)}
                 </option>
               ))}
             </Select>
@@ -169,10 +164,10 @@ export function AnalyticsDashboard({
 
       <div className="grid gap-6 xl:grid-cols-3">
         <ChartCard title="Chat per hari" empty={!daily.some((point) => point.totalChats > 0)}>
-          <TimeSeriesChart data={daily} dataKey="totalChats" name="Chat" kind="bar" formatValue={formatNumber} />
+          <TimeSeriesChart data={daily} series={[{ dataKey: "totalChats", name: "Chat" }]} kind="bar" formatValue={formatNumber} wholeNumbers />
         </ChartCard>
         <ChartCard title="Dijawab penyedia AI" empty={!daily.some((point) => point.successRate !== null)}>
-          <TimeSeriesChart data={daily} dataKey="successRate" name="Dijawab penyedia AI" kind="line" formatValue={formatPercent} domain={[0, 1]} />
+          <TimeSeriesChart data={daily} series={[{ dataKey: "successRate", name: "Dijawab penyedia AI" }]} kind="line" formatValue={formatPercent} domain={[0, 1]} />
         </ChartCard>
         <ChartCard
           title="Lead per hari"
@@ -183,12 +178,13 @@ export function AnalyticsDashboard({
             </ButtonLink>
           }
         >
-          <TimeSeriesChart data={daily} dataKey="conversions" name="Lead" kind="bar" formatValue={formatNumber} />
+          <TimeSeriesChart data={daily} series={[{ dataKey: "conversions", name: "Lead" }]} kind="bar" formatValue={formatNumber} wholeNumbers />
         </ChartCard>
       </div>
 
       <DailyTable points={daily} />
       <ProviderTable rows={providers} />
+      {data ? <UsageSection usage={data.usage} from={filters.from} to={filters.to} /> : null}
 
       <Card
         title="Log interaksi"
@@ -205,44 +201,6 @@ export function AnalyticsDashboard({
           </div>
         ) : null}
       </Card>
-    </div>
-  );
-}
-
-function Metric({ label, value, detail }: { label: string; value: string; detail?: string }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="mt-2 text-2xl font-semibold text-foreground">{value}</dd>
-      {detail ? <dd className="mt-1 text-xs text-muted-foreground">{detail}</dd> : null}
-    </div>
-  );
-}
-
-function ChartCard({ title, empty, actions, children }: { title: string; empty: boolean; actions?: ReactNode; children: ReactNode }) {
-  return (
-    <Card title={title} actions={actions}>
-      <div className="h-52 w-full min-w-0">
-        {empty ? (
-          <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
-            Belum ada data untuk rentang ini
-          </div>
-        ) : (
-          children
-        )}
-      </div>
-    </Card>
-  );
-}
-
-const CELL = "px-3 py-2";
-const HEAD = `${CELL} text-left font-semibold text-muted-foreground`;
-
-function TableFrame({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    // Focusable so keyboard users can scroll it sideways on narrow screens.
-    <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <table className="min-w-full text-sm text-foreground">{children}</table>
     </div>
   );
 }
@@ -301,7 +259,7 @@ function ProviderTable({ rows }: { rows: ProviderPoint[] }) {
             {rows.map((row) => (
               <tr key={row.provider}>
                 <th scope="row" className={`${CELL} text-left font-medium`}>
-                  {row.provider}
+                  {providerLabel(row.provider)}
                 </th>
                 <td className={`${CELL} w-1/3 min-w-32`}>
                   <span aria-hidden="true" className="block h-3 rounded-r bg-[var(--chart-1)]" style={{ width: `${Math.max(row.share * 100, 1)}%` }} />
@@ -342,7 +300,7 @@ function EventsTable({ events }: { events: AnalyticsEvent[] }) {
               <td className={`${CELL} whitespace-nowrap`}>{formatDateTime(event.timestamp)}</td>
               <td className={CELL}>{isChat ? "Chat" : event.eventType === "lead" ? "Lead" : event.eventType}</td>
               <td className={CELL}>{event.source}</td>
-              <td className={CELL}>{isChat ? event.provider : NO_DATA}</td>
+              <td className={CELL}>{isChat ? providerLabel(event.provider) : NO_DATA}</td>
               <td className={CELL}>{isChat ? formatDuration(event.durationMs) : NO_DATA}</td>
               <td className={CELL}>
                 <Badge tone={event.success ? "success" : "warning"}>{event.success ? "Berhasil" : "Jawaban cadangan"}</Badge>

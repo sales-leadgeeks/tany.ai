@@ -39,7 +39,7 @@ v2.0.0 is tracked item by item in
 *Focus: Reducing vendor lock-in and supporting local execution.*
 - [x] Introduce pluggable embedding providers (Google, OpenAI, local models).
 - [x] Support additional LLM providers (Anthropic, OpenAI, Ollama for local execution).
-- [ ] Build a model selection UI in the admin settings dashboard.
+- [x] Build a model selection UI in the admin settings dashboard.
 - [x] Implement cost tracking per AI provider API call.
 
 ### v1.7.0 - Internationalization (i18n)

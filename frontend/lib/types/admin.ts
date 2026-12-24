@@ -139,10 +139,83 @@ export type AnalyticsEvent = {
   metadata: Record<string, unknown>;
 };
 
+export type AIEffort = "" | "none" | "low" | "medium" | "high";
+
+export type AIChatSettings = {
+  provider: string;
+  model: string;
+  /** Asked in this order when the provider above fails. */
+  fallbacks: string[];
+  /** Null for the model's own default. */
+  temperature: number | null;
+  maxTokens: number;
+  effort: AIEffort;
+};
+
+export type AISettings = {
+  chat: AIChatSettings;
+  embeddings: { provider: string; model: string };
+};
+
+export type AIProviderInfo = {
+  name: string;
+  configured: boolean;
+  /** Environment variable that makes the provider available. */
+  setting: string;
+  /** Default models; empty for what the provider cannot do. */
+  chatModel: string;
+  embeddingModel: string;
+};
+
+export type AIOverview = {
+  settings: AISettings;
+  providers: AIProviderInfo[];
+  /** Null while the environment variables apply. */
+  updatedAt: string | null;
+  /** Whether embeddings are used at all. */
+  personalization: boolean;
+};
+
+export type AITestResult = {
+  provider: string;
+  model: string;
+  answer: string;
+  finishReason: string;
+  latencyMs: number;
+  promptTokens: number;
+  completionTokens: number;
+  thoughtTokens: number;
+  /** Null when the price of the model is unknown. */
+  costUsd: number | null;
+};
+
+export type AIUsageTotals = {
+  calls: number;
+  failed: number;
+  promptTokens: number;
+  cachedTokens: number;
+  completionTokens: number;
+  thoughtTokens: number;
+  costUsd: number;
+  /** Calls whose price is unknown; costUsd leaves them out. */
+  unpriced: number;
+};
+
+export type AIUsageSummary = {
+  rangeStart: string;
+  rangeEnd: string;
+  totals: AIUsageTotals;
+  models: (AIUsageTotals & { provider: string; model: string; task: "chat" | "embedding" | "test" })[];
+  daily: (AIUsageTotals & { date: string; provider: string })[];
+};
+
 export type PersonalizationSummary = {
   enabled: boolean;
   provider: string;
+  model: string;
   dimension: number;
+  /** The selected model has not processed the knowledge base yet. */
+  needsReindex: boolean;
   count: number;
   weight: number;
   lastReindexedAt?: string;

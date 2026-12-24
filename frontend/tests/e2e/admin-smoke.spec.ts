@@ -126,6 +126,73 @@ test("analytics says when it is switched off", async ({ adminPage: page, mockSta
   await expect(page.getByRole("note")).toContainText("ENABLE_ANALYTICS=true");
 });
 
+test("another AI model can be tested, saved and taken back", async ({ adminPage: page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/admin/ai");
+  await expect(page.getByText("Saat ini memakai pengaturan dari server.")).toBeVisible();
+  await expect(page.getByLabel("Penyedia", { exact: false }).first().locator("option", { hasText: "Ollama" })).toBeDisabled();
+
+  await page.getByRole("combobox", { name: "Penyedia", exact: true }).selectOption("openai");
+  const model = page.getByRole("textbox", { name: "Model", exact: true });
+  await expect(model).toHaveValue("gpt-6-luna");
+  // The selected provider is no backup for itself, the previous one can be.
+  await expect(page.getByRole("switch", { name: /OpenAI/ })).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: /Anthropic/ })).toBeChecked();
+  await expect(page.getByRole("switch", { name: /Gemini/ })).not.toBeChecked();
+
+  // Tests use what is on the page, saved or not.
+  await model.fill("model-salah");
+  await page.getByRole("button", { name: "Kirim uji coba" }).click();
+  await expect(page.getByText("Model tidak ditemukan.")).toContainText("model model-salah not found");
+  await model.fill("gpt-6.2-sol");
+  await page.getByRole("button", { name: "Kirim uji coba" }).click();
+  await expect(page.getByRole("region", { name: "Jawaban uji coba" })).toContainText("Halo! Jawaban contoh");
+  await expect(page.getByText("OpenAI · gpt-6.2-sol")).toContainText("1,2 detik · 75 token");
+
+  await page.getByLabel("Batas token jawaban").fill("10");
+  await page.getByRole("button", { name: "Simpan perubahan" }).click();
+  await expect(page.getByText("Isi angka 256–32768")).toBeVisible();
+  await page.getByLabel("Batas token jawaban").fill("4096");
+  await page.getByRole("button", { name: "Simpan perubahan" }).click();
+  await expect(page.getByText("Pengaturan AI tersimpan dan langsung berlaku.")).toBeVisible();
+  await page.reload();
+  await expect(model).toHaveValue("gpt-6.2-sol");
+  await expect(page.getByLabel("Batas token jawaban")).toHaveValue("4096");
+
+  await page.getByRole("button", { name: "Kembalikan ke bawaan" }).click();
+  await expect(model).toHaveValue("gemini-3.8-flash");
+  await expect(page.getByRole("button", { name: "Kembalikan ke bawaan" })).toHaveCount(0);
+});
+
+test("a new embedding model asks for new personalization data", async ({ adminPage: page }) => {
+  await page.goto("/admin/ai");
+  await page.getByRole("combobox", { name: "Penyedia embedding" }).selectOption("gemini");
+  await expect(page.getByRole("textbox", { name: "Model embedding" })).toHaveValue("gemini-embedding-2");
+  await expect(page.getByRole("note")).toContainText("Data dari model lama tidak bisa dipakai");
+  await page.getByRole("button", { name: "Simpan perubahan" }).click();
+  await expect(page.getByText("Pengaturan AI tersimpan")).toBeVisible();
+
+  await page.getByRole("link", { name: "Personalisasi" }).first().click();
+  await expect(page.getByRole("note")).toContainText("Data gaya bicara perlu diperbarui.");
+  await page.getByRole("button", { name: "Perbarui data" }).click();
+  await expect(page.getByText("Data gaya bicara sudah diperbarui.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("note")).toHaveCount(0);
+});
+
+test("analytics shows what the AI costs", async ({ adminPage: page }) => {
+  await page.goto("/admin/analytics");
+  const usage = page.getByRole("region", { name: "Token dan biaya AI" });
+  await expect(usage.getByText("Perkiraan biaya", { exact: true }).first()).toBeVisible();
+  await expect(usage.getByRole("region", { name: "Pemakaian per model" })).toContainText("gemini-3.8-flash");
+  await expect(usage.getByRole("row", { name: /gemma4/ })).toContainText("Harga tidak diketahui");
+  await usage.getByText("Lihat biaya harian per penyedia").click();
+  await expect(usage.getByRole("region", { name: "Biaya harian per penyedia" }).getByRole("row")).toHaveCount(8);
+
+  await page.getByRole("combobox", { name: "Penyedia AI" }).selectOption("openai");
+  await expect(usage.getByRole("row", { name: /gemini-3.8-flash/ })).toHaveCount(0);
+  await expect(usage.getByRole("row", { name: /gpt-6-luna/ })).toBeVisible();
+});
+
 test("logging out ends the session", async ({ adminPage: page }) => {
   await page.getByRole("button", { name: "Keluar" }).click();
   await expect(page).toHaveURL(/\/login/);

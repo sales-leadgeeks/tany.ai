@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AnalyticsSummary } from "@/lib/types/admin";
 
-import { buildDailySeries, buildProviderRows, calculateSummaryMetrics } from "../analytics/utils";
+import { buildCostSeries, buildDailySeries, buildProviderRows, calculateSummaryMetrics } from "../analytics/utils";
 
 const summary: AnalyticsSummary = {
   enabled: true,
@@ -63,5 +63,31 @@ describe("buildProviderRows", () => {
       ["openai", 0.2],
     ]);
     expect(buildProviderRows(null)).toEqual([]);
+  });
+});
+
+describe("buildCostSeries", () => {
+  const totals = { calls: 1, failed: 0, promptTokens: 0, cachedTokens: 0, completionTokens: 0, thoughtTokens: 0, unpriced: 0 };
+
+  it("has a value for every provider on every day", () => {
+    const usage = {
+      rangeStart: "",
+      rangeEnd: "",
+      totals: { ...totals, costUsd: 0 },
+      models: [],
+      daily: [
+        { ...totals, date: "2026-01-01T00:00:00Z", provider: "openai", costUsd: 1 },
+        { ...totals, date: "2026-01-03T00:00:00Z", provider: "gemini", costUsd: 2 },
+        { ...totals, date: "2026-01-03T00:00:00Z", provider: "openai", costUsd: 3 },
+      ],
+    };
+    expect(buildCostSeries(usage, "2026-01-01", "2026-01-03")).toEqual({
+      providers: ["gemini", "openai"],
+      points: [
+        { date: "2026-01-01", total: 1, calls: 1, costs: { gemini: 0, openai: 1 } },
+        { date: "2026-01-02", total: 0, calls: 0, costs: { gemini: 0, openai: 0 } },
+        { date: "2026-01-03", total: 5, calls: 2, costs: { gemini: 2, openai: 3 } },
+      ],
+    });
   });
 });

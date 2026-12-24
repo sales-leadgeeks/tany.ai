@@ -1,6 +1,11 @@
 import { adminFetch } from "./admin-client";
 import { isApiError } from "./api-client";
 import type {
+  AIChatSettings,
+  AIOverview,
+  AISettings,
+  AITestResult,
+  AIUsageSummary,
   AnalyticsEvent,
   AnalyticsSummary,
   Conversation,
@@ -291,4 +296,30 @@ export async function fetchAnalyticsSummary(params: AnalyticsFilter = {}): Promi
 export async function fetchAnalyticsEvents(params: AnalyticsFilter = {}): Promise<PaginatedResponse<AnalyticsEvent>> {
   const query = buildQuery(params);
   return adminFetch<PaginatedResponse<AnalyticsEvent>>(`/api/admin/analytics/events${query}`);
+}
+
+export async function fetchAIUsage(params: AnalyticsFilter = {}): Promise<AIUsageSummary> {
+  const { from, to, provider } = params;
+  const response = await adminFetch<{ data: AIUsageSummary }>(`/api/admin/analytics/ai-usage${buildQuery({ from, to, provider })}`);
+  return response.data;
+}
+
+export async function fetchAIOverview(): Promise<AIOverview> {
+  const response = await adminFetch<{ data: AIOverview }>("/api/admin/ai/settings");
+  return response.data;
+}
+
+export async function updateAISettings(settings: AISettings): Promise<AIOverview> {
+  const response = await adminFetch<{ data: AIOverview }>("/api/admin/ai/settings", { method: "PUT", body: settings });
+  return response.data;
+}
+
+export async function resetAISettings(): Promise<AIOverview> {
+  const response = await adminFetch<{ data: AIOverview }>("/api/admin/ai/settings", { method: "DELETE" });
+  return response.data;
+}
+
+export async function testAIModel(prompt: string, chat: AIChatSettings): Promise<AITestResult> {
+  const response = await adminFetch<{ data: AITestResult }>("/api/admin/ai/test", { method: "POST", body: { prompt, chat } });
+  return response.data;
 }

@@ -84,6 +84,12 @@ export function formatNumber(value: number): string {
   return numberFormatter.format(value);
 }
 
+/** Costs per call are fractions of a cent, so small amounts keep more digits. */
+export function formatUsd(value: number): string {
+  const digits = value === 0 ? 0 : value < 0.01 ? 5 : value < 1 ? 3 : 2;
+  return `US$${value.toLocaleString("id-ID", { minimumFractionDigits: Math.min(digits, 2), maximumFractionDigits: digits })}`;
+}
+
 export type PriceRangeInput = {
   min?: number | null;
   max?: number | null;

@@ -142,11 +142,16 @@ function createState() {
     personalization: {
       enabled: true,
       provider: "openai",
+      model: "text-embedding-3-large",
       dimension: 1536,
+      needsReindex: false,
       count: 8,
       weight: 0.65,
       lastReindexedAt: new Date(now - DAY_MS).toISOString(),
     },
+    // Null while nothing was saved in the panel.
+    aiSettings: null,
+    aiUpdatedAt: null,
     events: Array.from({ length: 24 }, (_, index) => ({
       id: randomUUID(),
       timestamp: new Date(now - index * 6 * 60 * 60 * 1000).toISOString(),
@@ -465,6 +470,103 @@ function analyticsSummary(query) {
     daily: [...groupBy(events, (event) => event.timestamp.slice(0, 10))]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([day, group]) => ({ date: `${day}T00:00:00Z`, ...aggregate(group) })),
+  };
+}
+
+// --- AI settings and usage ----------------------------------------------------------
+
+const AI_PROVIDERS = [
+  { name: "gemini", configured: true, setting: "GOOGLE_GENAI_API_KEY", chatModel: "gemini-3.8-flash", embeddingModel: "gemini-embedding-2" },
+  { name: "openai", configured: true, setting: "OPENAI_API_KEY", chatModel: "gpt-6-luna", embeddingModel: "text-embedding-3-large" },
+  { name: "anthropic", configured: true, setting: "ANTHROPIC_API_KEY", chatModel: "claude-opus-5-6", embeddingModel: "" },
+  { name: "ollama", configured: false, setting: "OLLAMA_BASE_URL", chatModel: "gemma4", embeddingModel: "embeddinggemma" },
+  { name: "leapcell", configured: false, setting: "LEAPCELL_API_KEY", chatModel: "leapcell", embeddingModel: "" },
+  { name: "mock", configured: true, setting: "", chatModel: "mock", embeddingModel: "" },
+];
+
+const DEFAULT_AI_SETTINGS = {
+  chat: { provider: "gemini", model: "gemini-3.8-flash", fallbacks: ["openai", "anthropic"], temperature: null, maxTokens: 8192, effort: "" },
+  embeddings: { provider: "openai", model: "text-embedding-3-large" },
+};
+
+function aiOverview() {
+  return {
+    settings: state.aiSettings ?? DEFAULT_AI_SETTINGS,
+    providers: AI_PROVIDERS,
+    updatedAt: state.aiUpdatedAt,
+    personalization: state.personalization.enabled,
+  };
+}
+
+function testModel({ prompt, chat }) {
+  if (chat.model.includes("salah")) {
+    throw new HttpError(502, "EXTERNAL_ERROR", "the AI provider did not answer", {
+      reason: `${chat.provider}: ${chat.provider} request failed: status=404`,
+      status: 404,
+      message: `model ${chat.model} not found`,
+    });
+  }
+  return data({
+    provider: chat.provider,
+    model: chat.model,
+    answer: `Halo! Jawaban contoh untuk: ${prompt}`,
+    finishReason: "stop",
+    latencyMs: 1234,
+    promptTokens: 21,
+    completionTokens: 14,
+    thoughtTokens: 40,
+    costUsd: 0.00042,
+  });
+}
+
+const AI_USAGE = [
+  { provider: "gemini", model: "gemini-3.8-flash", task: "chat", price: 0.006 },
+  { provider: "openai", model: "gpt-6-luna", task: "chat", price: 0.0004 },
+  { provider: "openai", model: "text-embedding-3-large", task: "embedding", price: 0.00001 },
+  { provider: "ollama", model: "gemma4", task: "test", price: null },
+];
+
+function usageRow(calls, price) {
+  return {
+    calls,
+    failed: Math.floor(calls / 8),
+    promptTokens: calls * 1800,
+    cachedTokens: calls * 600,
+    completionTokens: calls * 180,
+    thoughtTokens: calls * 90,
+    costUsd: price === null ? 0 : calls * price,
+    unpriced: price === null ? calls : 0,
+  };
+}
+
+function sumUsage(rows) {
+  const total = usageRow(0, 0);
+  for (const row of rows) for (const key of Object.keys(total)) total[key] += row[key];
+  return total;
+}
+
+function aiUsage(query) {
+  const sources = AI_USAGE.filter((item) => !query.get("provider") || item.provider === query.get("provider"));
+  const end = Date.parse(query.get("to") ?? new Date().toISOString().slice(0, 10));
+  const start = Date.parse(query.get("from") ?? new Date(end - 6 * DAY_MS).toISOString());
+  const rows = [];
+  for (let time = start, day = 0; time <= end && day < 366; time += DAY_MS, day++) {
+    for (const [index, item] of sources.entries()) {
+      rows.push({ ...item, date: `${new Date(time).toISOString().slice(0, 10)}T00:00:00Z`, ...usageRow(3 + ((day * 5 + index * 3) % 11), item.price) });
+    }
+  }
+  const pick = (row, keys) => Object.fromEntries(keys.map((key) => [key, row[key]]));
+  return {
+    rangeStart: new Date(start).toISOString(),
+    rangeEnd: new Date(end).toISOString(),
+    totals: sumUsage(rows),
+    models: [...groupBy(rows, (row) => `${row.model} ${row.task}`).values()]
+      .map((group) => ({ ...pick(group[0], ["provider", "model", "task"]), ...sumUsage(group) }))
+      .sort((a, b) => b.costUsd - a.costUsd),
+    daily: [...groupBy(rows, (row) => `${row.date} ${row.provider}`).values()].map((group) => ({
+      ...pick(group[0], ["date", "provider"]),
+      ...sumUsage(group),
+    })),
   };
 }
 
@@ -836,7 +938,7 @@ const routes = [
     "POST",
     "/api/admin/personalization/reindex",
     () => {
-      state.personalization.lastReindexedAt = new Date().toISOString();
+      Object.assign(state.personalization, { count: 8, needsReindex: false, lastReindexedAt: new Date().toISOString() });
       return submitJob("reindex", { indexed: state.personalization.count });
     },
   ],
@@ -867,6 +969,33 @@ const routes = [
     },
   ],
 
+  ["GET", "/api/admin/ai/settings", () => data(aiOverview())],
+  [
+    "PUT",
+    "/api/admin/ai/settings",
+    ({ body }) => {
+      if (!AI_PROVIDERS.find((provider) => provider.name === body.chat.provider)?.configured) {
+        throw new HttpError(400, "VALIDATION_ERROR", "invalid request payload", { "chat.provider": "is not configured" });
+      }
+      const previous = aiOverview().settings.embeddings;
+      if (previous.provider !== body.embeddings.provider || previous.model !== body.embeddings.model) {
+        Object.assign(state.personalization, { ...body.embeddings, count: 0, needsReindex: true });
+      }
+      Object.assign(state, { aiSettings: body, aiUpdatedAt: new Date().toISOString() });
+      return data(aiOverview());
+    },
+  ],
+  [
+    "DELETE",
+    "/api/admin/ai/settings",
+    () => {
+      Object.assign(state, { aiSettings: null, aiUpdatedAt: null });
+      return data(aiOverview());
+    },
+  ],
+  ["POST", "/api/admin/ai/test", ({ body }) => testModel(body)],
+
+  ["GET", "/api/admin/analytics/ai-usage", ({ query }) => data(aiUsage(query))],
   ["GET", "/api/admin/analytics/summary", ({ query }) => data(analyticsSummary(query))],
   ["GET", "/api/admin/analytics/events", ({ query }) => paginate(filterEvents(query), query)],
 

@@ -8,7 +8,7 @@ Modul analytics menyediakan observabilitas real-time untuk performa chat Tany.AI
 /chat request
     │
     ├─ Gin middleware + ChatHandler
-    │   ├─ Generate response via provider (Gemini, Leapcell, Mock)
+    │   ├─ Generate response via AI provider (lihat AI_PROVIDERS.md)
     │   ├─ Persist ke `chat_history`
     │   └─ Record event -> analytics service
     │
@@ -59,6 +59,10 @@ Semua endpoint berada di bawah `/api/admin/analytics` dan membutuhkan autentikas
 - `GET /summary` — ringkasan periode (filter: `from`, `to`, `source`, `provider`).
 - `GET /events` — daftar event granular, mendukung pagination (`page`, `limit`) dan filter `type`.
 - `GET /leads` — alias `events` dengan `event_type = lead`.
+- `GET /ai-usage` — token dan perkiraan biaya panggilan AI per model dan per hari
+  (filter: `from`, `to`, `provider`). Datanya dari tabel `ai_usage` dan tetap dicatat
+  walaupun `ENABLE_ANALYTICS=false`. Harga model dijelaskan di
+  [`AI_PROVIDERS.md`](AI_PROVIDERS.md#costs).
 
 Filter `from` bersifat inklusif dan `to` bersifat eksklusif. Untuk nilai
 date-only seperti `to=2026-08-09`, backend otomatis memakai batas eksklusif
@@ -71,11 +75,14 @@ terautentikasi untuk metrik user.
 
 Halaman `/admin/analytics` menampilkan:
 
-1. **KPI Cards**: total chat, rata-rata latensi, success rate, conversion rate.
-2. **Tren Harian**: line chart (Recharts) untuk volume vs success rate.
-3. **Performa Provider**: pie chart + legenda.
-4. **Lead & Conversion**: bar chart + tabel lead terbaru.
-5. **Log Interaksi**: tabel event chat beserta status provider.
+1. **Ringkasan**: jumlah chat, rata-rata waktu respons, porsi yang dijawab penyedia
+   AI, dan lead.
+2. **Grafik harian** untuk chat, porsi jawaban AI, dan lead, masing-masing dengan
+   tabel angkanya.
+3. **Penyedia AI**: porsi chat, keberhasilan, dan waktu respons per penyedia.
+4. **Token dan biaya AI**: perkiraan biaya per hari dan per penyedia, serta
+   pemakaian per model.
+5. **Log interaksi**.
 
 Filter rentang tanggal, provider, dan sumber tersedia di panel atas. Rentang
 date-only pada dashboard mencakup seluruh hari yang dipilih sebagai tanggal

@@ -10,6 +10,7 @@ const ADMIN_ROUTES = [
   "/admin/leads",
   "/admin/chats",
   "/admin/integrations",
+  "/admin/ai",
   "/admin/personalization",
   "/admin/analytics",
   "/admin/settings",

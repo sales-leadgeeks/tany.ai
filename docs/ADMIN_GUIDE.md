@@ -83,14 +83,28 @@ Perubahan langsung terlihat di situs dan dipakai dalam jawaban berikutnya.
   tekan **Perbarui data**. Rinciannya ada di
   [`AI_PERSONALIZATION_GUIDE.md`](AI_PERSONALIZATION_GUIDE.md).
 
-## 7. Saran
+## 7. Pengaturan AI
+
+- Pilih penyedia dan model yang menjawab pengunjung. Hanya penyedia yang API key-nya
+  sudah diisi pengelola server yang bisa dipilih.
+- Tekan **Kirim uji coba** sebelum menyimpan. Uji coba memakai pengaturan yang
+  sedang tampil dan menunjukkan pesan kesalahan dari penyedia.
+- **Cadangan** menjawab kalau penyedia utama gagal. Pertanyaan pengunjung bisa
+  terkirim ke sana, jadi sebutkan di kebijakan privasi Anda.
+- Perubahan langsung berlaku untuk pertanyaan berikutnya. **Kembalikan ke bawaan**
+  memakai lagi pengaturan dari server.
+- Biaya per hari dan per model ada di **Analitik**. Angkanya perkiraan; tagihan dari
+  penyedia yang berlaku.
+- Penjelasan tiap pilihan ada di [`AI_PROVIDERS.md`](AI_PROVIDERS.md).
+
+## 8. Saran
 
 - Pastikan minimal satu layanan aktif.
 - Tulis deskripsi layanan dengan jelas: asisten AI menjawab hanya dari data ini.
 - Baca **Percakapan** secara berkala. Pertanyaan yang tidak terjawab menunjukkan
   data yang perlu ditambahkan.
 
-## 8. Kalau ada masalah
+## 9. Kalau ada masalah
 
 | Gejala | Penyebab | Solusi |
 | --- | --- | --- |
@@ -100,6 +114,8 @@ Perubahan langsung terlihat di situs dan dipakai dalam jawaban berikutnya.
 | "Host gambar ini tidak diizinkan" | URL gambar dari situs lain | Gunakan tombol **Unggah**. |
 | Hasil sinkronisasi belum tampil di situs | Situs menyimpan salinan data selama 1 menit | Tunggu sebentar, lalu muat ulang. |
 | Analitik menampilkan pemberitahuan nonaktif | Pencatatan dimatikan di server | Minta pengelola server mengatur `ENABLE_ANALYTICS=true`. |
-| Jawaban chat ditandai "mungkin tidak lengkap" | Penyedia AI sedang terganggu | Coba lagi nanti. Kalau sering terjadi, hubungi pengelola server. |
+| Jawaban chat ditandai "mungkin tidak lengkap" | Semua penyedia AI gagal | Buka **Pengaturan AI** dan tekan **Kirim uji coba** untuk melihat penyebabnya. |
+| Jawaban terpotong | Batas token terlalu kecil | Naikkan **Batas token jawaban** di **Pengaturan AI**. |
+| "Data gaya bicara perlu diperbarui" | Model embedding baru diganti | Buka **Personalisasi** dan tekan **Perbarui data**. |
 
 Saat menghubungi pengelola, sertakan waktu kejadian dan kode kesalahan yang tampil.

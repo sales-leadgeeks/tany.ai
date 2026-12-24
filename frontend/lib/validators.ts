@@ -3,7 +3,8 @@ import { z } from "zod";
 const optionalString = (schema: z.ZodString) =>
   z.union([schema, z.literal("")]).transform((value) => (value === "" ? "" : value));
 
-const priceField = (message: string) =>
+/** A number of at least zero, or null when left empty. */
+const optionalNumber = (message: string) =>
   z
     .union([z.string(), z.number(), z.null()])
     .optional()
@@ -51,8 +52,8 @@ export const serviceSchema = z
   .object({
     name: z.string().trim().min(2, "Nama layanan minimal 2 karakter").max(120, "Nama layanan maksimal 120 karakter"),
     description: optionalString(z.string().max(2000, "Deskripsi maksimal 2000 karakter")),
-    price_min: priceField("Harga minimal tidak valid"),
-    price_max: priceField("Harga maksimal tidak valid"),
+    price_min: optionalNumber("Harga minimal tidak valid"),
+    price_max: optionalNumber("Harga maksimal tidak valid"),
     currency: optionalString(z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Gunakan kode tiga huruf, misalnya IDR")),
     duration_label: optionalString(z.string().max(80, "Durasi maksimal 80 karakter")),
     is_active: z.boolean().optional().default(true),
@@ -100,6 +101,40 @@ export const changePasswordSchema = z
     path: ["confirmPassword"],
   });
 
+const aiModel = z
+  .string()
+  .trim()
+  .min(1, "Model wajib diisi")
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/, "Nama model tidak valid");
+
+export const AI_MAX_TOKENS = { min: 256, max: 32_768 };
+const maxTokensMessage = `Isi angka ${AI_MAX_TOKENS.min}–${AI_MAX_TOKENS.max}`;
+
+export const aiChatSchema = z.object({
+  provider: z.string().min(1, "Pilih penyedia"),
+  model: aiModel,
+  fallbacks: z.array(z.string()),
+  temperature: optionalNumber("Isi angka 0–2, atau kosongkan").refine((value) => value === null || value <= 2, "Isi angka 0–2, atau kosongkan"),
+  maxTokens: z.coerce
+    .number(maxTokensMessage)
+    .int(maxTokensMessage)
+    .min(AI_MAX_TOKENS.min, maxTokensMessage)
+    .max(AI_MAX_TOKENS.max, maxTokensMessage),
+  effort: z.enum(["", "none", "low", "medium", "high"]),
+});
+
+export const aiSettingsSchema = z.object({
+  chat: aiChatSchema,
+  embeddings: z.object({ provider: z.string().min(1, "Pilih penyedia"), model: aiModel }),
+});
+
+export const aiTestSchema = z.object({
+  prompt: z.string().trim().min(1, "Pertanyaan wajib diisi").max(2000, "Maksimal 2000 karakter"),
+  chat: aiChatSchema,
+});
+
+export type AISettingsFormInput = z.input<typeof aiSettingsSchema>;
+export type AITestInput = z.input<typeof aiTestSchema>;
 export type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
 export type LeadFormValues = z.infer<typeof leadSchema>;
 export type LoginFormValues = z.infer<typeof loginSchema>;

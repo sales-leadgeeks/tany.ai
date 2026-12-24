@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Bot,
   Brain,
   BriefcaseBusiness,
   FolderKanban,
@@ -32,8 +33,9 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { href: "/admin/leads", label: "Lead", description: "Pesan dari pengunjung yang ingin dihubungi.", icon: Inbox },
   { href: "/admin/chats", label: "Percakapan", description: "Apa yang ditanyakan pengunjung dan jawaban asisten AI.", icon: MessagesSquare },
   { href: "/admin/integrations", label: "Integrasi", description: "Sinkronkan proyek dan artikel dari situs lain ke jawaban asisten AI.", icon: Plug },
+  { href: "/admin/ai", label: "Pengaturan AI", description: "Pilih model yang menjawab pengunjung, atur batasnya, dan uji coba.", icon: Bot },
   { href: "/admin/personalization", label: "Personalisasi", description: "Atur seberapa kuat gaya bicara Anda dipakai dalam jawaban.", icon: Brain },
-  { href: "/admin/analytics", label: "Analitik", description: "Volume chat, waktu respons, dan konversi.", icon: BarChart3 },
+  { href: "/admin/analytics", label: "Analitik", description: "Volume chat, waktu respons, konversi, dan biaya AI.", icon: BarChart3 },
   { href: "/admin/settings", label: "Pengaturan", description: "Password, sesi, dan tampilan.", icon: Settings },
 ];
 

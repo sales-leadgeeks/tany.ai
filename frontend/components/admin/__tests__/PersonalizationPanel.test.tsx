@@ -11,7 +11,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) 
 const baseSummary: PersonalizationSummary = {
   enabled: true,
   provider: "gemini",
-  dimension: 768,
+  model: "gemini-embedding-2",
+  dimension: 1536,
+  needsReindex: false,
   count: 10,
   weight: 0.5,
 };
