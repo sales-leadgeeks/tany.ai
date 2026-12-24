@@ -14,7 +14,7 @@ tany.ai's interface serves two audiences with different goals:
 ### Principles
 
 1. **Clarity over cleverness** — interfaces are immediately understandable.
-2. **Feedback on every action** — optimistic UI, toast notifications, loading skeletons.
+2. **Feedback on every action** — optimistic updates, status messages, loading skeletons.
 3. **Consistency** — all admin pages use the same Component Library patterns.
 4. **Performance** — animations never compromise page load or responsiveness.
 5. **Accessibility** — respect `prefers-reduced-motion`, provide ARIA labels, support keyboard navigation.
@@ -32,27 +32,32 @@ Two Google Fonts loaded via Next.js font optimization in [`app/layout.tsx`](../f
 | Headings / Display | Plus Jakarta Sans | `--font-display` |
 | Body / UI | Inter | `--font-body` |
 
-### Color System (HSL Design Tokens)
+### Color system
 
-Defined in [`globals.css`](../frontend/app/globals.css) using Tailwind CSS v4's `@theme inline` with HSL CSS custom properties:
+HSL tokens in [`globals.css`](../frontend/app/globals.css), mapped to Tailwind
+utilities with `@theme inline`. That file holds the values for both themes; these
+are the roles:
 
-| Token | Light Mode | Dark Mode | Usage |
-|---|---|---|---|
-| `--background` | `0 0% 100%` | `230 35% 8%` | Page background |
-| `--foreground` | `230 35% 10%` | `0 0% 95%` | Primary text |
-| `--card` | `0 0% 100%` | `232 35% 12%` | Card surfaces |
-| `--primary` | `248 72% 60%` | `248 72% 60%` | Indigo — CTAs, links |
-| `--accent` | `188 76% 56%` | `188 76% 56%` | Cyan — secondary actions |
-| `--destructive` | `0 84% 60%` | `0 84% 60%` | Red — danger/delete |
-| `--muted` | `210 15% 95%` | `230 25% 18%` | Subdued backgrounds |
-| `--border` | `210 15% 90%` | `230 25% 22%` | Borders and dividers |
+| Token | Use |
+|---|---|
+| `--background`, `--foreground` | Page and primary text |
+| `--card`, `--popover`, `--muted` | Raised, floating and subdued surfaces |
+| `--muted-foreground` | Secondary text; at least 4.5:1 on every surface above |
+| `--primary` | Filled buttons and the active menu item |
+| `--link` | Indigo text; `--primary` is too light for text in dark mode |
+| `--destructive` | Error text and delete icons |
+| `--border`, `--input` | Dividers; control outlines (at least 3:1) |
+| `--chart-1` … `--chart-3` | Chart series, checked for color-vision deficiencies |
+
+Success, warning and error messages use the pairs in
+[`status-message.tsx`](../frontend/components/admin/ui/status-message.tsx).
 
 ### Theming
 
-- Dark/Light/System mode via `next-themes` with `ThemeProvider`.
-- Theme preference stored in `ta_theme` cookie for SSR consistency.
-- Admin panel has its own `AdminThemeProvider` that syncs with the cookie.
-- Toggled via `ThemeToggle` component in the admin header.
+- Light, dark and system mode with `next-themes`, for the public site and the
+  admin panel alike. `useThemeMode()` in
+  [`theme-provider.tsx`](../frontend/components/theme-provider.tsx) reads and sets it.
+- The choice is also stored in the `ta_theme` cookie, so the server knows it.
 
 ### Iconography
 
@@ -65,29 +70,32 @@ Defined in [`globals.css`](../frontend/app/globals.css) using Tailwind CSS v4's 
 
 ### Homepage (`/`)
 
-Server-rendered page that preloads the knowledge base. Components cascade with scroll-triggered animations:
+A Server Component that loads the knowledge base. Only the chat, the contact form,
+the theme button and the pointer effects ship JavaScript. Sections without data
+are left out.
 
-1. **Hero Section** — Owner's name, title, bio, location badge, active status indicator, and magnetic CTA buttons.
-2. **Chat Widget** ([`ChatWindow`](../frontend/components/chat/ChatWindow.tsx)) — The central interaction. Features:
-   - Personalized introduction snippet built from knowledge base
-   - Quick-reply prompt pills based on available services
-   - Typing indicator (3 pulsing dots)
-   - Knowledge skeleton loading state
-   - Slash commands (`/pricing`, `/lead`, `/timeline`)
-   - Auto-scrolling message container
-3. **Service Grid** ([`ServiceGrid`](../frontend/components/home/ServiceGrid.tsx)) — Service cards with price ranges, wrapped in `TiltCard` for 3D hover effects.
-4. **Portfolio Showcase** ([`PortfolioShowcase`](../frontend/components/home/PortfolioShowcase.tsx)) — Featured project cards with tech stack badges and case study links.
-5. **Contact Panel** ([`ContactPanel`](../frontend/components/home/ContactPanel.tsx)) — Fixed bottom-right widget with email and WhatsApp links (phone numbers auto-normalized to `wa.me` format).
+1. **Header** — name, links to the sections, theme button and a contact button.
+2. **Hero** — name, title, bio, location and the first featured project.
+3. **Chat** ([`ChatWindow`](../frontend/components/chat/ChatWindow.tsx)):
+   - greeting and example questions built from the knowledge base;
+   - answers stream in as a safe Markdown subset ([`Markdown`](../frontend/components/chat/Markdown.tsx)), with a typing indicator, a copy button and a retry after a failure;
+   - quick commands with `/` (`/harga`, `/konsultasi`, `/durasi`);
+   - a history of the visitor's own conversations, in a dialog on small screens.
+4. **Services** and **portfolio** — cards with duration, price and technology.
+5. **Contact** — a form that creates a lead, plus email and WhatsApp buttons.
+6. **Footer** — the same links and contact details.
 
-### Visual Effects
+### Visual effects
 
-| Component | Effect | Disabled When |
+All decoration lives at the end of `globals.css` and is optional. Without
+JavaScript, with reduced motion, or in a browser without scroll-driven
+animations, the content is simply visible.
+
+| Effect | How | Runs when |
 |---|---|---|
-| [`CursorSpotlight`](../frontend/components/ui/CursorSpotlight.tsx) | Dual-ring spotlight following the cursor with scale on hoverable elements | Touch screen, `prefers-reduced-motion`, `pointer: coarse` |
-| [`FloatingAmbientBackground`](../frontend/components/ui/FloatingAmbientBackground.tsx) | Animated gradient orbs floating in the page background | `prefers-reduced-motion` |
-| [`TiltCard`](../frontend/components/ui/TiltCard.tsx) | 3D perspective tilt on hover with dynamic light shine overlay | Mobile, `pointer: coarse` |
-| [`BouncyReveal`](../frontend/components/ui/BouncyReveal.tsx) | Scroll-triggered entrance animations using Framer Motion spring physics | `prefers-reduced-motion` |
-| [`MagneticButton`](../frontend/components/ui/MagneticButton.tsx) | Button subtly attracts toward cursor position on hover | Touch screen |
+| Entrance on scroll (`.reveal`) | CSS `animation-timeline: view()` | No reduced motion, browser support |
+| Drifting background (`.ambient-orb`) | CSS keyframes | Mouse, no reduced motion |
+| Pointer glow, card tilt, button pull | [`PointerEffects`](../frontend/components/ui/PointerEffects.tsx) sets `--px`/`--py`; CSS does the rest | Mouse, no reduced motion |
 
 ---
 
@@ -97,118 +105,73 @@ Server-rendered page that preloads the knowledge base. Components cascade with s
 
 - **Desktop:** Persistent left sidebar (`w-64`) with active state indicator + top header.
 - **Mobile/Tablet:** Top header bar with hamburger menu opening a slide-over drawer.
-- Navigation items defined in `ADMIN_NAV_ITEMS` array.
 - Skip-to-content link for accessibility.
 
-### Admin Pages
+### Admin pages
 
-| Page | Component | Key Interactions |
+Labels, descriptions and page titles come from
+[`admin-nav.ts`](../frontend/lib/admin-nav.ts). The header shows the title once;
+pages do not repeat it.
+
+| Page | Component | Key interactions |
 |---|---|---|
-| Dashboard (`/admin`) | `AdminDashboardPage` | Overview cards with skill/service/project counts |
-| Profile (`/admin/profile`) | `ProfileForm` | React Hook Form + Zod validation, image upload for avatar |
-| Skills (`/admin/skills`) | `SkillsManager` | Inline add, drag-drop reorder, arrow buttons, delete with confirmation |
-| Services (`/admin/services`) | `ServicesManager` | CRUD modal, price min/max, duration, active toggle, drag-drop reorder |
-| Projects (`/admin/projects`) | `ProjectsManager` | CRUD modal, tech stack array, image upload, featured toggle, drag-drop reorder |
-| Integrations (`/admin/integrations`) | `ExternalIntegrationView` | Sync trigger button, item visibility toggles, status indicators |
-| Personalization (`/admin/personalization`) | `PersonalizationPanel` | Weight slider (0–1), embedding stats, reindex/reset actions |
-| Analytics (`/admin/analytics`) | `AnalyticsDashboard` | Recharts (Line, Pie, Bar), time range filters, 5-min auto-refresh |
-| Settings (`/admin/settings`) | `SettingsTheme` | Theme preference (radio selector: light, dark, system) |
+| Dasbor (`/admin`) | `AdminDashboardPage` | Counts, latest leads, top services and projects |
+| Profil | `ProfileForm` | Sticky save bar, unsaved-changes guard, avatar upload |
+| Keahlian, Layanan, Proyek | `SkillsManager`, `ServicesManager`, `ProjectsManager` | Search and filter, inline editor, drag or arrow reorder, switches |
+| Lead | `LeadsList` | Search, pages, CSV export, delete |
+| Percakapan | `ConversationsList` | Search, pages, CSV export, read and delete a conversation |
+| Integrasi | `ExternalIntegrationView` | Sync with progress, search, filter, visibility switches |
+| Personalisasi | `PersonalizationPanel` | Weight slider, reindex, reset |
+| Analitik | `AnalyticsDashboard` | Date, provider and source filters, charts, event log |
+| Pengaturan | `SettingsTheme` | Theme |
+
+While a page loads, a `loading.tsx` skeleton shaped like it is shown. `error.tsx`
+keeps the menu usable when one page fails.
 
 ---
 
 ## 5. Component Library
 
-Located in `components/admin/ui/`:
+`components/admin/ui/` holds the controls for both the admin panel and the public
+site.
 
-### Button
+| Component | Notes |
+|---|---|
+| `Button`, `ButtonLink`, `buttonClass()` | `variant`: primary, secondary, ghost, danger. `size`: sm, md. At least 44 px high on small screens. |
+| `Field` | Connects a label, hint and error to the control inside it. |
+| `Input`, `Textarea`, `Select`, `Switch`, `SearchInput` | Read their id and error state from the surrounding `Field`. |
+| `Card`, `Badge`, `EmptyState`, `Pagination`, `Skeleton` | Layout pieces. |
+| `StatusMessage` | Result of the last action, in a live region that stays mounted. |
 
-```tsx
-<Button variant="primary" size="md">Save</Button>
-```
-
-| Prop | Values | Default |
-|---|---|---|
-| `variant` | `"primary"`, `"secondary"`, `"ghost"`, `"danger"` | `"primary"` |
-| `size` | `"sm"`, `"md"` | `"md"` |
-
-### Input
-
-```tsx
-<Input invalid={!!errors.name} placeholder="Enter name" />
-```
-
-Styled text input with red border in error state via `invalid` prop.
-
-### Textarea
-
-```tsx
-<Textarea invalid={!!errors.bio} rows={4} />
-```
-
-Multi-line input following the same error pattern as `Input`.
-
-### Switch
-
-```tsx
-<Switch checked={isActive} onChange={handleToggle} disabled={isLoading} />
-```
-
-Toggle component for boolean values (service active, item visibility).
-
-### ImageUploader
-
-```tsx
-<ImageUploader value={imageUrl} onChange={setImageUrl} accept="image/*" />
-```
-
-- XHR upload with real-time progress bar.
-- Drag-and-drop file selection.
-- Instant client preview via `URL.createObjectURL`.
-- Error state with retry button.
-- Fallback text input for direct CDN URL entry.
-
-### Toast System
-
-`ToastProvider` context wraps the admin layout. Components call `useToast()` to show auto-dismissing notifications:
-
-```tsx
-const toast = useToast();
-toast({ type: 'success', message: 'Changes saved' });
-```
-
-Types: `success`, `error`, `warning`, `info`.
+Larger building blocks in `components/admin/`: `OrderedTable` (sortable table that
+becomes cards on phones), `SaveBar`, `ListToolbar` (search and CSV export) and
+`ImageUploader` (progress, drag and drop, preview, manual URL).
 
 ---
 
 ## 6. Interaction Patterns
 
-### Drag-and-Drop Reordering
+### Reordering
 
-Implemented with `@dnd-kit/core` and `@dnd-kit/sortable`:
+[`useOrderedList`](../frontend/components/admin/useOrderedList.ts) moves the row at
+once, saves the new order, and restores the old one with an error message when
+saving fails. Reordering is off while a filter hides rows.
 
-1. User drags an item (skill, service, or project).
-2. UI optimistically reorders the list.
-3. Server Action calls the reorder API endpoint.
-4. **On success:** Cache is invalidated; next KB fetch returns updated order.
-5. **On failure:** UI rolls back to previous order; error toast shown.
+### Forms
 
-### Optimistic Updates
+Server Actions run through [`runValidatedAction`](../frontend/lib/server-action.ts):
+validate with Zod, call the API, translate its messages, and refresh the affected
+pages and the cached knowledge base. They return:
 
-All toggle and reorder operations use optimistic UI:
-- Immediate visual feedback before server confirmation.
-- Automatic rollback on API failure.
-- Toast notification explains the failure.
-
-### Form Submission (ActionResult Pattern)
-
-All Server Actions return `ActionResult<T>`:
 ```typescript
-type ActionResult<T> = 
-  | { success: true; data: T }
+type ActionResult<T> =
+  | { success: true; data: T; message?: string }
   | { success: false; error: string; fieldErrors?: Record<string, string> };
 ```
 
-Components render field-level errors from `fieldErrors` and general errors from `error`.
+Field errors appear next to their field, general errors in a `StatusMessage`. Long
+forms ask before unsaved changes are lost
+([`useUnsavedChanges`](../frontend/components/admin/useUnsavedChanges.ts)).
 
 ### Background Job Status
 
@@ -222,63 +185,47 @@ Long-running operations (reindex, sync) return a `jobId`. The UI polls `GET /api
 - **Grid adaptation:** `sm:grid-cols-2`, `lg:grid-cols-3`, `xl:grid-cols-4`.
 - **Admin sidebar:** Collapses into a drawer on `< lg` screens.
 - **Chat widget:** Adapts fluidly from full-width mobile to constrained desktop panel.
-- **Touch targets:** All interactive elements sized ≥ 44px for touch accessibility.
+- **Touch targets:** buttons and fields are at least 44 px high on small screens.
 
 ---
 
 ## 8. Accessibility
 
+The Playwright suite runs axe on every route in four variants (desktop and phone,
+light and dark) and fails on any serious or critical problem.
+
 | Area | Implementation |
 |---|---|
-| Skip Navigation | `<a href="#admin-main" className="sr-only focus:not-sr-only...">` |
-| ARIA | `aria-label`, `role="alert"`, `aria-live="polite"` on dynamic content |
-| Reduced Motion | Framer Motion's `useReducedMotion()` disables heavy animations |
-| Pointer Detection | `(pointer: coarse)` media query disables 3D tilt and cursor spotlight on touch |
-| Keyboard | Full keyboard navigation support for admin forms and navigation |
-| Contrast | High contrast text maintained across both light and dark themes |
-| CSP | Cryptographic nonces for script security via middleware |
+| Skip link | First element on the public page and in the admin layout |
+| Announcements | Live regions stay mounted; a chat answer is announced once, when complete |
+| Dialogs | Focus stays inside, Escape closes, focus returns to the trigger |
+| Reordering | Arrow buttons as well as drag and drop, both with a keyboard |
+| Motion | See the visual effects above |
 
 ---
 
 ## 9. CSS Architecture
 
-### Tailwind CSS v4
+Tailwind CSS v4 utilities plus the tokens in `globals.css`; `clsx` for conditional
+classes. Element defaults belong in `@layer base`: a rule outside a layer
+overrides every utility.
 
-Configured in `globals.css` using the new v4 syntax:
-
-```css
-@import "tailwindcss";
-
-@theme inline {
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  /* ... token mapping ... */
-}
-```
-
-### Glassmorphism Classes
-
-- `.surface-card` — Glassmorphic card: `backdrop-filter: blur(18px)` with linear gradient from `--card-glass`.
-- `.btn-accent` — Linear gradient button from indigo → cyan with glowing drop-shadow.
-- `.text-gradient` — Gradient text via `background-clip: text`.
-
-### Utility Usage
-
-- `clsx` for conditional class composition.
-- No CSS modules or styled-components — everything is Tailwind utilities + CSS custom properties.
-- PostCSS via `@tailwindcss/postcss` plugin.
+- `.bg-app` — page background gradient.
+- `.btn-accent` — call-to-action gradient, dark enough for white text.
 
 ---
 
 ## 10. Data Visualization
 
-The Analytics Dashboard uses **Recharts 3.3** with these chart types:
+The analytics page uses Recharts. Each chart has one measure, one axis and one
+color, and a table below holds the exact numbers.
 
-| Chart | Purpose | Data Source |
-|---|---|---|
-| LineChart | Daily chat volume vs. success rate over time | `analytics/summary` |
-| PieChart | Usage and success breakdown by AI provider | `analytics/summary` |
-| BarChart | Daily conversion and lead counts | `analytics/leads` |
+| Chart | Purpose |
+|---|---|
+| Bars | Chats per day |
+| Line | Share of chats answered by the AI provider, per day |
+| Bars | Leads per day |
+| Table with bars | Chats, success and response time per provider |
 
 Formatting utilities in `analytics/utils.ts` handle latency display (ms → s), percentage formatting, and date formatting.
 

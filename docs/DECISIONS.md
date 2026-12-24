@@ -18,3 +18,13 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-24 | `docs/ADRs.md` numbers win when merging the two ADR sets. | Keep the numbers of `docs/ADR/`. | The README linked to `ADRs.md`; the other set was linked from nowhere. |
 | 2026-12-24 | Remove the root `.env.example`. | Extend it. | It was a stale subset. Compose uses `backend/.env.example`. |
 | 2026-12-24 | The example configuration uses the mock AI provider. | Default to Gemini with a placeholder key. | A placeholder key makes every chat fail on a fresh clone. |
+| 2026-12-24 | Conversations belong to a random visitor token ([ADR 013](ADR/013-visitor-owned-conversations.md)). | Signed cookies; accounts for visitors. | See the ADR. |
+| 2026-12-24 | A small Markdown renderer for chat answers instead of a library. | `react-markdown` with a sanitizer. | About 200 lines that only create React elements, so there is no HTML path to sanitize, and nothing extra to download on the public page. |
+| 2026-12-24 | Remove framer-motion; animate with CSS. | Keep it and patch the server-rendered `opacity: 0`. | Content was invisible without JavaScript, and the library was the largest part of the public bundle for effects CSS can do. |
+| 2026-12-24 | Replace the floating contact widget with a contact section, header button and footer. | Keep the widget too. | It covered content and was missing on phones, where most visitors are. |
+| 2026-12-24 | The contact form posts from the browser to the API, not through a Server Action. | Server Action that forwards the client address. | The API limits per address. Behind a hosted frontend all requests would share one. |
+| 2026-12-24 | Cache the knowledge base in Next.js for 60 seconds, expired at once by admin edits. | Fetch it on every page view. | Every view counted against the API's own rate limit (30 per 5 minutes per address), so a modest number of visitors broke the home page. |
+| 2026-12-24 | No `loading.tsx` for `/`. | A skeleton like in the admin panel. | A streamed page needs JavaScript to replace the skeleton, and the public page must work without it. |
+| 2026-12-24 | `middleware.ts` becomes `proxy.ts`. | Keep the old name. | Next.js 16 deprecates it; the behaviour is the same. |
+| 2026-12-24 | The analytics page links to the Lead page instead of listing lead events. | Keep both lists. | Lead events hold no contact details, so the table was of no use. |
+| 2026-12-24 | The sample profile and projects have no image URLs. | Host sample images. | The old URLs returned HTTP 400 on every fresh install. Initials are shown instead. |

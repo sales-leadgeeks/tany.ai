@@ -1,67 +1,101 @@
 # Panduan Admin tany.ai
 
-Panduan ini ditujukan untuk operator non-developer yang mengelola knowledge base tany.ai sebelum rilis v1.0.0. Semua langkah mengacu pada panel admin bawaan (`/admin`).
+Untuk operator non-developer yang mengelola isi situs dan jawaban asisten AI
+lewat panel admin (`/admin`).
 
-## 1. Masuk ke Panel Admin
-1. Buka `https://tanyai.app/login` (atau URL staging Anda).
-2. Masukkan email dan password yang diberikan saat provisioning. Seeder tidak menyediakan kredensial default.
-3. Setelah berhasil login, Anda akan diarahkan ke dashboard admin. Middleware akan mengarahkan ulang ke halaman login jika token hilang atau kadaluarsa, dan ke halaman 403 bila akun tidak memiliki role `admin`.
+## 1. Masuk
 
-## 2. Ringkasan Dashboard
-- Halaman `/admin` menampilkan status singkat knowledge base (profil terkahir diperbarui, jumlah layanan aktif, proyek featured, dsb.). Komponen sidebar mengingatkan bahwa seluruh data di panel menjadi sumber jawaban AI.
-- Setiap modul (Profil, Skills, Services, Projects) dapat diakses melalui menu di sisi kiri.
+1. Buka `/login` di situs Anda, lalu masukkan email dan password yang diberikan
+   saat instalasi. Tidak ada akun bawaan.
+2. Ikon mata menampilkan password yang diketik.
+3. Kalau Anda membuka halaman admin sebelum masuk, Anda dikembalikan ke halaman
+   itu setelah berhasil masuk.
 
-## 3. Mengelola Profil & Kontak
-1. Masuk ke `/admin/profile`.
-2. Lengkapi nama, jabatan, bio singkat, email, telepon, lokasi, dan URL avatar.
-3. Klik **Simpan perubahan**. Form memvalidasi input menggunakan skema Zod dan menampilkan pesan sukses atau error per-field jika ada kendala.
-4. Avatar dapat diisi dengan menempelkan URL HTTPS dari storage/CDN yang diizinkan atau melalui uploader bawaan (lihat bagian Upload di bawah). URL ke host lain akan ditolak backend.
+Sesi yang berakhir membawa Anda kembali ke halaman login. Akun tanpa peran admin
+melihat halaman "Akses ditolak".
 
-## 4. Mengelola Skills
-1. Masuk ke `/admin/skills`.
-2. Tambahkan skill baru via field input lalu tekan **Tambah**.
-3. Gunakan tombol panah/drag & drop untuk mengatur urutan prioritas. Urutan paling atas akan muncul lebih dulu di prompt AI.
-4. Tekan ikon hapus untuk menghilangkan skill. Konfirmasi dialog akan muncul sebelum data dihapus.
+## 2. Menu
 
-## 5. Mengelola Services
-1. Masuk ke `/admin/services` lalu klik **Tambah Layanan**.
-2. Isi nama, durasi, deskripsi singkat, harga minimum/maksimum, dan mata uang. Toggle **Aktif** menentukan apakah layanan tampil di knowledge base publik.
-3. Setelah tersimpan, layanan baru muncul di tabel. Gunakan tombol drag untuk mengatur urutan; perubahan akan tersimpan otomatis ke backend dan memicu invalidasi cache knowledge base.
-4. Toggle status layanan untuk menyembunyikan/menampilkan di chat publik. Endpoint backend hanya mengembalikan layanan `is_active = TRUE`, jadi pastikan minimal satu layanan aktif agar snippet chat tetap informatif.
+| Menu | Isi |
+| --- | --- |
+| Dasbor | Jumlah data, lead terbaru, layanan dan proyek teratas |
+| Profil | Nama, jabatan, bio, kontak, dan foto |
+| Keahlian | Daftar keahlian sesuai prioritas |
+| Layanan | Nama, deskripsi, harga, durasi, dan status tayang |
+| Proyek | Portofolio, termasuk proyek unggulan |
+| Lead | Pesan dari formulir kontak |
+| Percakapan | Pertanyaan pengunjung dan jawaban asisten AI |
+| Integrasi | Konten yang diambil dari situs lain |
+| Personalisasi | Seberapa kuat gaya bicara Anda dipakai dalam jawaban |
+| Analitik | Jumlah chat, waktu respons, dan lead per hari |
+| Pengaturan | Tema terang, gelap, atau mengikuti sistem |
 
-Jika request reorder gagal, UI mengembalikan daftar ke urutan sebelumnya dan
-menampilkan error. Jangan menganggap urutan optimistis sudah tersimpan sampai
-request berhasil.
+## 3. Mengubah data
 
-## 6. Mengelola Projects
-1. Masuk ke `/admin/projects`.
-2. Klik **Tambah Proyek** untuk membuka editor baru, lengkapi judul, deskripsi, kategori, URL, serta tech stack (bisa menambah banyak item).
-3. Gunakan toggle **Featured** agar proyek muncul di highlight chat & landing page terlebih dahulu.
-4. Seret baris tabel untuk mengatur urutan tampilan; gunakan tombol **Edit** atau **Hapus** sesuai kebutuhan.
+**Profil.** Ubah isian, lalu tekan **Simpan perubahan** di bilah bawah. Isian yang
+salah ditandai dengan penjelasannya. Kalau Anda meninggalkan halaman sebelum
+menyimpan, panel meminta konfirmasi. Email dan telepon tampil di situs publik;
+nomor telepon dipakai untuk tombol WhatsApp.
 
-## 7. Upload Avatar & Gambar Proyek
-- Komponen **ImageUploader** menerima file drag & drop atau klik untuk memilih file. Setelah upload berhasil, field otomatis terisi dengan URL publik storage.
-- Backend membatasi ukuran file (`UPLOAD_MAX_MB`, default 5MB), memverifikasi MIME dan mendukung JPEG/PNG/WebP/SVG (SVG harus diaktifkan eksplisit). Payload disanitasi agar bebas script sebelum disimpan.
-- Untuk CDN avatar custom, operator deployment harus menambahkan hostname ke `AVATAR_ALLOWED_HOSTS` backend dan environment build Next.js. Allowlist membandingkan scheme/host/port secara exact; gunakan HTTPS dan jangan masukkan endpoint storage internal.
-- Jika upload gagal, periksa pesan error pada panel. Log API juga menuliskan metadata (mime, size, key, latency) untuk debugging.
+**Keahlian, Layanan, dan Proyek** bekerja dengan cara yang sama:
 
-## 8. Best Practice Operasional
-- **Jangan menonaktifkan semua layanan**: chat snippet hanya menampilkan layanan aktif. Minimal satu layanan harus aktif agar calon klien mendapat konteks.
-- **Gunakan urutan untuk prioritas**: layanan & proyek dengan urutan lebih rendah muncul lebih awal di prompt. Manfaatkan drag & drop setelah mengisi data baru.
-- **Perhatikan rate limit**: login dan upload dibatasi per menit. Jika menemukan pesan error `too many requests`, tunggu beberapa detik sebelum mencoba lagi.
-- **Gunakan bahasa profesional**: semua teks yang diisikan akan muncul dalam jawaban AI tanpa modifikasi tambahan.
-- **Hormati preferensi reduced motion**: animasi berat pada kartu, cursor spotlight, tilt, dan efek magnetik otomatis dikurangi atau dinonaktifkan pada perangkat mobile/pointer kasar serta ketika pengguna memilih reduced motion.
-- **Visibilitas item eksternal**: toggle hide bersifat manual. Sync berikutnya mempertahankan nilai visibility tersebut, sehingga item yang disembunyikan tidak muncul kembali hanya karena konten disinkronkan.
+- **Cari dan saring** dengan kotak di atas daftar.
+- **Tambah** dengan tombol di kanan atas; ubah atau hapus dengan ikon di tiap baris.
+- **Urutkan** dengan menyeret gagang di kiri atau dengan tombol panah. Urutan
+  langsung disimpan. Kalau gagal, urutan lama kembali dan pesan kesalahan muncul.
+  Kosongkan pencarian dulu, karena urutan tidak bisa diubah selama daftar disaring.
+- **Sakelar** pada Layanan menentukan apakah layanan tampil di situs dan dipakai
+  asisten AI. Sakelar pada Proyek menjadikannya proyek unggulan, yang tampil lebih
+  dulu.
 
-## 9. Troubleshooting Umum
+Perubahan langsung terlihat di situs dan dipakai dalam jawaban berikutnya.
+
+## 4. Gambar
+
+- Seret file ke area gambar atau tekan **Unggah**. Gambar baru dipakai setelah
+  formulir disimpan.
+- Format JPG, PNG, atau WebP, maksimal 5 MB (diatur lewat `UPLOAD_MAX_MB`).
+- Anda juga bisa menempelkan URL HTTPS, asalkan host-nya diizinkan oleh pengelola
+  server (`AVATAR_ALLOWED_HOSTS`).
+- Tanpa foto, atau kalau foto gagal dimuat, situs menampilkan inisial nama Anda.
+
+## 5. Lead dan percakapan
+
+- Keduanya bisa dicari. **Unduh CSV** menyimpan semua hasil pencarian, bukan hanya
+  halaman yang terlihat. File bisa dibuka di Excel atau Google Sheets; waktunya
+  dalam UTC.
+- Isinya data pribadi pengunjung. Simpan file CSV di tempat yang aman dan hapus
+  setelah selesai dipakai.
+- Hapus lead atau percakapan kalau pengunjung memintanya. Data lama juga terhapus
+  otomatis; lihat [`DATA-PRIVACY.md`](DATA-PRIVACY.md).
+
+## 6. Integrasi dan personalisasi
+
+- **Sinkron sekarang** berjalan di latar belakang dan menampilkan hasilnya setelah
+  selesai. Sinkronisasi dan pembaruan data gaya bicara tidak bisa berjalan
+  bersamaan.
+- Konten yang disembunyikan tetap tersembunyi setelah sinkronisasi berikutnya.
+- Setelah banyak mengubah profil, layanan, atau proyek, buka **Personalisasi** dan
+  tekan **Perbarui data**. Rinciannya ada di
+  [`AI_PERSONALIZATION_GUIDE.md`](AI_PERSONALIZATION_GUIDE.md).
+
+## 7. Saran
+
+- Pastikan minimal satu layanan aktif.
+- Tulis deskripsi layanan dengan jelas: asisten AI menjawab hanya dari data ini.
+- Baca **Percakapan** secara berkala. Pertanyaan yang tidak terjawab menunjukkan
+  data yang perlu ditambahkan.
+
+## 8. Kalau ada masalah
+
 | Gejala | Penyebab | Solusi |
 | --- | --- | --- |
-| Upload gagal dengan pesan `unsupported media type` | Tipe file tidak ada di whitelist atau SVG belum diizinkan | Pastikan file JPEG/PNG/WebP, atau aktifkan `ALLOW_SVG=true` di environment backend jika perlu. |
-| Mendapat `Sesi berakhir` saat berpindah halaman admin | JWT access token kadaluarsa atau tidak valid | Login ulang. Middleware otomatis menghapus cookie dan mengarahkan ke halaman login ketika token invalid. |
-| Chat publik belum menampilkan perubahan terbaru | Cache knowledge base masih dalam TTL | Tunggu ±1 menit atau lakukan perubahan tambahan (misal update layanan) untuk memicu invalidasi manual. |
-| Login ditolak meski kredensial benar | Rate limit login tercapai (5/min default) | Tunggu 1-2 menit sebelum mencoba kembali atau tingkatkan nilai `LOGIN_RATE_LIMIT_PER_MIN` jika diperlukan di lingkungan staging. |
-| Reorder kembali ke urutan lama | Request reorder gagal atau ditolak | Periksa error API dan coba lagi. UI sengaja melakukan rollback agar tampilan tidak mengklaim perubahan yang belum tersimpan. |
-| Avatar ditolak | Host bukan allowlist HTTPS | Gunakan uploader atau tambahkan hostname CDN publik ke `AVATAR_ALLOWED_HOSTS` dan konfigurasi build frontend, lalu deploy ulang. |
-| Sync/reindex menampilkan job berjalan | Operasi panjang diproses di background | Buka status job melalui `GET /api/admin/jobs/{id}`. Tunggu hingga `succeeded`/`failed`; sync dan reindex tidak dapat berjalan bersamaan. |
+| "Tipe file ini tidak didukung" | File bukan JPG, PNG, atau WebP | Ubah formatnya. SVG hanya diterima kalau server mengizinkannya. |
+| "Terlalu banyak percobaan masuk" | Batas percobaan login tercapai | Tunggu beberapa menit. |
+| "Sesi Anda sudah berakhir" | Sesi kedaluwarsa | Masuk lagi. |
+| "Host gambar ini tidak diizinkan" | URL gambar dari situs lain | Gunakan tombol **Unggah**. |
+| Hasil sinkronisasi belum tampil di situs | Situs menyimpan salinan data selama 1 menit | Tunggu sebentar, lalu muat ulang. |
+| Analitik menampilkan pemberitahuan nonaktif | Pencatatan dimatikan di server | Minta pengelola server mengatur `ENABLE_ANALYTICS=true`. |
+| Jawaban chat ditandai "mungkin tidak lengkap" | Penyedia AI sedang terganggu | Coba lagi nanti. Kalau sering terjadi, hubungi pengelola server. |
 
-Jika kendala berlanjut, hubungi tim developer dengan menyertakan timestamp, endpoint, dan payload yang digunakan agar dapat ditelusuri melalui log JSON backend.
+Saat menghubungi pengelola, sertakan waktu kejadian dan kode kesalahan yang tampil.

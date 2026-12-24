@@ -119,14 +119,14 @@ The frontend is a Next.js App Router application providing both the public portf
 ### Pages (App Router)
 - `/`: Public homepage (Knowledge base, chat widget, portfolio, services, contact).
 - `/login`: Admin login interface.
-- `/admin/*`: Protected dashboard pages for Profile, Skills, Services, Projects, Integrations, Personalization, Analytics, and Settings.
+- `/admin/*`: Protected dashboard pages for Profile, Skills, Services, Projects, Leads, Conversations, Integrations, Personalization, Analytics, and Settings.
 
 ### Component Library
 Organized cleanly into domain-specific components:
 - **Admin:** Management forms, dashboards, and configuration panels.
 - **Chat:** Chat window and bubbles.
 - **Home:** Portfolio showcase and service grids.
-- **UI:** Reusable stylized components like TiltCard, BouncyReveal, MagneticButton, etc.
+- **UI:** Decoration of the public page. Shared controls live in `components/admin/ui`.
 
 ### API Integration & Auth Flow
 API calls are managed through domain-specific clients (`admin-api.ts`, `auth-api.ts`, etc.) using a base fetch wrapper (`api-client.ts`) that handles token injection. Zod schemas validate form inputs.

@@ -16,7 +16,7 @@ Welcome, AI Coding Assistant! This document provides crucial context and guideli
 
 - **Backend:** Go 1.27, Gin framework, sqlx
 - **Database:** PostgreSQL with `pgvector`
-- **Frontend:** Next.js 16, React 19, Tailwind CSS v4, framer-motion
+- **Frontend:** Next.js 16, React 19, Tailwind CSS v4 (animations are plain CSS)
 - **Language:** TypeScript (for frontend)
 
 ## 3. Development Commands
@@ -58,8 +58,10 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
   - Standard client in `lib/api-client.ts` with automatic token refresh.
   - Server-side API client in `lib/api-client-server.ts`.
   - Admin API functions in `lib/admin-api.ts`.
+- **Mutations:** Server Actions go through `runAction` / `runValidatedAction` in `lib/server-action.ts`. Set `changesKnowledge` when the change is visible to the public.
 - **Validation:** Forms and payloads are validated using Zod schemas in `lib/validators.ts`.
-- **Notifications:** Toast notifications are triggered via the `ToastProvider` context.
+- **CSS:** Element defaults go in `@layer base` in `globals.css`; an unlayered rule overrides every Tailwind utility.
+- **Notifications:** Results of an action appear in a `StatusMessage` next to the form; `ToastProvider` is for results without a place on the page.
 - **Interactivity:** Drag-and-drop functionality implemented with `@dnd-kit`.
 
 ## 6. Testing
@@ -74,7 +76,7 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
 - `backend/internal/server/server.go` — all route registration and DI
 - `backend/internal/config/env.go` — all configuration
 - `backend/internal/retention/retention.go` — what is deleted and when
-- `frontend/middleware.ts` — auth enforcement and security headers
+- `frontend/proxy.ts` — auth enforcement, session refresh and Content Security Policy
 - `frontend/app/page.tsx` — public landing page
 - `frontend/app/admin/layout.tsx` — admin shell
 

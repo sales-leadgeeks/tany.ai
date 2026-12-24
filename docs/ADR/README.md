@@ -18,6 +18,7 @@ reversible choices go in [`../DECISIONS.md`](../DECISIONS.md).
 | [010](010-openai-embeddings.md) | OpenAI Embeddings for Personalization | Accepted |
 | [011](011-application-rate-limiting.md) | Rate Limiting at Application Level | Accepted |
 | [012](012-in-process-background-jobs.md) | Background Jobs with Single-Instance Constraint | Accepted |
+| [013](013-visitor-owned-conversations.md) | Visitor-Owned Conversations | Accepted |
 
 ## Template
 

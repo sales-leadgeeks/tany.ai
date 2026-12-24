@@ -18,8 +18,22 @@ tagged.
   export and delete leads and visitor conversations.
 - Visitors see the list of their own conversations. Each belongs to a random
   token kept in the browser.
+- Public site: header, contact form, footer, page metadata, share image, sitemap,
+  robots file and structured data.
+- Chat: formatted answers, a typing indicator, a copy button, and a retry that does
+  not repeat the question.
+- Admin: Lead and Percakapan pages with search and CSV export; search and filters on
+  every list; a guard and a sticky bar for unsaved changes; loading and error
+  states per page; a notice when analytics is off.
+- Signing in returns to the page that was asked for, and the password can be shown.
+- axe accessibility checks on every route, on desktop and phone, light and dark.
 
 ### Changed
+- One admin header, one set of controls and consistent Indonesian copy.
+- Animations are plain CSS. `framer-motion` is gone, and the page is complete
+  without JavaScript or with reduced motion.
+- The web server caches the knowledge base for a minute
+  (`KNOWLEDGE_CACHE_SECONDS`); admin edits still show at once.
 - When the AI provider fails, the chat answers from the knowledge base instead of
   only apologizing, and marks the response with `fallback`.
 - The backend needs Go 1.27; the frontend uses Next.js 16.5 and zod 4.
@@ -30,6 +44,10 @@ tagged.
 - One PRD, one set of decision records and one deployment guide.
 
 ### Fixed
+- Base styles no longer override utility classes, which gave link buttons dark text
+  on purple and hid the red outline of invalid fields.
+- A strict Content Security Policy now covers every page, including the login page.
+- Dates no longer differ between the server and the browser.
 - The assistant knows the whole knowledge base. The prompt used to carry one
   service and one project for most questions.
 - Restoring a conversation shows it again: `GET /api/v1/chats/{id}/messages`
