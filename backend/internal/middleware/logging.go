@@ -24,7 +24,7 @@ func JSONLogger(route string) gin.HandlerFunc {
 			"status", c.Writer.Status(),
 			"method", c.Request.Method,
 			"path", path,
-			"ip", c.ClientIP(),
+			"client_net", maskIP(c.ClientIP()),
 			"latency_ms", time.Since(start).Milliseconds(),
 			"user_agent", c.Request.UserAgent(),
 			"cache_hit", valueOrNil(c, "kb_cache_hit"),

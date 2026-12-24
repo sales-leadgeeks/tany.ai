@@ -213,7 +213,6 @@ func (h *ChatHandler) HandleChat(c *gin.Context) {
 		metadata := models.JSONB{
 			"cache_hit":       cacheHit,
 			"question_length": len([]rune(payload.Question)),
-			"ip":              c.ClientIP(),
 		}
 		if payload.ChatID != "" {
 			metadata["session_chat_id"] = payload.ChatID
@@ -486,7 +485,6 @@ func (h *ChatHandler) HandleChatStream(c *gin.Context) {
 		metadata := models.JSONB{
 			"cache_hit":       cacheHit,
 			"question_length": len([]rune(payload.Question)),
-			"ip":              c.ClientIP(),
 			"streamed":        ok,
 		}
 		if payload.ChatID != "" {

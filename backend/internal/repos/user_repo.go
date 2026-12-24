@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -19,7 +18,6 @@ type UserRepository interface {
 	FindRefreshTokenByHash(ctx context.Context, hash string) (models.RefreshToken, error)
 	RevokeRefreshToken(ctx context.Context, id uuid.UUID) (bool, error)
 	RevokeRefreshTokenByHash(ctx context.Context, hash string) error
-	DeleteExpiredRefreshTokens(ctx context.Context, before time.Time) (int64, error)
 }
 
 // NewUserRepository constructs a SQL-backed user repository.
@@ -116,17 +114,4 @@ func (r *userRepository) RevokeRefreshTokenByHash(ctx context.Context, hash stri
 	const query = `UPDATE refresh_tokens SET revoked = TRUE WHERE token_hash = $1`
 	_, err := r.db.ExecContext(ctx, query, hash)
 	return err
-}
-
-func (r *userRepository) DeleteExpiredRefreshTokens(ctx context.Context, before time.Time) (int64, error) {
-	const query = `DELETE FROM refresh_tokens WHERE expires_at <= $1`
-	res, err := r.db.ExecContext(ctx, query, before)
-	if err != nil {
-		return 0, err
-	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	return affected, nil
 }

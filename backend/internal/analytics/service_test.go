@@ -51,14 +51,9 @@ func (s *stubRepository) UpsertSummary(ctx context.Context, date time.Time) erro
 	return nil
 }
 
-func (s *stubRepository) DeleteBefore(ctx context.Context, cutoff time.Time) error {
-	s.deletedBefore = cutoff
-	return nil
-}
-
 func TestRecordChatDisabled(t *testing.T) {
 	repo := &stubRepository{}
-	service := NewService(repo, 30, false)
+	service := NewService(repo, false)
 	err := service.RecordChat(context.Background(), RecordChatInput{})
 	if err == nil || err != ErrAnalyticsDisabled {
 		t.Fatalf("expected ErrAnalyticsDisabled, got %v", err)
@@ -70,7 +65,7 @@ func TestRecordChatDisabled(t *testing.T) {
 
 func TestRecordChatInsertsEventAndSummary(t *testing.T) {
 	repo := &stubRepository{}
-	service := NewService(repo, 30, true)
+	service := NewService(repo, true)
 	chatID := uuid.New()
 	err := service.RecordChat(context.Background(), RecordChatInput{
 		Timestamp: time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC),
@@ -131,7 +126,7 @@ func TestSummaryUsesRepositoryAggregates(t *testing.T) {
 			Conversions:       2,
 		}},
 	}
-	service := NewService(repo, 30, true)
+	service := NewService(repo, true)
 	summary, err := service.Summary(context.Background(), RangeFilter{})
 	if err != nil {
 		t.Fatalf("summary: %v", err)
@@ -151,26 +146,12 @@ func TestEventsEnforcesLimit(t *testing.T) {
 	repo := &stubRepository{
 		events: []models.AnalyticsEvent{},
 	}
-	service := NewService(repo, 30, true)
+	service := NewService(repo, true)
 	_, err := service.Events(context.Background(), EventFilter{Limit: 2000})
 	if err != nil {
 		t.Fatalf("events: %v", err)
 	}
 	if repo.lastEventFilter.Limit != 100 {
 		t.Fatalf("expected limit to be capped to 100, got %d", repo.lastEventFilter.Limit)
-	}
-}
-
-func TestCleanupRetentionUsesConfiguredWindow(t *testing.T) {
-	repo := &stubRepository{}
-	service := NewService(repo, 30, true)
-	if err := service.CleanupRetention(context.Background()); err != nil {
-		t.Fatalf("cleanup retention: %v", err)
-	}
-	if repo.deletedBefore.IsZero() {
-		t.Fatal("expected retention cleanup to call repository")
-	}
-	if age := time.Since(repo.deletedBefore); age < 29*24*time.Hour || age > 31*24*time.Hour {
-		t.Fatalf("unexpected retention cutoff: %s", repo.deletedBefore)
 	}
 }

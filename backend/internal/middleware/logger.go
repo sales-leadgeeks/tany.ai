@@ -24,7 +24,7 @@ func RequestLogger() gin.HandlerFunc {
 			"path", path,
 			"status", c.Writer.Status(),
 			"latency_ms", time.Since(start).Milliseconds(),
-			"ip", c.ClientIP(),
+			"client_net", maskIP(c.ClientIP()),
 		)
 	}
 }

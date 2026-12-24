@@ -24,6 +24,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/middleware"
 	"github.com/tanydotai/tanyai/backend/internal/models"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
+	"github.com/tanydotai/tanyai/backend/internal/retention"
 	"github.com/tanydotai/tanyai/backend/internal/services/ingest"
 	"github.com/tanydotai/tanyai/backend/internal/services/kb"
 	"github.com/tanydotai/tanyai/backend/internal/storage"
@@ -36,7 +37,7 @@ type Server struct {
 	engine     *gin.Engine
 	httpServer *http.Server
 	jobs       *jobs.Manager
-	analytics  *analytics.Service
+	retention  *retention.Service
 }
 
 // New constructs an HTTP server with all routes and middleware registered.
@@ -59,7 +60,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 
 	aggregator := kb.NewAggregator(database, cfg.KnowledgeCacheTTL)
 	analyticsRepo := analytics.NewRepository(database)
-	analyticsService := analytics.NewService(analyticsRepo, cfg.AnalyticsRetentionDays, cfg.EnableAnalytics)
+	analyticsService := analytics.NewService(analyticsRepo, cfg.EnableAnalytics)
 	analyticsHandler := analytics.NewHandler(analyticsService)
 
 	chatHistoryRepo := repos.NewChatHistoryRepository(database)
@@ -249,7 +250,11 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		engine:     engine,
 		httpServer: httpSrv,
 		jobs:       jobManager,
-		analytics:  analyticsService,
+		retention: retention.New(database, retention.Policy{
+			ChatDays:      cfg.ChatRetentionDays,
+			LeadDays:      cfg.LeadRetentionDays,
+			AnalyticsDays: cfg.AnalyticsRetentionDays,
+		}),
 	}, nil
 }
 
@@ -257,9 +262,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 func (s *Server) Run(ctx context.Context) error {
 	cleanupCtx, stopCleanup := context.WithCancel(ctx)
 	defer stopCleanup()
-	if s.analytics != nil {
-		s.analytics.StartRetentionCleanup(cleanupCtx, 24*time.Hour)
-	}
+	s.retention.Start(cleanupCtx, 24*time.Hour)
 	errCh := make(chan error, 1)
 	go func() {
 		if err := s.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

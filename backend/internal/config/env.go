@@ -17,25 +17,29 @@ var (
 )
 
 const (
-	defaultAppEnv                = "local"
-	defaultMaxOpenConns          = 10
-	defaultMaxIdleConns          = 5
-	defaultConnMaxLifetime       = time.Hour
-	defaultAccessTTLMin          = 15
-	defaultRefreshTTLDays        = 7
-	defaultRefreshCookie         = "__Host_refresh"
-	defaultLoginPerMin           = 5
-	defaultLoginBurst            = 10
-	defaultStorageDriver         = string(StorageDriverSupabase)
-	defaultUploadMaxMB           = 5
-	defaultUploadRatePerMin      = 10
-	defaultUploadRateBurst       = 10
-	defaultKBCacheTTLSeconds     = 60
-	defaultKnowledgeRatePer5Min  = 30
-	defaultChatRatePer5Min       = 30
-	defaultAIModel               = "gemini-1.5-pro"
-	defaultAnalyticsRetention    = 90
-	minJWTSecretLength           = 32
+	defaultAppEnv               = "local"
+	defaultMaxOpenConns         = 10
+	defaultMaxIdleConns         = 5
+	defaultConnMaxLifetime      = time.Hour
+	defaultAccessTTLMin         = 15
+	defaultRefreshTTLDays       = 7
+	defaultRefreshCookie        = "__Host_refresh"
+	defaultLoginPerMin          = 5
+	defaultLoginBurst           = 10
+	defaultStorageDriver        = string(StorageDriverSupabase)
+	defaultUploadMaxMB          = 5
+	defaultUploadRatePerMin     = 10
+	defaultUploadRateBurst      = 10
+	defaultKBCacheTTLSeconds    = 60
+	defaultKnowledgeRatePer5Min = 30
+	defaultChatRatePer5Min      = 30
+	defaultAIModel              = "gemini-1.5-pro"
+	defaultAnalyticsRetention   = 90
+	defaultChatRetention        = 90
+	defaultLeadRetention        = 365
+	minJWTSecretLength          = 32
+	// exampleJWTSecret is published in .env.example, so production refuses it.
+	exampleJWTSecret             = "local-development-secret-replace-before-deploying"
 	defaultExternalHTTPTimeoutMS = 8000
 	defaultExternalRateLimitRPM  = 30
 	defaultEmbeddingDimension    = 1536
@@ -110,6 +114,8 @@ type Config struct {
 	External                 ExternalConfig
 	EnableAnalytics          bool
 	AnalyticsRetentionDays   int
+	ChatRetentionDays        int
+	LeadRetentionDays        int
 	EnablePersonalization    bool
 	EmbeddingProvider        string
 	EmbeddingModel           string
@@ -227,6 +233,8 @@ func Load() (Config, error) {
 		LeapcellProjectID:      strings.TrimSpace(os.Getenv("LEAPCELL_PROJECT_ID")),
 		LeapcellTableID:        strings.TrimSpace(os.Getenv("LEAPCELL_TABLE_ID")),
 		AnalyticsRetentionDays: defaultAnalyticsRetention,
+		ChatRetentionDays:      defaultChatRetention,
+		LeadRetentionDays:      defaultLeadRetention,
 		External: ExternalConfig{
 			HTTPTimeout:     defaultExternalHTTPTimeoutMS * time.Millisecond,
 			DomainAllowlist: append([]string{}, defaultExternalAllowlist...),
@@ -241,6 +249,9 @@ func Load() (Config, error) {
 	}
 	if len(cfg.JWTSecret) < minJWTSecretLength {
 		return Config{}, errors.New("JWT_SECRET must be at least 32 characters")
+	}
+	if cfg.AppEnv == "production" && cfg.JWTSecret == exampleJWTSecret {
+		return Config{}, errors.New("JWT_SECRET is the public example value; generate one with: openssl rand -hex 32")
 	}
 
 	env.units("ACCESS_TOKEN_TTL_MIN", time.Minute, &cfg.AccessTokenTTL)
@@ -264,7 +275,9 @@ func Load() (Config, error) {
 	cfg.ChatRateLimitPerMin, cfg.ChatRateLimitBurst = readWindowLimit(env, "CHAT", defaultChatRatePer5Min)
 
 	env.boolean("ENABLE_ANALYTICS", &cfg.EnableAnalytics)
-	env.positiveInt("ANALYTICS_RETENTION_DAYS", &cfg.AnalyticsRetentionDays)
+	env.nonNegativeInt("ANALYTICS_RETENTION_DAYS", &cfg.AnalyticsRetentionDays)
+	env.nonNegativeInt("CHAT_RETENTION_DAYS", &cfg.ChatRetentionDays)
+	env.nonNegativeInt("LEAD_RETENTION_DAYS", &cfg.LeadRetentionDays)
 
 	env.boolean("ENABLE_PERSONALIZATION", &cfg.EnablePersonalization)
 	env.positiveInt("EMBEDDING_DIM", &cfg.EmbeddingDimension)

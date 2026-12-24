@@ -64,7 +64,6 @@ type Repository interface {
 	AggregateProviders(ctx context.Context, filter RangeFilter) ([]ProviderAggregate, error)
 	AggregateDaily(ctx context.Context, filter RangeFilter) ([]DailyAggregate, error)
 	UpsertSummary(ctx context.Context, date time.Time) error
-	DeleteBefore(ctx context.Context, cutoff time.Time) error
 }
 
 // NewRepository constructs a SQL backed analytics repository.
@@ -328,26 +327,4 @@ DO UPDATE SET
 		return err
 	}
 	return nil
-}
-
-// DeleteBefore removes event data older than the configured retention cutoff.
-// Daily summaries use the same date boundary and are kept for the cutoff day
-// so a partial retention window cannot leave a misleading daily aggregate.
-func (r *repository) DeleteBefore(ctx context.Context, cutoff time.Time) error {
-	tx, err := r.db.BeginTxx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	rollback := func(err error) error {
-		_ = tx.Rollback()
-		return err
-	}
-
-	if _, err := tx.ExecContext(ctx, `DELETE FROM analytics_events WHERE timestamp < $1`, cutoff); err != nil {
-		return rollback(err)
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM analytics_summary WHERE date < $1::date`, cutoff); err != nil {
-		return rollback(err)
-	}
-	return tx.Commit()
 }

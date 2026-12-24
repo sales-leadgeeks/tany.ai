@@ -145,3 +145,17 @@ func TestLoadDatabaseNeedsOnlyPostgres(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "postgres://localhost/tanyai", cfg.PostgresURL)
 }
+
+func TestLoadRefusesTheExampleSecretInProduction(t *testing.T) {
+	example, err := os.ReadFile("../../.env.example")
+	require.NoError(t, err)
+	require.Contains(t, string(example), "JWT_SECRET="+exampleJWTSecret+"\n")
+
+	setEnv(t, validEnv(map[string]string{"JWT_SECRET": exampleJWTSecret}))
+	_, err = Load()
+	require.NoError(t, err)
+
+	t.Setenv("APP_ENV", "production")
+	_, err = Load()
+	require.ErrorContains(t, err, "example")
+}

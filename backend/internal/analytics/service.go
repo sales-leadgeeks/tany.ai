@@ -3,7 +3,6 @@ package analytics
 import (
 	"context"
 	"errors"
-	"log"
 	"strings"
 	"time"
 
@@ -79,17 +78,13 @@ type EventsResult struct {
 
 // Service coordinates analytics storage and aggregation.
 type Service struct {
-	repo          Repository
-	retentionDays int
-	enabled       bool
+	repo    Repository
+	enabled bool
 }
 
 // NewService constructs a Service.
-func NewService(repo Repository, retentionDays int, enabled bool) *Service {
-	if retentionDays <= 0 {
-		retentionDays = 90
-	}
-	return &Service{repo: repo, retentionDays: retentionDays, enabled: enabled}
+func NewService(repo Repository, enabled bool) *Service {
+	return &Service{repo: repo, enabled: enabled}
 }
 
 // RecordChat persists chat metrics as analytics events.
@@ -212,44 +207,6 @@ func (s *Service) Summary(ctx context.Context, filter RangeFilter) (SummaryRange
 		ProviderBreakdown: breakdown,
 		Daily:             daySeries,
 	}, nil
-}
-
-// CleanupRetention deletes analytics data outside the configured retention
-// window. It is safe to call when analytics is disabled.
-func (s *Service) CleanupRetention(ctx context.Context) error {
-	if !s.enabled || s.repo == nil {
-		return nil
-	}
-	cutoff := time.Now().UTC().AddDate(0, 0, -s.retentionDays)
-	return s.repo.DeleteBefore(ctx, cutoff)
-}
-
-// StartRetentionCleanup runs one cleanup immediately and then once per day.
-// The supplied context owns the goroutine lifetime.
-func (s *Service) StartRetentionCleanup(ctx context.Context, interval time.Duration) {
-	if !s.enabled || s.repo == nil {
-		return
-	}
-	if interval <= 0 {
-		interval = 24 * time.Hour
-	}
-	go func() {
-		if err := s.CleanupRetention(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("[analytics] retention cleanup failed: %v", err)
-		}
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if err := s.CleanupRetention(ctx); err != nil && ctx.Err() == nil {
-					log.Printf("[analytics] retention cleanup failed: %v", err)
-				}
-			}
-		}
-	}()
 }
 
 // Events returns paginated analytics events for observability.

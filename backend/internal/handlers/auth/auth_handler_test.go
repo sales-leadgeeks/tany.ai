@@ -295,7 +295,3 @@ func (s *userRepoStub) RevokeRefreshTokenByHash(ctx context.Context, hash string
 	}
 	return nil
 }
-
-func (s *userRepoStub) DeleteExpiredRefreshTokens(ctx context.Context, before time.Time) (int64, error) {
-	return 0, nil
-}

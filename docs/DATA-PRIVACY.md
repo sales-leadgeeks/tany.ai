@@ -1,0 +1,74 @@
+# Data privacy
+
+What personal data tany.ai stores, why, for how long, and how to delete it. The
+column-level view is in [`DATA-MODEL.md`](DATA-MODEL.md).
+
+This document describes the software. The operator of an instance decides the
+legal basis, publishes a privacy notice and signs agreements with the hosting
+and AI providers.
+
+## Visitor data
+
+| Data | Where | Why | Kept for |
+|---|---|---|---|
+| Questions and answers | `chat_history` | Conversation memory; the owner reviews what visitors ask | `CHAT_RETENTION_DAYS` after the last message (default 90) |
+| Conversation title (start of the first question) | `chat_sessions` | Lets the visitor find a conversation again | Same as above; deleted together |
+| Name, email, message | `leads` | The visitor asked to be contacted | `LEAD_RETENTION_DAYS` (default 365) |
+| User agent, response time, success, session ID | `analytics_events` | Usage statistics | `ANALYTICS_RETENTION_DAYS` (default 90), only when `ENABLE_ANALYTICS=true` |
+| Session ID | The visitor's browser (`localStorage`) | Resume the last conversation | Until the visitor starts a new chat or clears site data |
+
+Setting a period to `0` keeps that data forever.
+
+**Not stored:** IP addresses. Rate limiting holds them in memory for a few
+minutes. Request logs contain only the network part (`/24` or `/48`).
+
+**Not redacted:** Chat text is stored as typed. If a visitor types an email
+address or phone number into the chat, it stays in `chat_history` until the
+retention period ends or the conversation is deleted.
+
+## Data sent to third parties
+
+| Recipient | What is sent | When |
+|---|---|---|
+| The configured chat provider | The question, recent turns of the conversation and the public knowledge base | Every chat message |
+| The configured embedding provider | The question; knowledge-base text during a re-index | Only when `ENABLE_PERSONALIZATION=true` |
+| Object storage (Supabase or S3) | Images the admin uploads | On upload |
+
+Visitor names, emails and IP addresses are not added to prompts.
+
+## Owner and admin data
+
+| Data | Where | Notes |
+|---|---|---|
+| Name, contact details, bio | `profile` | Public by design: shown on the site and used in answers |
+| Email, bcrypt password hash | `users` | Deleted only by an operator |
+| SHA-256 hash of refresh tokens | `refresh_tokens` | Deleted daily after they expire |
+
+## How deletion works
+
+The API deletes expired rows when it starts and every 24 hours after that
+(`backend/internal/retention`). Each run logs `retention_completed` with the
+number of rows per category.
+
+A conversation counts from its **last** message, so an ongoing conversation is
+never cut in half.
+
+### Delete one visitor's data on request
+
+A visitor can delete a conversation from the chat history list. An operator can
+do it with the conversation ID or an email address:
+
+```sql
+-- One conversation; its messages are deleted with it.
+DELETE FROM chat_sessions WHERE id = '<conversation id>';
+
+-- Conversations that mention an address, for review before deleting.
+SELECT chat_id, created_at, user_input FROM chat_history
+WHERE user_input ILIKE '%visitor@example.com%';
+
+-- Leads.
+DELETE FROM leads WHERE LOWER(email) = LOWER('visitor@example.com');
+```
+
+Backups keep deleted rows until the backup itself expires. See
+[`scripts/README.md`](../scripts/README.md) for backup retention.
