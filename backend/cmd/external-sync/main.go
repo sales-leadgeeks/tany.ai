@@ -17,6 +17,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/config"
 	"github.com/tanydotai/tanyai/backend/internal/db"
 	"github.com/tanydotai/tanyai/backend/internal/jobs"
+	"github.com/tanydotai/tanyai/backend/internal/logging"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
 	"github.com/tanydotai/tanyai/backend/internal/services/externalsync"
 	"github.com/tanydotai/tanyai/backend/internal/services/ingest"
@@ -24,11 +25,11 @@ import (
 )
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	slog.SetDefault(logging.New(os.Stderr, slog.LevelInfo))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx); err != nil {
-		slog.Error("external_sync_failed", "error", err)
+		slog.ErrorContext(ctx, "external_sync_failed", "error", err)
 		os.Exit(1)
 	}
 }
@@ -53,7 +54,7 @@ func run(ctx context.Context) error {
 		Fetcher: ingest.NewService(external.HTTPTimeout, external.RateLimitRPM, external.DomainAllowlist),
 		Invalidate: func() {
 			if err := knowledge.InvalidateContext(context.WithoutCancel(ctx)); err != nil {
-				slog.Warn("knowledge_invalidation_failed", "error", err)
+				slog.WarnContext(ctx, "knowledge_invalidation_failed", "error", err)
 			}
 		},
 	}

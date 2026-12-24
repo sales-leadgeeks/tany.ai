@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
+	"github.com/tanydotai/tanyai/backend/internal/requestid"
 )
 
 // Status describes the lifecycle state of a background job.
@@ -150,7 +151,7 @@ func (m *Manager) Every(ctx context.Context, interval time.Duration, kind Kind, 
 			run()
 		case errors.Is(err, ErrActive), errors.Is(err, errRecent), errors.Is(err, errClosed), ctx.Err() != nil:
 		default:
-			slog.Error("scheduled_job_failed_to_start", "kind", kind, "error", err)
+			slog.ErrorContext(ctx, "scheduled_job_failed_to_start", "kind", kind, "error", err)
 		}
 	}
 	go func() {
@@ -217,12 +218,12 @@ func (m *Manager) begin(ctx context.Context, kind Kind, work Work, notWithin tim
 	return job, func() {
 		defer m.running.Done()
 		defer m.unlock(conn, kind)
-		m.execute(conn, job, work)
+		m.execute(requestid.WithContext(m.ctx, requestid.FromContext(ctx)), conn, job, work)
 	}, nil
 }
 
-func (m *Manager) execute(conn *sqlx.Conn, job Job, work Work) {
-	ctx, cancel := context.WithTimeoutCause(m.ctx, maxDuration, fmt.Errorf("stopped after %s", maxDuration))
+func (m *Manager) execute(ctx context.Context, conn *sqlx.Conn, job Job, work Work) {
+	ctx, cancel := context.WithTimeoutCause(ctx, maxDuration, fmt.Errorf("stopped after %s", maxDuration))
 	defer cancel()
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
@@ -232,21 +233,21 @@ func (m *Manager) execute(conn *sqlx.Conn, job Job, work Work) {
 	if err != nil && ctx.Err() != nil {
 		err = fmt.Errorf("%w (%w)", context.Cause(ctx), err)
 	}
-	m.record(job, result, err)
+	m.record(context.WithoutCancel(ctx), job, result, err)
 }
 
 // guard turns a panic into an error, so a bug in one job does not end the API.
 func guard(ctx context.Context, work Work) (result any, err error) {
 	defer func() {
 		if cause := recover(); cause != nil {
-			slog.Error("job_panicked", "panic", cause, "stack", string(debug.Stack()))
+			slog.ErrorContext(ctx, "job_panicked", "panic", fmt.Sprint(cause), "stack", string(debug.Stack()))
 			err = errors.New("internal error")
 		}
 	}()
 	return work(ctx)
 }
 
-func (m *Manager) record(job Job, result any, err error) {
+func (m *Manager) record(ctx context.Context, job Job, result any, err error) {
 	log := slog.With("job_id", job.ID.String(), "kind", job.Kind, "duration_ms", time.Since(job.CreatedAt).Milliseconds())
 	status, message := StatusSucceeded, sql.NullString{}
 	var encoded []byte
@@ -255,16 +256,16 @@ func (m *Manager) record(job Job, result any, err error) {
 	}
 	if err != nil {
 		status, message = StatusFailed, sql.NullString{String: err.Error(), Valid: true}
-		log.Error("job_failed", "error", err)
+		log.ErrorContext(ctx, "job_failed", "error", err)
 	} else {
-		log.Info("job_succeeded")
+		log.InfoContext(ctx, "job_succeeded")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
+	ctx, cancel := context.WithTimeout(ctx, recordTimeout)
 	defer cancel()
 	if _, err := m.db.ExecContext(ctx, `UPDATE jobs SET status = $2, result = $3, error = $4, finished_at = NOW() WHERE id = $1`,
 		job.ID, status, encoded, message); err != nil {
-		log.Error("job_record_failed", "error", err)
+		log.ErrorContext(ctx, "job_record_failed", "error", err)
 	}
 }
 

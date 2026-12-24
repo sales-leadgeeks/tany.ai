@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -14,7 +15,7 @@ func RecoverWithLog() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {
 			if r := recover(); r != nil {
-				slog.Error("panic", "error", r, "stack", string(debug.Stack()), "request_id", c.GetString("request_id"))
+				slog.ErrorContext(c.Request.Context(), "panic", "error", fmt.Sprint(r), "stack", string(debug.Stack()))
 				if c.Writer.Written() {
 					// Too late for an error response, e.g. while streaming.
 					c.Abort()

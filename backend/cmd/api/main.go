@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
-	"log"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -14,23 +14,29 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanydotai/tanyai/backend/internal/config"
 	"github.com/tanydotai/tanyai/backend/internal/db"
+	"github.com/tanydotai/tanyai/backend/internal/logging"
 	"github.com/tanydotai/tanyai/backend/internal/server"
 )
 
 func main() {
-	logFile, err := setupLogger()
+	slog.SetDefault(logging.New(os.Stdout, slog.LevelInfo))
+	if err := run(); err != nil {
+		slog.Error("api_failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	closeLog, err := setupLog()
 	if err != nil {
-		log.Fatalf("setup logger: %v", err)
+		return fmt.Errorf("set up the log: %w", err)
 	}
-	if logFile != nil {
-		defer logFile.Close()
-	}
+	defer closeLog()
 
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("load config: %v", err)
+		return fmt.Errorf("load config: %w", err)
 	}
-
 	if cfg.AppEnv != "local" && os.Getenv(gin.EnvGinMode) == "" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -38,54 +44,37 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	dbCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	connect, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-
-	database, err := db.Open(dbCtx, cfg.PostgresURL, cfg.DBMaxOpenConns, cfg.DBMaxIdleConns, cfg.DBConnMaxLifetime)
+	database, err := db.Open(connect, cfg.PostgresURL, cfg.DBMaxOpenConns, cfg.DBMaxIdleConns, cfg.DBConnMaxLifetime)
 	if err != nil {
-		log.Fatalf("open database: %v", err)
+		return fmt.Errorf("open database: %w", err)
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 
 	srv, err := server.New(database, cfg)
 	if err != nil {
-		log.Fatalf("init server: %v", err)
+		return fmt.Errorf("init server: %w", err)
 	}
-	if err := srv.Run(ctx); err != nil {
-		log.Fatalf("server failed: %v", err)
-	}
+	return srv.Run(ctx)
 }
 
-func setupLogger() (*os.File, error) {
-	logMode := os.Getenv("LOG_MODE")
-	appEnv := os.Getenv("APP_ENV")
-
-	// Production atau LOG_MODE=stdout: log hanya ke stdout
-	if logMode == "stdout" || appEnv == "production" {
-		handler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-			AddSource: true,
-			Level:     slog.LevelInfo,
-		})
-		slog.SetDefault(slog.New(handler))
-		return nil, nil
-	}
-
-	// Development: log ke file dan stdout
-	if err := os.MkdirAll("logs", 0o755); err != nil {
-		return nil, err
-	}
-
-	path := filepath.Join("logs", "api.log")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+func setupLog() (closeLog func(), err error) {
+	cfg, err := config.LoadLog()
 	if err != nil {
 		return nil, err
 	}
-
-	handler := slog.NewJSONHandler(io.MultiWriter(os.Stdout, file), &slog.HandlerOptions{
-		AddSource: true,
-		Level:     slog.LevelDebug,
-	})
-	slog.SetDefault(slog.New(handler))
-
-	return file, nil
+	if cfg.File == "" {
+		slog.SetDefault(logging.New(os.Stdout, cfg.Level))
+		return func() {}, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(cfg.File), 0o755); err != nil {
+		return nil, err
+	}
+	file, err := os.OpenFile(cfg.File, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	slog.SetDefault(logging.New(io.MultiWriter(os.Stdout, file), cfg.Level))
+	return func() { _ = file.Close() }, nil
 }

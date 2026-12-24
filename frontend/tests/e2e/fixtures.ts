@@ -4,7 +4,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 
-const API_BASE_URL = `http://127.0.0.1:${process.env.MOCK_API_PORT ?? "4000"}`;
+export const API_BASE_URL = `http://127.0.0.1:${process.env.MOCK_API_PORT ?? "4000"}`;
 
 type MockState = Partial<{
   chatMode: "ok" | "slow" | "fallback" | "limited" | "error";

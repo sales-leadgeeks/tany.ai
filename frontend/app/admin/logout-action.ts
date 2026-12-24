@@ -1,10 +1,13 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { logoutRequest } from "@/lib/auth-api";
 import { applySetCookieHeaders } from "@/lib/auth-cookies";
 import { clearAccessTokenCookie } from "@/lib/auth";
+import { logError } from "@/lib/log";
+import { requestIdOf } from "@/lib/request-id";
 
 export async function logoutAction(): Promise<void> {
   try {
@@ -12,7 +15,7 @@ export async function logoutAction(): Promise<void> {
     await applySetCookieHeaders(response.setCookies);
   } catch (error) {
     // The local session still ends; the refresh token expires on its own.
-    console.error("logout: failed to revoke the refresh token", error);
+    logError("logout_revocation_failed", error, { request_id: requestIdOf(await headers()) });
   }
   await clearAccessTokenCookie();
   // Redirect from the action itself: returning would re-render the current

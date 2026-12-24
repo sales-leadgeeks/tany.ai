@@ -171,11 +171,21 @@ Workflow `External Content Sync` berjalan setiap hari dan membutuhkan secret
 
 ## 8. Monitoring
 
-- API menulis log JSON berisi `request_id`, `method`, `path`, `status`,
-  `latency_ms`, dan `client_net` (jaringan klien, bukan alamat IP lengkap).
-- Header `X-Request-ID` dari klien diteruskan ke log dan ke respons.
-- Cari `retention_failed`, `chat_generation_failed`, `chat_stream_failed`, dan
-  `panic` sebagai dasar alert.
+### Log
+
+API dan frontend menulis satu objek JSON per baris ke stdout. `LOG_LEVEL`
+mengatur banyaknya log API; `debug` juga mencatat health check.
+
+- Setiap request ke API menghasilkan satu baris `request` berisi `method`,
+  `route` (pola rute, bukan alamat lengkap), `status`, `latency_ms`, `bytes`, dan
+  `client_net` (jaringan klien, bukan alamat IP lengkap).
+- `request_id` menghubungkan semua baris dari satu request, dari frontend sampai
+  job di API. Header `X-Request-ID` dari klien atau CDN dipakai kalau ada, dan
+  selalu dikembalikan di respons.
+- Email, nomor telepon, token, dan password di pesan kesalahan disamarkan. Isi
+  pertanyaan pengunjung tidak pernah dicatat.
+- Error yang tidak tertangani di frontend muncul sebagai `request_failed` dengan
+  `digest`. Itu kode kesalahan yang dilihat pengguna.
 
 ## 9. Beberapa instance API
 

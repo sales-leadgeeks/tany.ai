@@ -55,7 +55,7 @@ func (l *Limiter) Take(ctx context.Context, rule Rule, client string) time.Durat
 	wait, err := l.store.Take(ctx, key, rule)
 	if err != nil {
 		if ctx.Err() == nil {
-			slog.Error("rate_limit_failed", "rule", rule.Name, "error", err)
+			slog.ErrorContext(ctx, "rate_limit_failed", "rule", rule.Name, "error", err)
 		}
 		return 0
 	}

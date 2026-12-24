@@ -1,4 +1,5 @@
 import { revalidatePath, updateTag } from "next/cache";
+import { headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 
 import { createFieldErrors, type ActionResult } from "./action-result";
@@ -8,6 +9,8 @@ import { issuesToFieldErrors } from "./form-errors";
 import { getI18n } from "./i18n/server";
 import type { MessageKey, Translate } from "./i18n/translator";
 import { KNOWLEDGE_TAG } from "./knowledge-tag";
+import { logError } from "./log";
+import { requestIdOf } from "./request-id";
 
 import type { ZodType } from "zod";
 
@@ -32,7 +35,7 @@ export async function runAction<T>(task: () => Promise<T>, options: RunOptions):
     // Redirects and "this page is dynamic" travel as exceptions meant for Next.js.
     unstable_rethrow(error);
     if (!isApiError(error)) {
-      console.error("server action failed", error);
+      logError("action_failed", error, { request_id: requestIdOf(await headers()) });
     }
     const details = isApiError(error) ? createFieldErrors({ details: error.details }) : undefined;
     return {

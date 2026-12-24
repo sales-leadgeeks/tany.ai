@@ -123,7 +123,7 @@ func (s *Syncer) SyncAll(ctx context.Context) ([]Report, error) {
 			}
 			report := Report{ID: source.ID.String(), Name: source.Name}
 			if report.Outcome, err = s.Sync(ctx, source); err != nil {
-				slog.Error("external_sync_failed", "source", source.Name, "error", err)
+				slog.ErrorContext(ctx, "external_sync_failed", "source", source.Name, "error", err)
 				report.Error = err.Error()
 				errs = append(errs, fmt.Errorf("%s: %w", source.Name, err))
 			}

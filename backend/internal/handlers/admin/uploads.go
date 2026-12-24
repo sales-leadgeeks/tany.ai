@@ -82,20 +82,22 @@ func (h *UploadsHandler) Create(c *gin.Context) {
 		if !errors.As(err, &rejected) {
 			rejected = &uploadError{http.StatusBadRequest, "invalid multipart payload"}
 		}
+		slog.InfoContext(c.Request.Context(), "upload_rejected", "error", err)
 		httpapi.RespondError(c, rejected.status, httpapi.ErrorCodeValidation, rejected.message, nil)
 		return
 	}
 
 	// Neither the client's file name nor its extension is used.
 	key := fmt.Sprintf("uploads/%s/%s%s", started.UTC().Format("2006/01/02"), uuid.NewString(), uploadExtensions[contentType])
-	log := slog.With("key", key, "mime", contentType, "size", len(data), "request_id", c.GetString("request_id"))
-	publicURL, err := h.storage.Put(c.Request.Context(), key, data, contentType)
+	ctx := c.Request.Context()
+	log := slog.With("key", key, "mime", contentType, "size", len(data))
+	publicURL, err := h.storage.Put(ctx, key, data, contentType)
 	if err != nil {
-		log.Error("upload_failed", "error", err)
+		log.ErrorContext(ctx, "upload_failed", "error", err)
 		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to store file", nil)
 		return
 	}
-	log.Info("upload_stored", "latency_ms", time.Since(started).Milliseconds())
+	log.InfoContext(ctx, "upload_stored", "latency_ms", time.Since(started).Milliseconds())
 
 	httpapi.RespondData(c, http.StatusCreated, gin.H{
 		"url":         publicURL,
@@ -156,8 +158,7 @@ func (h *UploadsHandler) check(data []byte, declared string) ([]byte, string, er
 	if contentType == svgType {
 		clean, err := sanitizeSVG(data)
 		if err != nil {
-			slog.Info("svg_rejected", "error", err)
-			return nil, "", errBroken
+			return nil, "", fmt.Errorf("%w: %w", errBroken, err)
 		}
 		return clean, contentType, nil
 	}

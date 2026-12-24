@@ -110,11 +110,11 @@ func exportCSV(c *gin.Context, name string, header []string, produce func(row fu
 	if err == nil {
 		produceErr := produce(file.Row)
 		if produceErr != nil {
-			slog.Error("csv_export_failed", "export", name, "error", produceErr)
+			slog.ErrorContext(c.Request.Context(), "csv_export_failed", "export", name, "error", produceErr)
 		}
 		err = file.Close(produceErr)
 	}
 	if err != nil {
-		slog.Warn("csv_export_write_failed", "export", name, "error", err)
+		slog.WarnContext(c.Request.Context(), "csv_export_write_failed", "export", name, "error", err)
 	}
 }

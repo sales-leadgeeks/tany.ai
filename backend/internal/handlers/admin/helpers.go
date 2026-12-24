@@ -68,7 +68,7 @@ func handleRepoError(c *gin.Context, err error) bool {
 		httpapi.RespondError(c, http.StatusNotFound, httpapi.ErrorCodeNotFound, "resource not found", nil)
 		return true
 	}
-	slog.Error("admin_request_failed", "method", c.Request.Method, "route", c.FullPath(), "request_id", c.GetString("request_id"), "error", err)
+	slog.ErrorContext(c.Request.Context(), "admin_request_failed", "method", c.Request.Method, "route", c.FullPath(), "error", err)
 	httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "internal server error", nil)
 	return true
 }

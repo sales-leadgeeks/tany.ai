@@ -40,7 +40,11 @@ tagged.
 - The assistant answers in the language of the question. Answers without an AI
   provider follow the page (`locale` in the chat request).
 
+- One request ID connects the log lines of the web server, the API and its jobs.
+
 ### Changed
+- One log line per API request instead of two. It names the route instead of the
+  address, and personal data in error messages is masked. `LOG_LEVEL` is new.
 - `AI_PROVIDER` must name a known provider. A provider without its key no longer
   falls back to the mock: visitors get an answer from the knowledge base.
 - The default models are current ones; `gemini-1.5-pro` no longer exists.

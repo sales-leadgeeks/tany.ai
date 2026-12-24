@@ -1,4 +1,4 @@
-import { expect, login, test } from "./fixtures";
+import { API_BASE_URL, expect, login, test } from "./fixtures";
 
 test("security headers, HTTPS redirect and auth redirect are in place", async ({ page, request }) => {
   const login = await page.goto("/login");
@@ -61,4 +61,19 @@ test("profile and service changes reach the dashboard and the public site", asyn
   await page.goto("/");
   await expect(page.locator("#services").getByRole("heading", { name })).toBeVisible();
   await expect(page.getByText(title).first()).toBeVisible();
+});
+
+test("one request ID connects the web server and the API", async ({ adminPage: page }) => {
+  const seenByApi = async () => (await page.request.get(`${API_BASE_URL}/__test__/request-ids`)).json();
+  const response = await page.request.get("/admin/leads", { headers: { "X-Request-ID": "e2e-42" } });
+  expect(response.headers()["x-request-id"]).toBe("e2e-42");
+  expect((await seenByApi())["GET /api/admin/leads"]).toBe("e2e-42");
+
+  await page.goto("/admin/skills");
+  const action = page.waitForResponse((candidate) => candidate.request().method() === "POST" && candidate.url().endsWith("/admin/skills"));
+  await page.getByLabel("Nama keahlian").fill("Observability");
+  await page.getByRole("button", { name: "Tambah", exact: true }).click();
+  const id = (await action).headers()["x-request-id"];
+  expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  expect((await seenByApi())["POST /api/admin/skills"]).toBe(id);
 });

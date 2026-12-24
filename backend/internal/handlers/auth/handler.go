@@ -126,7 +126,7 @@ func (h *Handler) checkPassword(c *gin.Context, email string, user models.User, 
 		return false
 	}
 	if err := h.cfg.Throttle.Succeed(ctx, email); err != nil {
-		slog.Warn("login_throttle_reset_failed", "error", err)
+		slog.WarnContext(ctx, "login_throttle_reset_failed", "error", err)
 	}
 	return true
 }
@@ -134,14 +134,14 @@ func (h *Handler) checkPassword(c *gin.Context, email string, user models.User, 
 // securityEvent logs something an operator may want to alert on. It never
 // contains the email address or password that was entered.
 func securityEvent(c *gin.Context, event string, user uuid.UUID) {
-	attrs := []any{"event", event, "request_id", c.GetString("request_id")}
+	attrs := []any{"event", event}
 	if user != uuid.Nil {
 		attrs = append(attrs, "user_id", user.String())
 	}
-	slog.Warn("security_event", attrs...)
+	slog.WarnContext(c.Request.Context(), "security_event", attrs...)
 }
 
 func internalError(c *gin.Context, step string, err error) {
-	slog.Error("auth_failed", "step", step, "error", err, "request_id", c.GetString("request_id"))
+	slog.ErrorContext(c.Request.Context(), "auth_failed", "step", step, "error", err)
 	httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "internal server error", nil)
 }

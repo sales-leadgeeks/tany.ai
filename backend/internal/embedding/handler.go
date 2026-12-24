@@ -88,6 +88,6 @@ func (h *Handler) UpdateWeight(c *gin.Context) {
 }
 
 func (h *Handler) fail(c *gin.Context, err error) {
-	slog.Error("personalization_failed", "route", c.FullPath(), "request_id", c.GetString("request_id"), "error", err)
+	slog.ErrorContext(c.Request.Context(), "personalization_failed", "route", c.FullPath(), "error", err)
 	httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "internal server error", nil)
 }

@@ -7,6 +7,7 @@ import { apiRequest, type ApiRequestInit, readApiResponse } from "./api-client";
 import { getAccessToken, REQUEST_PATH_HEADER, setAccessTokenCookie } from "./auth";
 import { refreshRequest } from "./auth-api";
 import { applySetCookieHeaders } from "./auth-cookies";
+import { REQUEST_ID_HEADER, requestIdOf } from "./request-id";
 import { safeAdminPath } from "./safe-path";
 
 // This module handles the access token, which must never reach the browser. It
@@ -20,7 +21,10 @@ import { safeAdminPath } from "./safe-path";
  */
 export async function adminRequest(path: string, init: Omit<ApiRequestInit, "token"> = {}): Promise<Response> {
   const token = await getAccessToken();
-  const response = await apiRequest(path, { ...init, token });
+  const requestHeaders = new Headers(init.headers);
+  requestHeaders.set(REQUEST_ID_HEADER, requestIdOf(await headers()));
+  const request = { ...init, headers: requestHeaders };
+  const response = await apiRequest(path, { ...request, token });
   if (response.status !== 401) {
     return response;
   }
@@ -29,7 +33,7 @@ export async function adminRequest(path: string, init: Omit<ApiRequestInit, "tok
     redirect(`/login?ended=1&next=${encodeURIComponent(requested)}`);
   }
   const renewed = await renewAccessToken();
-  return renewed ? apiRequest(path, { ...init, token: renewed }) : response;
+  return renewed ? apiRequest(path, { ...request, token: renewed }) : response;
 }
 
 export async function adminFetch<T = unknown>(path: string, init: Omit<ApiRequestInit, "token"> = {}): Promise<T> {

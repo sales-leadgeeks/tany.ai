@@ -11,7 +11,6 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/config"
 	"github.com/tanydotai/tanyai/backend/internal/embedding"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
-	"github.com/tanydotai/tanyai/backend/internal/requestid"
 )
 
 // recordTimeout bounds writes that must finish after the visitor has left.
@@ -66,7 +65,7 @@ type Plan struct {
 func (s *Service) Plan(ctx context.Context) Plan {
 	settings, _, err := s.load(ctx)
 	if err != nil {
-		slog.Error("ai_settings_failed", "error", err)
+		slog.ErrorContext(ctx, "ai_settings_failed", "error", err)
 		settings = defaultSettings(s.cfg)
 	}
 	chat := settings.Chat
@@ -213,7 +212,6 @@ func (s *Service) observe(task analytics.Task) func(context.Context, ai.Attempt)
 			"task", task,
 			"provider", attempt.Source.Provider,
 			"model", attempt.Source.Model,
-			"request_id", requestid.FromContext(ctx),
 			"latency_ms", attempt.Duration.Milliseconds(),
 			"finish_reason", attempt.FinishReason,
 			"prompt_tokens", attempt.Usage.PromptTokens,
@@ -239,7 +237,7 @@ func (s *Service) observe(task analytics.Task) func(context.Context, ai.Attempt)
 			Latency: attempt.Duration,
 			CostUSD: s.cost(attempt),
 		}); err != nil {
-			slog.Error("ai_usage_failed", "error", err)
+			slog.ErrorContext(ctx, "ai_usage_failed", "error", err)
 		}
 	}
 }

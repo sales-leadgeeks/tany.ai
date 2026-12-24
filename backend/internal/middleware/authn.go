@@ -56,7 +56,7 @@ func Authn(validator AccessTokenValidator, sessions SessionVersions) gin.Handler
 		}
 		version, err := sessions.SessionVersion(c.Request.Context(), claims.UserID)
 		if err != nil && !errors.Is(err, repos.ErrNotFound) {
-			slog.Error("session_check_failed", "error", err)
+			slog.ErrorContext(c.Request.Context(), "session_check_failed", "error", err)
 			httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "internal server error", nil)
 			return
 		}

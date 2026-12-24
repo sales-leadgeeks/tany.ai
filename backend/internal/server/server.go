@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -105,7 +104,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	jobManager := jobs.NewManager(database)
 	invalidateKnowledge := func() {
 		if err := aggregator.InvalidateContext(context.Background()); err != nil {
-			log.Printf("[kb] distributed cache invalidation failed: %v", err)
+			slog.Error("knowledge_invalidation_failed", "error", err)
 		}
 	}
 	embeddingHandler := embedding.NewHandler(personalizer, aggregator, invalidateKnowledge, jobManager)
@@ -182,9 +181,9 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 
 	api := engine.Group("/api/v1")
 	{
-		api.POST("/chat", perAddress(cfg.Limits.Chat), perVisitor, long, middleware.JSONLogger("chat"), chatHandler.HandleChat)
-		api.POST("/chat/stream", perAddress(cfg.Limits.Chat), perVisitor, long, middleware.JSONLogger("chat_stream"), chatHandler.HandleChatStream)
-		api.GET("/knowledge-base", perAddress(cfg.Limits.Knowledge), short, middleware.JSONLogger("knowledge_base"), chatHandler.HandleKnowledgeBase)
+		api.POST("/chat", perAddress(cfg.Limits.Chat), perVisitor, long, chatHandler.HandleChat)
+		api.POST("/chat/stream", perAddress(cfg.Limits.Chat), perVisitor, long, chatHandler.HandleChatStream)
+		api.GET("/knowledge-base", perAddress(cfg.Limits.Knowledge), short, chatHandler.HandleKnowledgeBase)
 
 		// Contact requests are rare and each one needs a human, so the limit is low.
 		api.POST("/leads", perAddress(ratelimit.Per("leads", 1, time.Minute, 5)), short, leadHandler.Create)

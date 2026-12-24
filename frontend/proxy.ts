@@ -6,6 +6,8 @@ import { ACCESS_TOKEN_COOKIE, REQUEST_PATH_HEADER } from "@/lib/auth";
 import { PUBLIC_API_URL, resolveApiUrl } from "@/lib/env";
 import { DEFAULT_LOCALE, homePath, LOCALE_HEADER, LOCALES } from "@/lib/i18n/config";
 import { verifyAccessToken } from "@/lib/jwt-verify";
+import { logError } from "@/lib/log";
+import { REQUEST_ID_HEADER, requestIdOf } from "@/lib/request-id";
 import { safeAdminPath } from "@/lib/safe-path";
 
 const ADMIN_PREFIX = "/admin";
@@ -28,6 +30,8 @@ export async function proxy(request: NextRequest) {
   // Next.js reads the nonce from the request's CSP header while rendering.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
+  const requestId = requestIdOf(request.headers);
+  requestHeaders.set(REQUEST_ID_HEADER, requestId);
   requestHeaders.set("Content-Security-Policy", csp);
 
   const { pathname } = request.nextUrl;
@@ -46,7 +50,7 @@ export async function proxy(request: NextRequest) {
   let token = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value ?? "";
   let refreshed: RefreshResult | null = null;
   if (isAdminRoute || pathname === "/login") {
-    refreshed = await refreshNearExpiry(request, token);
+    refreshed = await refreshNearExpiry(request, token, requestId);
     if (refreshed?.accessToken) {
       token = refreshed.accessToken;
       // The page rendered by this request must see the new token too.
@@ -75,6 +79,7 @@ export async function proxy(request: NextRequest) {
   }
 
   response.headers.set("Content-Security-Policy", csp);
+  response.headers.set(REQUEST_ID_HEADER, requestId);
   response.headers.set("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
   return response;
 }
@@ -161,7 +166,7 @@ type RefreshResult = {
   setCookies: string[];
 };
 
-async function refreshNearExpiry(request: NextRequest, token: string): Promise<RefreshResult | null> {
+async function refreshNearExpiry(request: NextRequest, token: string, requestId: string): Promise<RefreshResult | null> {
   const cookie = request.headers.get("cookie");
   if (!cookie) {
     return null;
@@ -180,6 +185,7 @@ async function refreshNearExpiry(request: NextRequest, token: string): Promise<R
         Accept: "application/json",
         Cookie: cookie,
         "X-Forwarded-For": request.headers.get("x-forwarded-for") ?? "",
+        [REQUEST_ID_HEADER]: requestId,
       },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
@@ -194,7 +200,8 @@ async function refreshNearExpiry(request: NextRequest, token: string): Promise<R
         ? payload.accessToken
         : null;
     return { accessToken, setCookies };
-  } catch {
+  } catch (error) {
+    logError("session_refresh_failed", error, { request_id: requestId });
     return null;
   }
 }

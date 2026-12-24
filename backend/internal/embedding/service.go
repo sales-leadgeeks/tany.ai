@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -254,7 +253,6 @@ func (s *Service) storeCache(key [sha256.Size]byte, snippets []Snippet) {
 	defer s.mu.Unlock()
 	if len(s.cache) >= maxCachedQuestions {
 		// Visitors rarely repeat old questions, so starting over is good enough.
-		slog.Debug("personalization_cache_cleared", "entries", len(s.cache))
 		clear(s.cache)
 	}
 	s.cache[key] = cacheEntry{snippets: snippets, expires: time.Now().Add(s.opts.CacheTTL)}

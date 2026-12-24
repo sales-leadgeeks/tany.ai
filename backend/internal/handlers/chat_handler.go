@@ -21,6 +21,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/assistant"
 	"github.com/tanydotai/tanyai/backend/internal/embedding"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
+	"github.com/tanydotai/tanyai/backend/internal/middleware"
 	"github.com/tanydotai/tanyai/backend/internal/models"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
 	"github.com/tanydotai/tanyai/backend/internal/services/kb"
@@ -104,7 +105,7 @@ func (h *ChatHandler) occupy(c *gin.Context) (release func(), ok bool) {
 	case h.slots <- struct{}{}:
 		return func() { <-h.slots }, true
 	default:
-		slog.Warn("chat_busy", "limit", cap(h.slots))
+		slog.WarnContext(c.Request.Context(), "chat_busy", "limit", cap(h.slots))
 		c.Header("Retry-After", busyRetryAfter)
 		httpapi.RespondError(c, http.StatusServiceUnavailable, httpapi.ErrorCodeInternal, "too many answers in progress", nil)
 		return nil, false
@@ -286,7 +287,7 @@ func (h *ChatHandler) stream(ctx context.Context, ex *exchange, emit func(string
 				return text.String(), chunk.Source, chunk.Err
 			case chunk.Done:
 				if chunk.FinishReason != ai.FinishStop {
-					slog.Warn("chat_stream_finish_reason", "finish_reason", chunk.FinishReason, "chat_id", ex.chatID.String())
+					slog.WarnContext(ctx, "chat_stream_finish_reason", "finish_reason", chunk.FinishReason, "chat_id", ex.chatID.String())
 				}
 				if strings.TrimSpace(text.String()) == "" {
 					return "", chunk.Source, ai.ErrEmptyAnswer
@@ -313,12 +314,12 @@ func (h *ChatHandler) begin(c *gin.Context) (*exchange, bool) {
 
 	var err error
 	if ex.base, _, ex.cacheHit, err = h.cfg.Knowledge.Get(ctx); err != nil {
-		slog.Error("knowledge_base_failed", "error", err)
+		slog.ErrorContext(ctx, "knowledge_base_failed", "error", err)
 		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load knowledge base", nil)
 		return nil, false
 	}
 	if err := h.openSession(ctx, ex, requested, VisitorOwner(c)); err != nil {
-		slog.Error("chat_session_failed", "error", err)
+		slog.ErrorContext(ctx, "chat_session_failed", "error", err)
 		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to open chat session", nil)
 		return nil, false
 	}
@@ -327,7 +328,7 @@ func (h *ChatHandler) begin(c *gin.Context) (*exchange, bool) {
 	if ex.resumed && h.cfg.History != nil {
 		rows, err := h.cfg.History.ListRecentByChat(ctx, ex.chatID, chatMemoryTurns)
 		if err != nil {
-			slog.Warn("chat_memory_failed", "error", err, "chat_id", ex.chatID.String())
+			slog.WarnContext(ctx, "chat_memory_failed", "error", err, "chat_id", ex.chatID.String())
 		}
 		for _, row := range rows {
 			history = append(history, prompt.Turn{Question: row.UserInput, Answer: row.ResponseText})
@@ -335,7 +336,7 @@ func (h *ChatHandler) begin(c *gin.Context) (*exchange, bool) {
 	}
 	if h.cfg.Personalizer != nil {
 		if ex.personalization, err = h.cfg.Personalizer.Personalize(ctx, ex.question); err != nil {
-			slog.Warn("personalization_lookup_failed", "error", err)
+			slog.WarnContext(ctx, "personalization_lookup_failed", "error", err)
 			ex.personalization = embedding.PersonalizationResult{}
 		}
 	}
@@ -353,10 +354,11 @@ func (h *ChatHandler) begin(c *gin.Context) (*exchange, bool) {
 	ex.request.Temperature, ex.request.Effort = ex.plan.Temperature, ex.plan.Effort
 	ex.promptHash, ex.promptRunes = fingerprint(ex.request)
 
-	c.Set("kb_cache_hit", ex.cacheHit)
-	c.Set("model", ex.plan.Primary.Model)
-	c.Set("chat_id", ex.chatID.String())
-	c.Set("prompt_length", ex.promptRunes)
+	middleware.AddLogAttrs(c,
+		slog.Bool("cache_hit", ex.cacheHit),
+		slog.String("chat_id", ex.chatID.String()),
+		slog.Int("prompt_length", ex.promptRunes),
+	)
 	return ex, true
 }
 
@@ -397,7 +399,7 @@ func (h *ChatHandler) finish(c *gin.Context, ex *exchange, result outcome) {
 	logger := slog.With("chat_id", ex.chatID.String())
 
 	if result.err != nil {
-		logger.Warn("chat_generation_failed", "error", result.err, "streamed", result.streamed)
+		logger.WarnContext(ctx, "chat_generation_failed", "error", result.err, "streamed", result.streamed)
 	}
 	if h.cfg.History != nil {
 		if _, err := h.cfg.History.Create(ctx, models.ChatHistory{
@@ -412,12 +414,12 @@ func (h *ChatHandler) finish(c *gin.Context, ex *exchange, result outcome) {
 		}); err != nil {
 			// The visitor already has the answer; losing the record must not
 			// turn it into an error.
-			logger.Error("chat_history_failed", "error", err)
+			logger.ErrorContext(ctx, "chat_history_failed", "error", err)
 		}
 	}
 	if h.cfg.Sessions != nil {
 		if err := h.cfg.Sessions.Touch(ctx, ex.chatID); err != nil {
-			logger.Warn("chat_session_touch_failed", "error", err)
+			logger.WarnContext(ctx, "chat_session_touch_failed", "error", err)
 		}
 	}
 	if h.cfg.Analytics == nil {
@@ -444,7 +446,7 @@ func (h *ChatHandler) finish(c *gin.Context, ex *exchange, result outcome) {
 		ChatID:    ex.chatID,
 		Metadata:  metadata,
 	}); err != nil && !errors.Is(err, analytics.ErrAnalyticsDisabled) {
-		logger.Warn("analytics_record_failed", "error", err)
+		logger.WarnContext(ctx, "analytics_record_failed", "error", err)
 	}
 }
 
@@ -471,11 +473,11 @@ func fingerprint(request ai.Request) (hash string, runes int) {
 func (h *ChatHandler) HandleKnowledgeBase(c *gin.Context) {
 	data, etag, cacheHit, err := h.cfg.Knowledge.Get(c.Request.Context())
 	if err != nil {
-		slog.Error("knowledge_base_failed", "error", err)
+		slog.ErrorContext(c.Request.Context(), "knowledge_base_failed", "error", err)
 		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load knowledge base", nil)
 		return
 	}
-	c.Set("kb_cache_hit", cacheHit)
+	middleware.AddLogAttrs(c, slog.Bool("cache_hit", cacheHit))
 
 	maxAge := int(h.cfg.Knowledge.CacheTTL().Seconds())
 	if maxAge <= 0 {

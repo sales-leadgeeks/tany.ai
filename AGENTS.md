@@ -49,6 +49,7 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
 - **Configuration:** Loaded exclusively from environment variables (`internal/config/env.go`).
 - **AI:** `internal/ai` talks to the providers, `internal/assistant` decides which one is used. A new provider has to pass the contract in `internal/ai/stream_test.go`.
 - **Responses:** Standardized error and data responses via `httpapi.RespondError()` and `httpapi.RespondData()`.
+- **Logging:** `slog.InfoContext(ctx, "snake_case_event", ...)`. The context adds the request ID; a test rejects calls without one. Never log what a visitor typed.
 - **Middleware Stack:** RequestID → RequestLogger → RecoverWithLog → SecurityHeaders → CORS.
 - **Security:** Admin routes are guarded by `Authn` + `AuthzAdmin` middleware.
 

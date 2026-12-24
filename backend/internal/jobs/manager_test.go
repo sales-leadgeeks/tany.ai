@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
+	"github.com/tanydotai/tanyai/backend/internal/requestid"
 	"github.com/tanydotai/tanyai/backend/internal/testdb"
 )
 
@@ -225,4 +226,18 @@ func TestHandlerReturnsJobStatus(t *testing.T) {
 	require.Contains(t, found.Body.String(), job.ID.String())
 	require.Equal(t, http.StatusNotFound, get(uuid.NewString()).Code)
 	require.Equal(t, http.StatusBadRequest, get("x").Code)
+}
+
+func TestAJobKeepsTheIDOfTheRequestThatStartedIt(t *testing.T) {
+	manager := instance(t, testdb.New(t))
+	ctx, cancel := context.WithCancel(requestid.WithContext(t.Context(), "req-9"))
+	seen := make(chan string, 1)
+	job, err := manager.Submit(ctx, KindReindex, func(ctx context.Context) (any, error) {
+		seen <- requestid.FromContext(ctx)
+		return nil, ctx.Err()
+	})
+	require.NoError(t, err)
+	cancel() // the request ends long before the job
+	require.Equal(t, "req-9", <-seen)
+	require.Equal(t, StatusSucceeded, finished(t, manager, job.ID).Status)
 }

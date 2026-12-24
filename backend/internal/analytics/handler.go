@@ -120,6 +120,6 @@ func (h *Handler) listEvents(c *gin.Context, eventType string) {
 }
 
 func (h *Handler) fail(c *gin.Context, err error) {
-	slog.Error("analytics_failed", "route", c.FullPath(), "request_id", c.GetString("request_id"), "error", err)
+	slog.ErrorContext(c.Request.Context(), "analytics_failed", "route", c.FullPath(), "error", err)
 	httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load analytics", nil)
 }

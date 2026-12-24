@@ -58,7 +58,8 @@ function cacheSeconds(): number {
 
 /**
  * The public knowledge base, for Server Components. It is cached so that page
- * views do not each cost an API request, which the API limits per address.
+ * views do not each cost an API request, which the API limits per address. The
+ * request ID is left out, because Next.js would cache one copy per ID.
  */
 export async function fetchKnowledgeBase(): Promise<KnowledgeBase> {
   const seconds = cacheSeconds();

@@ -31,7 +31,7 @@ func (h *Handler) Get(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		slog.Error("job_lookup_failed", "error", err, "request_id", c.GetString("request_id"))
+		slog.ErrorContext(c.Request.Context(), "job_lookup_failed", "error", err)
 		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "internal server error", nil)
 		return
 	}
@@ -45,7 +45,7 @@ func RespondSubmitted(c *gin.Context, job Job, err error) {
 	case errors.Is(err, ErrActive):
 		httpapi.RespondError(c, http.StatusConflict, httpapi.ErrorCodeConflict, "another sync or reindex is already running", nil)
 	case err != nil:
-		slog.Error("job_submit_failed", "error", err, "request_id", c.GetString("request_id"))
+		slog.ErrorContext(c.Request.Context(), "job_submit_failed", "error", err)
 		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to start the job", nil)
 	default:
 		httpapi.RespondData(c, http.StatusAccepted, gin.H{"jobId": job.ID, "type": job.Kind, "status": job.Status})

@@ -5,6 +5,7 @@
 // Test-only helpers (never present in the real API):
 //   POST /__test__/reset   restore the initial state
 //   POST /__test__/state   { chatMode: "ok" | "slow" | "fallback" | "limited" | "error", analyticsEnabled: boolean }
+//   GET  /__test__/request-ids   the last X-Request-ID per "METHOD /path"
 import { createServer } from "node:http";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 
@@ -20,6 +21,7 @@ function createState() {
   const now = Date.now();
   return {
     chatMode: "ok",
+    requestIds: {},
     analyticsEnabled: true,
     password: ADMIN_PASSWORD,
     sessionVersion: 0,
@@ -611,6 +613,8 @@ const routes = [
   ["POST", "/__test__/reset", () => ((state = createState()), noContent())],
   ["POST", "/__test__/state", ({ body }) => (Object.assign(state, body), noContent())],
 
+  ["GET", "/__test__/request-ids", () => json(200, state.requestIds)],
+
   ["GET", "/healthz", () => json(200, { status: "ok", database: { status: "ok" } })],
 
   [
@@ -1054,6 +1058,7 @@ const server = createServer(async (req, res) => {
       }
     }
 
+    state.requestIds[`${req.method} ${url.pathname}`] = req.headers["x-request-id"];
     const raw = await readBody(req);
     const isJson = (req.headers["content-type"] ?? "").includes("application/json");
     const body = isJson && raw.length > 0 ? JSON.parse(raw.toString("utf8")) : {};

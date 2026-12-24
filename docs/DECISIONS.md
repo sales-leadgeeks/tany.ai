@@ -43,3 +43,5 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-24 | No redirect to `/en` for visitors with an English browser. | Redirect on `Accept-Language`. | A shared link would open another page than the one that was shared; the switch is in the header. |
 | 2026-12-24 | The share image moves to `/card/<locale>`. | `opengraph-image.tsx`. | The file convention gives one image per route, and both languages share a route. |
 | 2026-12-24 | Validation messages no longer repeat the field name. | "Nama minimal 2 karakter" per field. | The message is already next to its field and is linked to it for screen readers. |
+| 2026-12-24 | Mask personal data in the log handler itself, by pattern. | Trust every call site. | Messages of databases and other services can quote user input, and one forgotten call would be enough. |
+| 2026-12-24 | The user agent is no longer logged for chat requests. | Keep it. | It identifies devices and served no alert; the analytics table keeps it with a retention period. |

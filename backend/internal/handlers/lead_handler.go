@@ -73,7 +73,7 @@ func (h *LeadHandler) Create(c *gin.Context) {
 	}
 	if req.Website != "" {
 		// Same response as success, so the bot learns nothing.
-		slog.Info("lead_honeypot_triggered")
+		slog.InfoContext(c.Request.Context(), "lead_honeypot_triggered")
 		httpapi.RespondData(c, http.StatusCreated, gin.H{"status": "received"})
 		return
 	}
@@ -84,7 +84,7 @@ func (h *LeadHandler) Create(c *gin.Context) {
 	if _, err := h.leads.Create(c.Request.Context(), models.Lead{
 		Name: req.Name, Email: req.Email, Message: req.Message, Source: leadSource,
 	}); err != nil {
-		slog.Error("lead_store_failed", "error", err)
+		slog.ErrorContext(c.Request.Context(), "lead_store_failed", "error", err)
 		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to store lead", nil)
 		return
 	}
@@ -94,7 +94,7 @@ func (h *LeadHandler) Create(c *gin.Context) {
 			Timestamp: time.Now(), Type: "lead", Source: leadSource, Success: true,
 		})
 		if err != nil && !errors.Is(err, analytics.ErrAnalyticsDisabled) {
-			slog.Warn("analytics_record_failed", "error", err)
+			slog.WarnContext(c.Request.Context(), "analytics_record_failed", "error", err)
 		}
 	}
 	httpapi.RespondData(c, http.StatusCreated, gin.H{"status": "received"})

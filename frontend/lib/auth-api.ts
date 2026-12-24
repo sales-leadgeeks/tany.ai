@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 
 import { apiRequest, readApiResponse } from "./api-client";
 import { getSetCookieHeaders } from "./auth-cookies";
+import { REQUEST_ID_HEADER, requestIdOf } from "./request-id";
 
 export type LoginResponse = {
   accessToken: string;
@@ -58,9 +59,11 @@ async function requestAuth<T>(
   if (cookieHeader) {
     requestHeaders.set("Cookie", cookieHeader);
   }
+  const incoming = await headers();
+  requestHeaders.set(REQUEST_ID_HEADER, requestIdOf(incoming));
   // Lets the API limit attempts per visitor instead of per web server. It only
   // believes this when the web server is listed in TRUSTED_PROXIES.
-  const forwardedFor = (await headers()).get("x-forwarded-for");
+  const forwardedFor = incoming.get("x-forwarded-for");
   if (forwardedFor) {
     requestHeaders.set("X-Forwarded-For", forwardedFor);
   }
