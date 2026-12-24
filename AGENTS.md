@@ -50,6 +50,7 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
 - **AI:** `internal/ai` talks to the providers, `internal/assistant` decides which one is used. A new provider has to pass the contract in `internal/ai/stream_test.go`.
 - **Responses:** Standardized error and data responses via `httpapi.RespondError()` and `httpapi.RespondData()`.
 - **Logging:** `slog.InfoContext(ctx, "snake_case_event", ...)`. The context adds the request ID; a test rejects calls without one. Never log what a visitor typed.
+- **API changes:** `/api/v1` keeps its promises, see [ADR-018](docs/ADR/018-api-versioning.md). A route that goes away gets `middleware.Deprecated`.
 - **Middleware Stack:** RequestID → RequestLogger → RecoverWithLog → SecurityHeaders → CORS.
 - **Security:** Admin routes are guarded by `Authn` + `AuthzAdmin` middleware.
 

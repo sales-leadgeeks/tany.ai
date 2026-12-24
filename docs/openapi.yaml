@@ -37,6 +37,7 @@ paths:
     get:
       tags: [Health]
       operationId: getHealth
+      deprecated: true
       summary: Check API and database health
       description: |
         The success response is an unwrapped health object. When the server

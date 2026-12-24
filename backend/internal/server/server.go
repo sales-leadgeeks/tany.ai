@@ -175,7 +175,11 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	})
 	authenticated := middleware.Authn(tokenService, userRepo)
 
-	engine.GET("/healthz", healthHandler.Healthy)
+	engine.GET("/healthz", middleware.Deprecated(middleware.Deprecation{
+		Since:     time.Date(2026, time.December, 24, 0, 0, 0, 0, time.UTC),
+		Sunset:    time.Date(2027, time.July, 1, 0, 0, 0, 0, time.UTC),
+		Successor: "/readyz",
+	}), healthHandler.Healthy)
 	engine.GET("/livez", healthHandler.Live)
 	engine.GET("/readyz", healthHandler.Ready)
 	engine.GET("/metrics", gin.WrapH(metrics.Handler(database.DB, cfg.MetricsToken)))

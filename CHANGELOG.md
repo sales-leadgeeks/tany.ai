@@ -83,6 +83,10 @@ tagged.
 - `EMBEDDING_DIM`, which accepted a single value, and `PERSONALIZATION_WEIGHT`, which
   had no effect. The weight is set in the panel.
 
+### Deprecated
+- `GET /healthz`: use `/livez` or `/readyz`. It goes away on 2027-07-01 at the
+  earliest. The rules are in `docs/ADR/018-api-versioning.md`.
+
 ### Fixed
 - An edit made through one API instance is visible on all others at once. It used to
   take up to a minute.
