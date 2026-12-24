@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -83,13 +84,19 @@ func TestHandleReadinessReturnsUnavailableWithoutDatabaseErrorDetails(t *testing
 func TestReadinessReportsOtherDependenciesWithoutLeavingRotation(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	synctest.Test(t, func(t *testing.T) {
-		var pings, checks int
-		storage := errors.New("dial tcp 10.0.0.9:443: connection refused")
+		var pings, checks atomic.Int32
+		var working atomic.Bool
 		monitor := NewMonitor(
-			Check{Name: "storage", Run: func(context.Context) error { checks++; return storage }},
+			Check{Name: "storage", Run: func(context.Context) error {
+				checks.Add(1)
+				if working.Load() {
+					return nil
+				}
+				return errors.New("dial tcp 10.0.0.9:443: connection refused")
+			}},
 			Check{Name: "ai", Run: func(context.Context) error { return ErrUnknown }},
 		)
-		handler := NewHandler(healthPingerFunc(func(context.Context) error { pings++; return nil }), monitor)
+		handler := NewHandler(healthPingerFunc(func(context.Context) error { pings.Add(1); return nil }), monitor)
 		router := gin.New()
 		router.GET("/readyz", handler.Ready)
 		probe := func() (int, string) {
@@ -110,18 +117,18 @@ func TestReadinessReportsOtherDependenciesWithoutLeavingRotation(t *testing.T) {
 		}
 		require.Equal(t, http.StatusOK, code)
 		require.JSONEq(t, `{"status":"degraded","database":{"status":"ok"},"storage":{"status":"error"},"ai":{"status":"unknown"}}`, body)
-		require.Equal(t, 1, checks, "probes do not reach the storage service")
-		require.Equal(t, 1, pings, "a flood of probes reaches the database once")
+		require.EqualValues(t, 1, checks.Load(), "probes do not reach the storage service")
+		require.EqualValues(t, 1, pings.Load(), "a flood of probes reaches the database once")
 
-		storage = nil
+		working.Store(true)
 		time.Sleep(recheckInterval + time.Millisecond)
 		synctest.Wait()
 		_, body = probe()
 		require.Contains(t, body, `"status":"ok","storage":{"status":"ok"}`)
-		require.Equal(t, 2, checks)
-		require.Equal(t, 2, pings)
+		require.EqualValues(t, 2, checks.Load())
+		require.EqualValues(t, 2, pings.Load())
 		time.Sleep(checkInterval - time.Second)
-		require.Equal(t, 2, checks, "a working service is left alone longer")
+		require.EqualValues(t, 2, checks.Load(), "a working service is left alone longer")
 
 		stop()
 		synctest.Wait()
