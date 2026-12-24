@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 import { appendSetCookieHeaders, getSetCookieHeaders, setAccessTokenCookieOnResponse } from "@/lib/auth-cookies";
-import { ACCESS_TOKEN_COOKIE } from "@/lib/auth";
+import { ACCESS_TOKEN_COOKIE, REQUEST_PATH_HEADER } from "@/lib/auth";
 import { PUBLIC_API_URL, resolveApiUrl } from "@/lib/env";
 import { verifyAccessToken } from "@/lib/jwt-verify";
 import { safeAdminPath } from "@/lib/safe-path";
@@ -23,13 +23,14 @@ export async function proxy(request: NextRequest) {
   }
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const csp = contentSecurityPolicy(nonce);
+  const csp = contentSecurityPolicy(nonce, !isLoopback(request));
   // Next.js reads the nonce from the request's CSP header while rendering.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
 
   const { pathname } = request.nextUrl;
+  requestHeaders.set(REQUEST_PATH_HEADER, `${pathname}${request.nextUrl.search}`);
   const isAdminRoute = pathname === ADMIN_PREFIX || pathname.startsWith(`${ADMIN_PREFIX}/`);
   let token = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value ?? "";
   let refreshed: RefreshResult | null = null;
@@ -64,23 +65,31 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-/**
- * Loopback hosts are exempt so `npm run start` and the container healthcheck work
- * without a TLS proxy in front.
- */
-function redirectToHttps(request: NextRequest): NextResponse | null {
-  if (process.env.NODE_ENV !== "production" || request.headers.get("x-forwarded-proto") === "https") {
-    return null;
-  }
+function publicHost(request: NextRequest): string {
   const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = forwardedHost || request.headers.get("host") || request.nextUrl.host;
-  if (LOOPBACK_HOSTS.has(host.replace(/:\d+$/, ""))) {
-    return null;
-  }
-  return NextResponse.redirect(`https://${host}${request.nextUrl.pathname}${request.nextUrl.search}`);
+  return forwardedHost || request.headers.get("host") || request.nextUrl.host;
 }
 
-function contentSecurityPolicy(nonce: string): string {
+/**
+ * Loopback hosts are exempt from HTTPS so `npm run start` and the container
+ * healthcheck work without a TLS proxy in front.
+ */
+function isLoopback(request: NextRequest): boolean {
+  return LOOPBACK_HOSTS.has(publicHost(request).replace(/:\d+$/, ""));
+}
+
+function redirectToHttps(request: NextRequest): NextResponse | null {
+  if (
+    process.env.NODE_ENV !== "production" ||
+    request.headers.get("x-forwarded-proto") === "https" ||
+    isLoopback(request)
+  ) {
+    return null;
+  }
+  return NextResponse.redirect(`https://${publicHost(request)}${request.nextUrl.pathname}${request.nextUrl.search}`);
+}
+
+function contentSecurityPolicy(nonce: string, upgradeRequests: boolean): string {
   const production = process.env.NODE_ENV === "production";
   return [
     "default-src 'self'",
@@ -94,7 +103,7 @@ function contentSecurityPolicy(nonce: string): string {
     "base-uri 'self'",
     "form-action 'self'",
     "object-src 'none'",
-    ...(production ? ["upgrade-insecure-requests"] : []),
+    ...(production && upgradeRequests ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
 }
 
@@ -119,7 +128,10 @@ async function handleAdminRoute(request: NextRequest, headers: Headers, token: s
 }
 
 async function handleLoginRoute(request: NextRequest, headers: Headers, token: string): Promise<NextResponse> {
-  const payload = token ? await verifyAccessToken(token) : null;
+  // The API rejected a token that looks valid here, because its session was ended
+  // on another device. Sending the visitor back to /admin would loop.
+  const ended = request.nextUrl.searchParams.has("ended");
+  const payload = token && !ended ? await verifyAccessToken(token) : null;
   if (isAdmin(payload)) {
     return NextResponse.redirect(new URL(safeAdminPath(request.nextUrl.searchParams.get("next")), request.url));
   }
@@ -150,7 +162,11 @@ async function refreshNearExpiry(request: NextRequest, token: string): Promise<R
   try {
     const upstream = await fetch(resolveApiUrl("/api/auth/refresh"), {
       method: "POST",
-      headers: { Accept: "application/json", Cookie: cookie },
+      headers: {
+        Accept: "application/json",
+        Cookie: cookie,
+        "X-Forwarded-For": request.headers.get("x-forwarded-for") ?? "",
+      },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });

@@ -63,7 +63,6 @@ function cacheSeconds(): number {
 export async function fetchKnowledgeBase(): Promise<KnowledgeBase> {
   const seconds = cacheSeconds();
   return apiFetch<KnowledgeBase>("/api/v1/knowledge-base", {
-    withAuth: false,
     ...(seconds > 0 ? { next: { revalidate: seconds, tags: [KNOWLEDGE_TAG] } } : { cache: "no-store" }),
   });
 }

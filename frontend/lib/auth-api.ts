@@ -1,8 +1,9 @@
-import { cookies } from "next/headers";
+import "server-only";
 
-import { ApiError } from "./api-client";
+import { cookies, headers } from "next/headers";
+
+import { apiRequest, readApiResponse } from "./api-client";
 import { getSetCookieHeaders } from "./auth-cookies";
-import { resolveApiUrl } from "./env";
 
 export type LoginResponse = {
   accessToken: string;
@@ -31,44 +32,42 @@ export async function refreshRequest(): Promise<AuthRequestResult<LoginResponse>
 }
 
 export async function logoutRequest(): Promise<AuthRequestResult<null>> {
-  return requestAuth<null>("/api/auth/logout", {
-    method: "POST",
-  });
+  return requestAuth<null>("/api/auth/logout", { method: "POST" });
 }
 
-async function requestAuth<T>(path: string, init: { method: string; body?: unknown }): Promise<AuthRequestResult<T>> {
-  const cookieStore = await cookies();
-  const requestHeaders = new Headers({ Accept: "application/json" });
-  const cookieHeader = cookieStore.toString();
+/** Ends every session on every device. */
+export async function logoutAllRequest(token: string): Promise<AuthRequestResult<null>> {
+  return requestAuth<null>("/api/auth/logout-all", { method: "POST", token });
+}
+
+/** Changes the password. Every other session ends; the result is a new one. */
+export async function changePasswordRequest(
+  token: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<AuthRequestResult<LoginResponse>> {
+  return requestAuth<LoginResponse>("/api/auth/password", { method: "POST", token, body: { currentPassword, newPassword } });
+}
+
+async function requestAuth<T>(
+  path: string,
+  init: { method: string; body?: unknown; token?: string },
+): Promise<AuthRequestResult<T>> {
+  const requestHeaders = new Headers();
+  const cookieHeader = (await cookies()).toString();
   if (cookieHeader) {
     requestHeaders.set("Cookie", cookieHeader);
   }
-
-  let requestBody: string | undefined;
-  if (init.body !== undefined) {
-    requestBody = JSON.stringify(init.body);
-    requestHeaders.set("Content-Type", "application/json");
+  // Lets the API limit attempts per visitor instead of per web server. It only
+  // believes this when the web server is listed in TRUSTED_PROXIES.
+  const forwardedFor = (await headers()).get("x-forwarded-for");
+  if (forwardedFor) {
+    requestHeaders.set("X-Forwarded-For", forwardedFor);
   }
 
   // Call the API directly. Looping back through this app would derive the target
   // from the request's Host header, which the client controls.
-  const response = await fetch(resolveApiUrl(path), {
-    method: init.method,
-    headers: requestHeaders,
-    body: requestBody,
-    cache: "no-store",
-  });
-
-  const contentType = response.headers.get("content-type") ?? "";
-  const isJson = contentType.includes("application/json");
-  const payload = isJson ? await response.json() : null;
-
-  if (!response.ok) {
-    const body = isJson && payload && typeof payload === "object" && "error" in payload
-      ? (payload as { error?: { message?: string; code?: string; details?: unknown } }).error
-      : undefined;
-    throw new ApiError(body?.message ?? "request failed", response.status, body);
-  }
-
-  return { data: payload as T, setCookies: getSetCookieHeaders(response) };
+  const response = await apiRequest(path, { ...init, headers: requestHeaders });
+  const data = await readApiResponse<T>(response);
+  return { data, setCookies: getSetCookieHeaders(response) };
 }

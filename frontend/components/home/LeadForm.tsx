@@ -48,7 +48,6 @@ export function LeadForm() {
       await apiFetch("/api/v1/leads", {
         method: "POST",
         body: { ...parsed.data, website: values.website },
-        withAuth: false,
       });
       form.reset();
       setStatus({ type: "success", message: "Terima kasih! Pesan Anda sudah kami terima dan akan segera dibalas." });

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { apiFetch, ApiError } from "@/lib/api-client";
+import { adminFetch } from "@/lib/admin-client";
+import { ApiError } from "@/lib/api-client";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export async function POST(request: NextRequest) {
   proxyForm.append("file", file);
 
   try {
-    const payload = await apiFetch("/api/admin/uploads", {
+    const payload = await adminFetch("/api/admin/uploads", {
       method: "POST",
       body: proxyForm,
     });

@@ -3,9 +3,9 @@ import { resolveApiUrl } from "./env";
 export type ApiRequestInit = {
   method?: string;
   body?: unknown;
+  /** Access token for endpoints that need one. */
   token?: string | null;
   headers?: HeadersInit;
-  withAuth?: boolean;
   cache?: RequestCache;
   /** Next.js data cache options; replaces cache when set. */
   next?: NextFetchRequestConfig;
@@ -35,91 +35,50 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
-/**
- * Calls the API and returns the raw response. On the server it attaches the
- * admin session and refreshes it once when it has expired.
- */
+/** Calls the API and returns the raw response. */
 export async function apiRequest(path: string, init: ApiRequestInit = {}): Promise<Response> {
-  const { method = "GET", body, token, headers, withAuth = true, cache = "no-store", next } = init;
+  const { method = "GET", body, token, headers, cache = "no-store", next } = init;
 
-  const requestHeaders = new Headers(headers ?? {});
+  const requestHeaders = new Headers(headers);
   if (!requestHeaders.has("Accept")) {
     requestHeaders.set("Accept", "application/json");
   }
-
+  if (token) {
+    requestHeaders.set("Authorization", `Bearer ${token}`);
+  }
   let requestBody: BodyInit | undefined;
-  if (body !== undefined) {
-    if (body instanceof FormData || body instanceof URLSearchParams) {
-      requestBody = body;
-    } else {
-      requestBody = JSON.stringify(body);
-      if (!requestHeaders.has("Content-Type")) {
-        requestHeaders.set("Content-Type", "application/json");
-      }
-    }
+  if (body instanceof FormData) {
+    requestBody = body;
+  } else if (body !== undefined) {
+    requestBody = JSON.stringify(body);
+    requestHeaders.set("Content-Type", "application/json");
   }
 
-  const send = (authToken: string | null): Promise<Response> => {
-    const requestHeadersWithAuth = new Headers(requestHeaders);
-    if (authToken) {
-      requestHeadersWithAuth.set("Authorization", `Bearer ${authToken}`);
-    }
-    return fetch(resolveApiUrl(path), {
-      method,
-      headers: requestHeadersWithAuth,
-      body: requestBody,
-      // Next.js rejects a request that sets both.
-      ...(next ? { next } : { cache }),
-    });
-  };
-
-  let bearer = await resolveAuthToken(token, withAuth);
-  if (!withAuth || token !== undefined || typeof window !== "undefined") {
-    return send(bearer);
-  }
-
-  const { accessTokenNeedsRefresh, refreshServerAuthToken } = await import("./api-client-server");
-  if (bearer && (await accessTokenNeedsRefresh(bearer))) {
-    bearer = (await refreshServerAuthToken()) ?? bearer;
-  }
-  const response = await send(bearer);
-  if (response.status !== 401) {
-    return response;
-  }
-  const refreshed = await refreshServerAuthToken();
-  return refreshed && refreshed !== bearer ? send(refreshed) : response;
+  return fetch(resolveApiUrl(path), {
+    method,
+    headers: requestHeaders,
+    body: requestBody,
+    // Next.js rejects a request that sets both.
+    ...(next ? { next } : { cache }),
+  });
 }
 
+/** Calls a public API endpoint and returns the decoded body. */
 export async function apiFetch<T = unknown>(path: string, init: ApiRequestInit = {}): Promise<T> {
-  const response = await apiRequest(path, init);
+  return readApiResponse<T>(await apiRequest(path, init));
+}
+
+/** Decodes a response, or throws an ApiError when the request failed. */
+export async function readApiResponse<T>(response: Response): Promise<T> {
   const isJson = (response.headers.get("content-type") ?? "").includes("application/json");
   const payload = isJson ? await response.json() : await response.text();
-
-  if (!response.ok) {
-    if (isJson && payload && typeof payload === "object" && "error" in payload) {
-      const body = (payload as { error: ApiErrorBody }).error;
-      throw new ApiError(body.message ?? "request failed", response.status, body);
-    }
-    // A proxy in front of the API answers with HTML; never show that to people.
-    throw new ApiError("request failed", response.status);
+  if (response.ok) {
+    return payload as T;
   }
-
-  return payload as T;
-}
-
-async function resolveAuthToken(
-  token: string | null | undefined,
-  withAuth: boolean,
-): Promise<string | null> {
-  if (token !== undefined) {
-    return token;
+  if (isJson && payload && typeof payload === "object" && "error" in payload) {
+    const body = (payload as { error: ApiErrorBody }).error;
+    throw new ApiError(body.message ?? "request failed", response.status, body);
   }
-  if (!withAuth) {
-    return null;
-  }
-  if (typeof window !== "undefined") {
-    return null;
-  }
-  const { resolveServerAuthToken } = await import("./api-client-server");
-  return resolveServerAuthToken();
+  // A proxy in front of the API answers with HTML; never show that to people.
+  throw new ApiError("request failed", response.status);
 }

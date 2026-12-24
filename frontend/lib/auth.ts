@@ -6,6 +6,8 @@ import { verifyAccessToken } from "./jwt-verify";
 import { isThemeMode, THEME_COOKIE, type ThemeMode } from "./theme";
 
 export const ACCESS_TOKEN_COOKIE = "ta_access";
+/** Set by proxy.ts, because Server Components cannot see the requested path. */
+export const REQUEST_PATH_HEADER = "x-request-path";
 
 export type CurrentUser = {
   id: string;

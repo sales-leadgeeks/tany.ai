@@ -12,10 +12,10 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-type LoginPageProps = { searchParams: Promise<{ next?: string | string[] }> };
+type LoginPageProps = { searchParams: Promise<{ next?: string | string[]; ended?: string }> };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
-  const { next } = await searchParams;
+  const { next, ended } = await searchParams;
   const requested = Array.isArray(next) ? next[0] : next;
 
   return (
@@ -34,7 +34,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <div className="space-y-6 rounded-3xl border border-white/10 bg-slate-900 p-8 shadow-xl shadow-black/40">
           {requested ? (
             <p role="status" className="rounded-md border border-indigo-400/40 bg-indigo-950 px-3 py-2 text-sm text-indigo-100">
-              Silakan masuk dulu untuk membuka halaman itu.
+              {ended ? "Sesi Anda sudah berakhir. Silakan masuk lagi." : "Silakan masuk dulu untuk membuka halaman itu."}
             </p>
           ) : null}
           <LoginForm nextPath={safeAdminPath(requested)} />

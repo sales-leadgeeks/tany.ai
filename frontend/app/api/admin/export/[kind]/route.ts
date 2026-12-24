@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { apiRequest } from "@/lib/api-client";
+import { adminRequest } from "@/lib/admin-client";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const query = request.nextUrl.searchParams.get("q");
   let upstream: Response;
   try {
-    upstream = await apiRequest(query ? `${path}?q=${encodeURIComponent(query)}` : path, {
+    upstream = await adminRequest(query ? `${path}?q=${encodeURIComponent(query)}` : path, {
       headers: { Accept: "text/csv" },
     });
   } catch {

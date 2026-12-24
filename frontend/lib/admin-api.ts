@@ -1,4 +1,5 @@
-import { apiFetch, isApiError } from "./api-client";
+import { adminFetch } from "./admin-client";
+import { isApiError } from "./api-client";
 import type {
   AnalyticsEvent,
   AnalyticsSummary,
@@ -51,7 +52,7 @@ const MAX_PAGE_SIZE = 100;
 async function fetchAllPages<T>(path: string): Promise<T[]> {
   const items: T[] = [];
   for (let page = 1; ; page += 1) {
-    const response = await apiFetch<PaginatedResponse<T>>(`${path}&limit=${MAX_PAGE_SIZE}&page=${page}`);
+    const response = await adminFetch<PaginatedResponse<T>>(`${path}&limit=${MAX_PAGE_SIZE}&page=${page}`);
     items.push(...response.items);
     if (response.items.length === 0 || items.length >= response.total) return items;
   }
@@ -60,7 +61,7 @@ async function fetchAllPages<T>(path: string): Promise<T[]> {
 /** Null until the profile has been saved for the first time. */
 export async function fetchProfile(): Promise<Profile | null> {
   try {
-    const response = await apiFetch<{ data: Profile }>("/api/admin/profile");
+    const response = await adminFetch<{ data: Profile }>("/api/admin/profile");
     return response.data;
   } catch (error) {
     if (isApiError(error) && error.status === 404) return null;
@@ -69,7 +70,7 @@ export async function fetchProfile(): Promise<Profile | null> {
 }
 
 export async function updateProfile(payload: Partial<Profile>): Promise<Profile> {
-  const response = await apiFetch<{ data: Profile }>("/api/admin/profile", {
+  const response = await adminFetch<{ data: Profile }>("/api/admin/profile", {
     method: "PUT",
     body: payload,
   });
@@ -81,7 +82,7 @@ export async function fetchSkills(): Promise<Skill[]> {
 }
 
 export async function createSkill(payload: { name: string; order?: number | null }): Promise<Skill> {
-  const response = await apiFetch<{ data: Skill }>("/api/admin/skills", {
+  const response = await adminFetch<{ data: Skill }>("/api/admin/skills", {
     method: "POST",
     body: payload,
   });
@@ -89,7 +90,7 @@ export async function createSkill(payload: { name: string; order?: number | null
 }
 
 export async function updateSkill(id: string, payload: { name: string; order?: number | null }): Promise<Skill> {
-  const response = await apiFetch<{ data: Skill }>(`/api/admin/skills/${id}`, {
+  const response = await adminFetch<{ data: Skill }>(`/api/admin/skills/${id}`, {
     method: "PUT",
     body: payload,
   });
@@ -97,11 +98,11 @@ export async function updateSkill(id: string, payload: { name: string; order?: n
 }
 
 export async function deleteSkill(id: string): Promise<void> {
-  await apiFetch(`/api/admin/skills/${id}`, { method: "DELETE" });
+  await adminFetch(`/api/admin/skills/${id}`, { method: "DELETE" });
 }
 
 export async function reorderSkills(items: { id: string; order: number }[]): Promise<void> {
-  await apiFetch("/api/admin/skills/reorder", {
+  await adminFetch("/api/admin/skills/reorder", {
     method: "PATCH",
     body: items,
   });
@@ -112,7 +113,7 @@ export async function fetchServices(): Promise<Service[]> {
 }
 
 export async function createService(payload: Partial<Service>): Promise<Service> {
-  const response = await apiFetch<{ data: Service }>("/api/admin/services", {
+  const response = await adminFetch<{ data: Service }>("/api/admin/services", {
     method: "POST",
     body: payload,
   });
@@ -120,7 +121,7 @@ export async function createService(payload: Partial<Service>): Promise<Service>
 }
 
 export async function updateService(id: string, payload: Partial<Service>): Promise<Service> {
-  const response = await apiFetch<{ data: Service }>(`/api/admin/services/${id}`, {
+  const response = await adminFetch<{ data: Service }>(`/api/admin/services/${id}`, {
     method: "PUT",
     body: payload,
   });
@@ -128,11 +129,11 @@ export async function updateService(id: string, payload: Partial<Service>): Prom
 }
 
 export async function deleteService(id: string): Promise<void> {
-  await apiFetch(`/api/admin/services/${id}`, { method: "DELETE" });
+  await adminFetch(`/api/admin/services/${id}`, { method: "DELETE" });
 }
 
 export async function reorderServices(items: { id: string; order: number }[]): Promise<void> {
-  await apiFetch("/api/admin/services/reorder", {
+  await adminFetch("/api/admin/services/reorder", {
     method: "PATCH",
     body: items,
   });
@@ -140,7 +141,7 @@ export async function reorderServices(items: { id: string; order: number }[]): P
 
 export async function toggleService(id: string, isActive?: boolean): Promise<Service> {
   const body = typeof isActive === "boolean" ? { is_active: isActive } : undefined;
-  const response = await apiFetch<{ data: Service }>(`/api/admin/services/${id}/toggle`, {
+  const response = await adminFetch<{ data: Service }>(`/api/admin/services/${id}/toggle`, {
     method: "PATCH",
     body,
   });
@@ -152,7 +153,7 @@ export async function fetchProjects(): Promise<Project[]> {
 }
 
 export async function createProject(payload: Partial<Project>): Promise<Project> {
-  const response = await apiFetch<{ data: Project }>("/api/admin/projects", {
+  const response = await adminFetch<{ data: Project }>("/api/admin/projects", {
     method: "POST",
     body: payload,
   });
@@ -160,7 +161,7 @@ export async function createProject(payload: Partial<Project>): Promise<Project>
 }
 
 export async function updateProject(id: string, payload: Partial<Project>): Promise<Project> {
-  const response = await apiFetch<{ data: Project }>(`/api/admin/projects/${id}`, {
+  const response = await adminFetch<{ data: Project }>(`/api/admin/projects/${id}`, {
     method: "PUT",
     body: payload,
   });
@@ -168,18 +169,18 @@ export async function updateProject(id: string, payload: Partial<Project>): Prom
 }
 
 export async function deleteProject(id: string): Promise<void> {
-  await apiFetch(`/api/admin/projects/${id}`, { method: "DELETE" });
+  await adminFetch(`/api/admin/projects/${id}`, { method: "DELETE" });
 }
 
 export async function reorderProjects(items: { id: string; order: number }[]): Promise<void> {
-  await apiFetch("/api/admin/projects/reorder", {
+  await adminFetch("/api/admin/projects/reorder", {
     method: "PATCH",
     body: items,
   });
 }
 
 export async function featureProject(id: string, isFeatured: boolean): Promise<Project> {
-  const response = await apiFetch<{ data: Project }>(`/api/admin/projects/${id}/feature`, {
+  const response = await adminFetch<{ data: Project }>(`/api/admin/projects/${id}/feature`, {
     method: "PATCH",
     body: { is_featured: isFeatured },
   });
@@ -187,7 +188,7 @@ export async function featureProject(id: string, isFeatured: boolean): Promise<P
 }
 
 export async function fetchExternalSources(): Promise<PaginatedResponse<ExternalSource>> {
-  return apiFetch<PaginatedResponse<ExternalSource>>(
+  return adminFetch<PaginatedResponse<ExternalSource>>(
     "/api/admin/external/sources?limit=50&sort=name&dir=asc",
   );
 }
@@ -195,7 +196,7 @@ export async function fetchExternalSources(): Promise<PaginatedResponse<External
 export async function syncExternalSource(
   id: string,
 ): Promise<BackgroundJob | SyncOutcome> {
-  const response = await apiFetch<{ data: BackgroundJob | SyncOutcome }>(
+  const response = await adminFetch<{ data: BackgroundJob | SyncOutcome }>(
     `/api/admin/external/sources/${id}/sync`,
     { method: "POST" },
   );
@@ -203,7 +204,7 @@ export async function syncExternalSource(
 }
 
 export async function fetchJob(id: string): Promise<Job> {
-  const response = await apiFetch<{ data: Job }>(`/api/admin/jobs/${encodeURIComponent(id)}`);
+  const response = await adminFetch<{ data: Job }>(`/api/admin/jobs/${encodeURIComponent(id)}`);
   return response.data;
 }
 
@@ -221,32 +222,32 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
 export async function fetchExternalItems(
   params: ListQuery & { kind?: string; visible?: string } = {},
 ): Promise<PaginatedResponse<ExternalItem>> {
-  return apiFetch(`/api/admin/external/items${buildQuery({ limit: 20, ...params })}`);
+  return adminFetch(`/api/admin/external/items${buildQuery({ limit: 20, ...params })}`);
 }
 
 export async function fetchLeads(params: ListQuery = {}): Promise<PaginatedResponse<Lead>> {
-  return apiFetch(`/api/admin/leads${buildQuery({ limit: 20, ...params })}`);
+  return adminFetch(`/api/admin/leads${buildQuery({ limit: 20, ...params })}`);
 }
 
 export async function deleteLead(id: string): Promise<void> {
-  await apiFetch(`/api/admin/leads/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await adminFetch(`/api/admin/leads/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 export async function fetchConversations(params: ListQuery = {}): Promise<PaginatedResponse<Conversation>> {
-  return apiFetch(`/api/admin/chats${buildQuery({ limit: 20, ...params })}`);
+  return adminFetch(`/api/admin/chats${buildQuery({ limit: 20, ...params })}`);
 }
 
 export async function fetchConversation(id: string): Promise<ConversationMessage[]> {
-  const response = await apiFetch<{ data: ConversationMessage[] }>(`/api/admin/chats/${encodeURIComponent(id)}`);
+  const response = await adminFetch<{ data: ConversationMessage[] }>(`/api/admin/chats/${encodeURIComponent(id)}`);
   return response.data;
 }
 
 export async function deleteConversation(id: string): Promise<void> {
-  await apiFetch(`/api/admin/chats/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await adminFetch(`/api/admin/chats/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 export async function setExternalItemVisibility(id: string, visible: boolean): Promise<ExternalItem> {
-  const response = await apiFetch<{ data: ExternalItem }>(
+  const response = await adminFetch<{ data: ExternalItem }>(
     `/api/admin/external/items/${id}/visibility`,
     {
       method: "PATCH",
@@ -257,12 +258,12 @@ export async function setExternalItemVisibility(id: string, visible: boolean): P
 }
 
 export async function fetchPersonalizationSummary(): Promise<PersonalizationSummary> {
-  const response = await apiFetch<{ data: PersonalizationSummary }>("/api/admin/personalization");
+  const response = await adminFetch<{ data: PersonalizationSummary }>("/api/admin/personalization");
   return response.data;
 }
 
 export async function updatePersonalizationWeight(weight: number): Promise<number> {
-  const response = await apiFetch<{ data: { weight: number } }>("/api/admin/personalization/weight", {
+  const response = await adminFetch<{ data: { weight: number } }>("/api/admin/personalization/weight", {
     method: "PATCH",
     body: { weight },
   });
@@ -270,24 +271,24 @@ export async function updatePersonalizationWeight(weight: number): Promise<numbe
 }
 
 export async function reindexPersonalization(): Promise<BackgroundJob> {
-  const response = await apiFetch<{ data: BackgroundJob }>("/api/admin/personalization/reindex", {
+  const response = await adminFetch<{ data: BackgroundJob }>("/api/admin/personalization/reindex", {
     method: "POST",
   });
   return response.data;
 }
 
 export async function resetPersonalization(): Promise<void> {
-  await apiFetch("/api/admin/personalization/reset", { method: "POST" });
+  await adminFetch("/api/admin/personalization/reset", { method: "POST" });
 }
 
 export async function fetchAnalyticsSummary(params: AnalyticsFilter = {}): Promise<AnalyticsSummary> {
   const { from, to, source, provider } = params;
   const query = buildQuery({ from, to, source, provider });
-  const response = await apiFetch<{ data: AnalyticsSummary }>(`/api/admin/analytics/summary${query}`);
+  const response = await adminFetch<{ data: AnalyticsSummary }>(`/api/admin/analytics/summary${query}`);
   return response.data;
 }
 
 export async function fetchAnalyticsEvents(params: AnalyticsFilter = {}): Promise<PaginatedResponse<AnalyticsEvent>> {
   const query = buildQuery(params);
-  return apiFetch<PaginatedResponse<AnalyticsEvent>>(`/api/admin/analytics/events${query}`);
+  return adminFetch<PaginatedResponse<AnalyticsEvent>>(`/api/admin/analytics/events${query}`);
 }
