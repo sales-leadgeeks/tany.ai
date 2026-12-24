@@ -112,9 +112,8 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        API_BASE_URL: "${API_BASE_URL:-http://backend:8080}"
         NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8080}"
-        NEXT_PUBLIC_API_BASE_URL: "${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080}"
+        NEXT_PUBLIC_SITE_URL: "${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}"
         AVATAR_ALLOWED_HOSTS: "${AVATAR_ALLOWED_HOSTS:-}"
         NEXT_PUBLIC_AVATAR_ALLOWED_HOSTS: "${NEXT_PUBLIC_AVATAR_ALLOWED_HOSTS:-}"
         SUPABASE_URL: "${SUPABASE_URL:-}"
@@ -127,9 +126,7 @@ services:
       NODE_ENV: production
       HOSTNAME: 0.0.0.0
       PORT: "3000"
-      API_BASE_URL: "${API_BASE_URL:-http://backend:8080}"
-      NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8080}"
-      NEXT_PUBLIC_API_BASE_URL: "${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080}"
+      API_INTERNAL_URL: "${API_INTERNAL_URL:-http://backend:8080}"
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET must be set}"
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
