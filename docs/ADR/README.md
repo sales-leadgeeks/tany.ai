@@ -17,8 +17,9 @@ reversible choices go in [`../DECISIONS.md`](../DECISIONS.md).
 | [009](009-external-content-ingestion.md) | External Content Sync via Sitemap + HTML Scraping | Accepted |
 | [010](010-openai-embeddings.md) | OpenAI Embeddings for Personalization | Accepted |
 | [011](011-application-rate-limiting.md) | Rate Limiting at Application Level | Accepted |
-| [012](012-in-process-background-jobs.md) | Background Jobs with Single-Instance Constraint | Accepted |
+| [012](012-in-process-background-jobs.md) | Background Jobs with Single-Instance Constraint | Superseded by 014 |
 | [013](013-visitor-owned-conversations.md) | Visitor-Owned Conversations | Accepted |
+| [014](014-coordinated-background-jobs.md) | Background Jobs Coordinated by PostgreSQL | Accepted |
 
 ## Template
 

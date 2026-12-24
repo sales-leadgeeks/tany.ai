@@ -40,7 +40,7 @@ const baseItem: ExternalItem = {
   metadata: {},
 };
 
-const queuedJob = { jobId: "job-1", type: "external_sync", status: "queued" as const };
+const startedJob = { jobId: "job-1", type: "external_sync", status: "running" as const };
 const runningJob: Job = { id: "job-1", type: "external_sync", status: "running" };
 
 const ok = <T,>(data: T) => ({ success: true as const, data });
@@ -58,7 +58,7 @@ function setup(
   props: { sources?: ExternalSource[]; items?: ExternalItem[] } = {},
 ) {
   const mocks: Mocks = {
-    syncSource: vi.fn().mockResolvedValue(ok(queuedJob)),
+    syncSource: vi.fn().mockResolvedValue(ok(startedJob)),
     getJobStatus: vi.fn().mockResolvedValue(ok(runningJob)),
     toggleItem: vi.fn().mockResolvedValue(ok({ ...baseItem, visible: false })),
     ...overrides,
@@ -464,7 +464,7 @@ describe("ExternalIntegrationView", () => {
     view.unmount();
 
     await act(async () => {
-      resolveSync(ok(queuedJob));
+      resolveSync(ok(startedJob));
     });
     await advance(10_000);
 

@@ -1516,7 +1516,7 @@ paths:
         - BearerAuth: []
       responses:
         '202':
-          description: Synchronization queued.
+          description: Synchronization started.
           content:
             application/json:
               schema:
@@ -1654,7 +1654,7 @@ paths:
         - BearerAuth: []
       responses:
         '202':
-          description: Reindex queued.
+          description: Reindex started.
           content:
             application/json:
               schema:
@@ -2864,7 +2864,7 @@ components:
           enum: [external_sync, reindex]
         status:
           type: string
-          enum: [queued, running, succeeded, failed]
+          enum: [running]
     Job:
       type: object
       required: [id, type, status, createdAt]
@@ -2874,14 +2874,11 @@ components:
           format: uuid
         type:
           type: string
-          enum: [external_sync, reindex]
+          enum: [external_sync, reindex, retention]
         status:
           type: string
-          enum: [queued, running, succeeded, failed]
+          enum: [running, succeeded, failed]
         createdAt:
-          type: string
-          format: date-time
-        startedAt:
           type: string
           format: date-time
         finishedAt:
@@ -2891,6 +2888,7 @@ components:
           description: Operation-specific result when the job succeeds.
         error:
           type: string
+          description: Why the job failed, also when it was interrupted by a restart.
     ProviderSnapshot:
       type: object
       required: [totalChats, avgResponseTime, successRate]

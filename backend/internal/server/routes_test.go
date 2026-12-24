@@ -1,4 +1,4 @@
-package server_test
+package server
 
 import (
 	"os"
@@ -13,7 +13,6 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 	"github.com/tanydotai/tanyai/backend/internal/config"
-	"github.com/tanydotai/tanyai/backend/internal/server"
 	"github.com/tanydotai/tanyai/backend/internal/testdb"
 )
 
@@ -37,7 +36,7 @@ func testConfig(t *testing.T) config.Config {
 func TestOpenAPIMatchesRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	database := testdb.New(t)
-	srv, err := server.New(database, testConfig(t))
+	srv, err := New(database, testConfig(t))
 	require.NoError(t, err)
 
 	registered := make([]string, 0)

@@ -9,10 +9,13 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,7 +33,29 @@ const (
 	defaultMaxPages        = 64
 	maxBodyBytes     int64 = 8 << 20 // 8 MiB safety limit
 	defaultRetries         = 3
+	maxRedirects           = 5
+	// maxSitemapDepth stops sitemap indexes that refer to each other.
+	maxSitemapDepth = 3
+
+	maxTitleRunes   = 300
+	maxSummaryRunes = 2_000
+	maxContentRunes = 20_000
 )
+
+var errRobotsDisallowed = errors.New("disallowed by robots.txt")
+
+// blockedNetworks are not reachable on the public internet, or lead back into a
+// private network, and are not covered by the checks of the net package.
+var blockedNetworks = func() []netip.Prefix {
+	var prefixes []netip.Prefix
+	for _, cidr := range []string{
+		"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
+		"64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001:db8::/32", "2002::/16",
+	} {
+		prefixes = append(prefixes, netip.MustParsePrefix(cidr))
+	}
+	return prefixes
+}()
 
 type conditionalHeaders struct {
 	etag         *string
@@ -124,7 +149,10 @@ func NewService(timeout time.Duration, rpm int, allowlist []string, opts ...Opti
 	svc.client = &http.Client{
 		Timeout:   timeout,
 		Transport: transport,
-		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= maxRedirects {
+				return errors.New("too many redirects")
+			}
 			return svc.validateTarget(req.Context(), req.URL)
 		},
 	}
@@ -143,13 +171,17 @@ func (s *Service) Sync(ctx context.Context, source Source) (Result, error) {
 	if err := s.validateTarget(ctx, source.BaseURL); err != nil {
 		return Result{}, err
 	}
+	// The site may have changed its rules since the last sync.
+	s.robotsMu.Lock()
+	s.robots = make(map[string]*robotstxt.RobotsData)
+	s.robotsMu.Unlock()
 
 	sitemap, err := s.fetchSitemap(ctx, source)
 	if err != nil {
 		return Result{}, err
 	}
 
-	items, err := s.fetchPages(ctx, source, sitemap.URLs)
+	items, failed, err := s.fetchPages(ctx, source, sitemap.URLs)
 	if err != nil {
 		return Result{}, err
 	}
@@ -159,6 +191,7 @@ func (s *Service) Sync(ctx context.Context, source Source) (Result, error) {
 		ETag:         sitemap.ETag,
 		LastModified: sitemap.LastModified,
 		FetchedAt:    time.Now(),
+		FailedPages:  failed,
 	}, nil
 }
 
@@ -200,7 +233,7 @@ func (s *Service) retrieveSitemap(ctx context.Context, target *url.URL, cond *co
 		return sitemapPayload{}, fmt.Errorf("fetch sitemap %s: status %d", target, resp.StatusCode)
 	}
 
-	urls, err := s.parseSitemap(ctx, target, body)
+	urls, err := s.parseSitemap(ctx, target, body, 1)
 	if err != nil {
 		return sitemapPayload{}, err
 	}
@@ -218,7 +251,7 @@ func (s *Service) retrieveSitemap(ctx context.Context, target *url.URL, cond *co
 	return result, nil
 }
 
-func (s *Service) parseSitemap(ctx context.Context, base *url.URL, body []byte) ([]string, error) {
+func (s *Service) parseSitemap(ctx context.Context, base *url.URL, body []byte, depth int) ([]string, error) {
 	type urlEntry struct {
 		Loc string `xml:"loc"`
 	}
@@ -250,6 +283,9 @@ func (s *Service) parseSitemap(ctx context.Context, base *url.URL, body []byte) 
 	var urls []string
 	switch root.Local {
 	case "sitemapindex":
+		if depth >= maxSitemapDepth {
+			return nil, errors.New("sitemap indexes are nested too deeply")
+		}
 		var index sitemapIndex
 		if err := decoder.Decode(&index); err != nil {
 			return nil, err
@@ -269,7 +305,7 @@ func (s *Service) parseSitemap(ctx context.Context, base *url.URL, body []byte) 
 			if err := s.validateTarget(ctx, u); err != nil {
 				continue
 			}
-			nested, err := s.retrieveNestedSitemap(ctx, u)
+			nested, err := s.retrieveNestedSitemap(ctx, u, depth+1)
 			if err != nil {
 				continue
 			}
@@ -310,7 +346,7 @@ func (s *Service) parseSitemap(ctx context.Context, base *url.URL, body []byte) 
 	return urls, nil
 }
 
-func (s *Service) retrieveNestedSitemap(ctx context.Context, target *url.URL) ([]string, error) {
+func (s *Service) retrieveNestedSitemap(ctx context.Context, target *url.URL, depth int) ([]string, error) {
 	resp, body, _, err := s.fetch(ctx, target, nil, false)
 	if err != nil {
 		return nil, err
@@ -319,14 +355,16 @@ func (s *Service) retrieveNestedSitemap(ctx context.Context, target *url.URL) ([
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("nested sitemap %s returned %d", target, resp.StatusCode)
 	}
-	return s.parseSitemap(ctx, target, body)
+	return s.parseSitemap(ctx, target, body, depth)
 }
 
-func (s *Service) fetchPages(ctx context.Context, source Source, urls []string) ([]models.ExternalItem, error) {
+func (s *Service) fetchPages(ctx context.Context, source Source, urls []string) (items []models.ExternalItem, failed int, err error) {
 	seen := make(map[string]struct{})
-	items := make([]models.ExternalItem, 0, len(urls))
 
 	for _, raw := range urls {
+		if err := ctx.Err(); err != nil {
+			return nil, 0, context.Cause(ctx)
+		}
 		if len(items) >= s.maxPages {
 			break
 		}
@@ -339,11 +377,18 @@ func (s *Service) fetchPages(ctx context.Context, source Source, urls []string) 
 		}
 		resp, body, _, err := s.fetch(ctx, pageURL, nil, false)
 		if err != nil {
+			if !errors.Is(err, errRobotsDisallowed) {
+				failed++
+			}
 			continue
 		}
 		func() {
 			defer resp.Body.Close()
 			if resp.StatusCode != http.StatusOK {
+				// A page that is gone will not come back on the next sync.
+				if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+					failed++
+				}
 				return
 			}
 			normalized := s.extractItems(source, pageURL, body)
@@ -360,7 +405,7 @@ func (s *Service) fetchPages(ctx context.Context, source Source, urls []string) 
 		}()
 	}
 
-	return items, nil
+	return items, failed, nil
 }
 
 func (s *Service) extractItems(source Source, pageURL *url.URL, body []byte) []models.ExternalItem {
@@ -404,11 +449,11 @@ func (s *Service) itemFromLD(source Source, pageURL *url.URL, entry any) *models
 	}
 
 	typeVal := stringFrom(obj["@type"])
-	title := strings.TrimSpace(firstNonEmpty(
+	title := plainText(s.sanitizer, firstNonEmpty(
 		stringFrom(obj["name"]),
 		stringFrom(obj["headline"]),
 		stringFrom(obj["title"]),
-	))
+	), maxTitleRunes)
 	if title == "" {
 		return nil
 	}
@@ -432,8 +477,8 @@ func (s *Service) itemFromLD(source Source, pageURL *url.URL, entry any) *models
 		metadata["sourceName"] = source.Name
 	}
 
-	sanitizedSummary := sanitizeString(s.sanitizer, summary)
-	sanitizedContent := sanitizeString(s.sanitizer, content)
+	sanitizedSummary := plainText(s.sanitizer, summary, maxSummaryRunes)
+	sanitizedContent := plainText(s.sanitizer, content, maxContentRunes)
 
 	hash := computeHash(pageURL.String(), title, sanitizedSummary, sanitizedContent)
 
@@ -543,7 +588,10 @@ func (s *Service) validateTarget(ctx context.Context, target *url.URL) error {
 		return fmt.Errorf("external source URL must use HTTPS: %s", target)
 	}
 	if target.User != nil {
-		return fmt.Errorf("external source URL must not contain credentials: %s", target)
+		return fmt.Errorf("external source URL must not contain credentials: %s", target.Redacted())
+	}
+	if port := target.Port(); port != "" && port != "443" {
+		return fmt.Errorf("external source URL must use the default port: %s", target)
 	}
 	host := normalizeHost(target.Hostname())
 	if err := s.ensureHostAllowed(host); err != nil {
@@ -594,14 +642,12 @@ func isBlockedIP(ip net.IP) bool {
 	if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() {
 		return true
 	}
-	if ipv4 := ip.To4(); ipv4 != nil {
-		// Carrier-grade NAT is not a public destination and is commonly used
-		// for internal service networks.
-		if ipv4[0] == 100 && ipv4[1]&0xc0 == 0x40 {
-			return true
-		}
+	addr, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return true
 	}
-	return false
+	addr = addr.Unmap()
+	return slices.ContainsFunc(blockedNetworks, func(network netip.Prefix) bool { return network.Contains(addr) })
 }
 
 func (s *Service) lookupPublicIPs(ctx context.Context, host string) ([]net.IP, error) {
@@ -696,18 +742,16 @@ func (s *Service) ensureRobots(ctx context.Context, target *url.URL) error {
 		return nil
 	}
 	if !group.Test(target.Path) {
-		return fmt.Errorf("robots disallow %s", target)
+		return fmt.Errorf("%w: %s", errRobotsDisallowed, target)
 	}
 	return nil
 }
 
-func sanitizeString(policy *bluemonday.Policy, value string) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return ""
-	}
-	cleaned := policy.Sanitize(value)
-	return strings.TrimSpace(cleaned)
+// plainText strips markup and limits the length. The result is text, not HTML:
+// it is escaped again wherever it is displayed.
+func plainText(policy *bluemonday.Policy, value string, maxRunes int) string {
+	text := []rune(strings.TrimSpace(html.UnescapeString(policy.Sanitize(value))))
+	return strings.TrimSpace(string(text[:min(len(text), maxRunes)]))
 }
 
 func computeHash(values ...string) string {

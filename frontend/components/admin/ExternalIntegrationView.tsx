@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { ActionResult } from "@/lib/action-result";
 import type { BackgroundJob, Job, SyncOutcome } from "@/lib/admin-api";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { translateApiMessage } from "@/lib/api-messages";
 import type { ExternalItem, ExternalSource, PaginatedResponse } from "@/lib/types/admin";
 
 import { ListToolbar } from "./ListToolbar";
@@ -34,11 +35,16 @@ function formatJobSuccess(result: { message?: string; itemsUpserted?: number }):
   if (count === 0 || result.message?.trim().toLowerCase() === "no changes") {
     return "Tidak ada perubahan";
   }
-  return typeof count === "number" ? `Sinkronisasi selesai (${count} item diperbarui)` : "Sinkronisasi selesai";
+  const unread = result.message?.match(/(\d+) pages could not be read/)?.[1];
+  const details = [
+    typeof count === "number" ? `${count} item diperbarui` : null,
+    unread ? `${unread} halaman tidak terbaca dan akan dicoba lagi` : null,
+  ].filter(Boolean);
+  return details.length ? `Sinkronisasi selesai (${details.join("; ")})` : "Sinkronisasi selesai";
 }
 
 function formatJobFailure(error?: string): string {
-  const detail = error?.trim();
+  const detail = error ? translateApiMessage(error.trim()) : "";
   if (!detail) return "Sinkronisasi gagal";
   const clipped =
     detail.length > JOB_ERROR_MAX_LENGTH ? `${detail.slice(0, JOB_ERROR_MAX_LENGTH).trimEnd()}…` : detail;

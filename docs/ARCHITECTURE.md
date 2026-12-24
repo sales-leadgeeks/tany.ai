@@ -77,7 +77,8 @@ The `internal/` directory encapsulates all application logic:
 - `auth/`: JWT token lifecycle and bcrypt password hashing.
 - `middleware/`: Common HTTP middleware (RequestID, CORS, Logging, Recovery, Rate Limiting, Auth).
 - `storage/`: Object storage interface with Supabase and S3 drivers.
-- `jobs/`: Background job manager supporting single-flight async tasks.
+- `jobs/`: Background jobs, coordinated between instances by PostgreSQL advisory locks.
+- `ratelimit/`: Request limits, in memory or shared through PostgreSQL.
 - `ai/`: Providers for AI models (Gemini, Leapcell, OpenAI, Mock).
 - `server/`: Route registration, dependency injection, and middleware setup.
 

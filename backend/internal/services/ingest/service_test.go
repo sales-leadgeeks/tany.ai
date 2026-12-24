@@ -57,7 +57,7 @@ func TestServiceSyncProjects(t *testing.T) {
 
 	service := NewService(time.Second, 10000, []string{"allowed.example"})
 	service.lookupIP = func(context.Context, string, string) ([]net.IP, error) {
-		return []net.IP{net.ParseIP("198.51.100.10")}, nil
+		return []net.IP{net.ParseIP("93.184.216.34")}, nil
 	}
 	serverTransport := server.Client().Transport
 	service.client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {

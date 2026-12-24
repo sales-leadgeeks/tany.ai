@@ -497,9 +497,9 @@ function csv(name, header, rows) {
 function submitJob(type, result) {
   const id = randomUUID();
   const createdAt = new Date().toISOString();
-  // Queued on submit, finished on the first poll: enough to exercise polling.
+  // Running on submit, finished on the first poll: enough to exercise polling.
   state.jobs.set(id, { id, type, status: "succeeded", createdAt, finishedAt: createdAt, result });
-  return json(202, { data: { jobId: id, type, status: "queued" } });
+  return json(202, { data: { jobId: id, type, status: "running" } });
 }
 
 // --- Routes ------------------------------------------------------------------------

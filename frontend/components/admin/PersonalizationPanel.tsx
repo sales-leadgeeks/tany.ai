@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import type { ActionResult } from "@/lib/action-result";
 import type { BackgroundJob, Job } from "@/lib/admin-api";
+import { translateApiMessage } from "@/lib/api-messages";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import type { PersonalizationSummary } from "@/lib/types/admin";
 
@@ -30,7 +31,7 @@ function describeOutcome(outcome: JobOutcome): Status {
     case "succeeded":
       return { type: "success", message: "Data gaya bicara sudah diperbarui." };
     case "failed":
-      return { type: "error", message: `Pembaruan gagal: ${outcome.error ?? "penyebab tidak diketahui"}` };
+      return { type: "error", message: `Pembaruan gagal: ${outcome.error ? translateApiMessage(outcome.error) : "penyebab tidak diketahui"}` };
     case "timeout":
       return { type: "info", message: "Pembaruan masih berjalan. Muat ulang halaman ini beberapa saat lagi." };
     case "gone":

@@ -45,6 +45,15 @@ tagged.
 - One PRD, one set of decision records and one deployment guide.
 
 ### Fixed
+- Jobs survive restarts: their outcome is stored, a crashed one is reported as
+  interrupted, and no job runs twice when there are several API instances.
+- Stopping the API lets chat answers and jobs in progress finish
+  (`SHUTDOWN_TIMEOUT`). Every request now has a time limit, and a provider that
+  does not answer within 90 seconds is replaced by the knowledge-base answer.
+- A content sync that is interrupted, or cannot read some pages, no longer counts
+  as complete, so the missing pages are read next time.
+- `external-sync` needs only the database settings. The scheduled workflow failed
+  without storage credentials.
 - A service price and a project's list of technologies can be removed again.
 - Lists with equal sort positions no longer repeat or skip records between pages.
 - Base styles no longer override utility classes, which gave link buttons dark text
@@ -64,6 +73,8 @@ tagged.
 - `npm ci` failed because the lockfile was out of sync.
 
 ### Security
+- The content sync refuses more reserved address ranges and non-standard ports, and
+  limits redirects and nested sitemaps.
 - The API works out client addresses behind a proxy (`TRUSTED_PROXIES`), limits
   chat per visitor as well as per address, and caps the answers generated at one
   time. The counters can be shared between instances (`RATE_LIMIT_STORE`).

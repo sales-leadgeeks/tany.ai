@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/tanydotai/tanyai/backend/internal/ai"
+	"github.com/tanydotai/tanyai/backend/internal/analytics"
 	"github.com/tanydotai/tanyai/backend/internal/embedding"
 	"github.com/tanydotai/tanyai/backend/internal/models"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
@@ -459,4 +460,50 @@ func (p blockingProvider) Generate(context.Context, ai.Request) (ai.Response, er
 	p.started <- struct{}{}
 	<-p.finish
 	return ai.Response{Text: "Hai"}, nil
+}
+
+func TestHandleChatStreamAnswersWhenTheProviderTakesTooLong(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	knowledge := &stubKnowledge{base: kb.KnowledgeBase{Services: []kb.Service{{Name: "Audit"}}}}
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, Provider: &silentProvider{}, AnswerTimeout: 20 * time.Millisecond})
+	engine := gin.New()
+	engine.POST("/chat/stream", handler.HandleChatStream)
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/chat/stream", strings.NewReader(`{"question":"Halo"}`)))
+	require.Contains(t, rec.Body.String(), "Audit")
+	require.Contains(t, rec.Body.String(), `"fallback":true`)
+}
+
+type silentProvider struct{ stubProvider }
+
+func (*silentProvider) StreamGenerate(ctx context.Context, _ ai.Request) (<-chan ai.StreamChunk, error) {
+	ch := make(chan ai.StreamChunk)
+	go func() {
+		<-ctx.Done()
+		close(ch)
+	}()
+	return ch, nil
+}
+
+func TestChatAnalyticsLimitWhatTheClientSays(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	recorder := &analyticsStub{}
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: &stubKnowledge{}, Provider: &stubProvider{response: "Hai"}, Analytics: recorder})
+	engine := gin.New()
+	engine.POST("/chat", handler.HandleChat)
+	for source, want := range map[string]string{"": "web", "widget": "widget", "<b>x</b>": "web", strings.Repeat("a", 33): "web"} {
+		request := httptest.NewRequest(http.MethodPost, "/chat", strings.NewReader(`{"question":"Halo"}`))
+		request.Header.Set("X-Chat-Source", source)
+		request.Header.Set("User-Agent", strings.Repeat("u", 1000))
+		engine.ServeHTTP(httptest.NewRecorder(), request)
+		require.Equal(t, want, recorder.last.Source)
+		require.LessOrEqual(t, len(recorder.last.UserAgent), maxUserAgentRunes+len("…"))
+	}
+}
+
+type analyticsStub struct{ last analytics.RecordChatInput }
+
+func (s *analyticsStub) RecordChat(_ context.Context, input analytics.RecordChatInput) error {
+	s.last = input
+	return nil
 }

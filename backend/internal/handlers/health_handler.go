@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -16,13 +17,18 @@ type databasePinger interface {
 
 // HealthHandler serves liveness, readiness, and aggregate health probes.
 type HealthHandler struct {
-	db databasePinger
+	db       databasePinger
+	draining atomic.Bool
 }
 
 // NewHealthHandler returns a new HealthHandler instance.
 func NewHealthHandler(db databasePinger) *HealthHandler {
 	return &HealthHandler{db: db}
 }
+
+// Drain makes the readiness probe fail, so a load balancer sends new requests
+// elsewhere while this instance finishes the ones it has.
+func (h *HealthHandler) Drain() { h.draining.Store(true) }
 
 // HandleLiveness reports whether the process is running. It intentionally does
 // not check any external dependency so it can be used to restart a stuck pod.
@@ -32,6 +38,10 @@ func (h *HealthHandler) HandleLiveness(c *gin.Context) {
 
 // HandleReadiness reports whether the API can reach its database dependency.
 func (h *HealthHandler) HandleReadiness(c *gin.Context) {
+	if h.draining.Load() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"status": "stopping"})
+		return
+	}
 	if !h.databaseIsReady(c.Request.Context()) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{
 			"status": "error",

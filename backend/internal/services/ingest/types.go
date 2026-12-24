@@ -28,4 +28,6 @@ type Result struct {
 	ETag         *string
 	LastModified *time.Time
 	FetchedAt    time.Time
+	// FailedPages counts pages of the sitemap that could not be read.
+	FailedPages int
 }

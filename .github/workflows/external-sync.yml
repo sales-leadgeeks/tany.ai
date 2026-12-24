@@ -5,26 +5,42 @@ on:
     - cron: "0 3 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       POSTGRES_URL: ${{ secrets.EXTERNAL_SYNC_POSTGRES_URL }}
-      JWT_SECRET: ${{ secrets.EXTERNAL_SYNC_JWT_SECRET }}
       APP_ENV: production
     steps:
+      # Without the secret there is nothing to sync. That is not an error.
+      - name: Check configuration
+        id: config
+        run: |
+          if [ -n "$POSTGRES_URL" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::EXTERNAL_SYNC_POSTGRES_URL is not set; skipping."
+          fi
+
       - uses: actions/checkout@v5
+        if: steps.config.outputs.ready
 
       - name: Set up Go
+        if: steps.config.outputs.ready
         uses: actions/setup-go@v6
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
       - name: Download modules
+        if: steps.config.outputs.ready
         working-directory: backend
         run: go mod download
 
       - name: Run external sync
+        if: steps.config.outputs.ready
         run: make external-sync

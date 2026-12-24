@@ -2,7 +2,7 @@ package embedding
 
 import (
 	"context"
-	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -16,108 +16,63 @@ type KnowledgeProvider interface {
 	Get(ctx context.Context) (kb.KnowledgeBase, string, bool, error)
 }
 
+// JobSubmitter starts background jobs.
+type JobSubmitter interface {
+	Submit(ctx context.Context, kind jobs.Kind, work jobs.Work) (jobs.Job, error)
+}
+
 // Handler exposes admin endpoints for managing personalization embeddings.
 type Handler struct {
 	service    *Service
 	knowledge  KnowledgeProvider
 	invalidate func()
-	jobs       *jobs.Manager
+	jobs       JobSubmitter
 }
 
 // NewHandler creates a new personalization handler.
-func NewHandler(service *Service, knowledge KnowledgeProvider, invalidate func(), managers ...*jobs.Manager) *Handler {
-	var manager *jobs.Manager
-	if len(managers) > 0 {
-		manager = managers[0]
-	}
-	return &Handler{service: service, knowledge: knowledge, invalidate: invalidate, jobs: manager}
+func NewHandler(service *Service, knowledge KnowledgeProvider, invalidate func(), submitter JobSubmitter) *Handler {
+	return &Handler{service: service, knowledge: knowledge, invalidate: invalidate, jobs: submitter}
 }
 
 // Summary returns personalization status metrics.
 func (h *Handler) Summary(c *gin.Context) {
 	summary, err := h.service.Summary(c.Request.Context())
 	if err != nil {
-		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load personalization summary", nil)
+		h.fail(c, err)
 		return
 	}
 	httpapi.RespondData(c, http.StatusOK, summary)
 }
 
-// Reindex rebuilds embeddings from the current knowledge base.
+// Reindex starts rebuilding the embeddings from the current knowledge base.
 func (h *Handler) Reindex(c *gin.Context) {
-	if h.service == nil || h.knowledge == nil {
-		httpapi.RespondError(c, http.StatusServiceUnavailable, httpapi.ErrorCodeInternal, "personalization service unavailable", nil)
-		return
-	}
-	if h.jobs != nil {
-		job, err := h.jobs.Submit(jobs.KindReindex, func(ctx context.Context) (any, error) {
-			base, _, _, err := h.knowledge.Get(ctx)
-			if err != nil {
-				return nil, err
-			}
-			count, err := h.service.Reindex(ctx, base)
-			if err != nil {
-				return nil, err
-			}
-			if h.invalidate != nil {
-				h.invalidate()
-			}
-			return gin.H{"indexed": count}, nil
-		})
+	job, err := h.jobs.Submit(c.Request.Context(), jobs.KindReindex, func(ctx context.Context) (any, error) {
+		base, _, _, err := h.knowledge.Get(ctx)
 		if err != nil {
-			if errors.Is(err, jobs.ErrActive) {
-				httpapi.RespondError(c, http.StatusConflict, httpapi.ErrorCodeConflict, "another sync or reindex is already running", nil)
-				return
-			}
-			httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to queue reindex", nil)
-			return
+			return nil, err
 		}
-		httpapi.RespondData(c, http.StatusAccepted, gin.H{
-			"jobId":  job.ID,
-			"type":   job.Kind,
-			"status": job.Status,
-		})
-		return
-	}
-
-	base, _, _, err := h.knowledge.Get(c.Request.Context())
-	if err != nil {
-		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load knowledge base", nil)
-		return
-	}
-	count, err := h.service.Reindex(c.Request.Context(), base)
-	if err != nil {
-		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, err.Error(), nil)
-		return
-	}
-	if h.invalidate != nil {
+		count, err := h.service.Reindex(ctx, base)
+		if err != nil {
+			return nil, err
+		}
 		h.invalidate()
-	}
-	httpapi.RespondData(c, http.StatusAccepted, gin.H{"indexed": count})
+		return gin.H{"indexed": count}, nil
+	})
+	jobs.RespondSubmitted(c, job, err)
 }
 
 // Reset removes all embeddings and clears caches.
 func (h *Handler) Reset(c *gin.Context) {
-	if h.service == nil {
-		httpapi.RespondError(c, http.StatusServiceUnavailable, httpapi.ErrorCodeInternal, "personalization service unavailable", nil)
-		return
-	}
 	if err := h.service.Reset(c.Request.Context()); err != nil {
-		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, err.Error(), nil)
+		h.fail(c, err)
 		return
 	}
-	if h.invalidate != nil {
-		h.invalidate()
-	}
+	h.invalidate()
 	httpapi.RespondData(c, http.StatusAccepted, gin.H{"status": "reset"})
 }
 
 // UpdateWeight adjusts personalization weight multiplier.
 func (h *Handler) UpdateWeight(c *gin.Context) {
-	if h.service == nil {
-		httpapi.RespondError(c, http.StatusServiceUnavailable, httpapi.ErrorCodeInternal, "personalization service unavailable", nil)
-		return
-	}
 	var payload struct {
 		Weight *float64 `json:"weight" binding:"required,min=0,max=1"`
 	}
@@ -126,8 +81,13 @@ func (h *Handler) UpdateWeight(c *gin.Context) {
 	}
 	weight, err := h.service.SetWeight(c.Request.Context(), *payload.Weight)
 	if err != nil {
-		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, err.Error(), nil)
+		h.fail(c, err)
 		return
 	}
 	httpapi.RespondData(c, http.StatusOK, gin.H{"weight": weight})
+}
+
+func (h *Handler) fail(c *gin.Context, err error) {
+	slog.Error("personalization_failed", "route", c.FullPath(), "request_id", c.GetString("request_id"), "error", err)
+	httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "internal server error", nil)
 }

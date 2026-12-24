@@ -167,7 +167,7 @@ Workflow `CI` menjalankan semua gate kualitas untuk setiap push ke `main` dan
 setiap pull request. Jalankan gate yang sama secara lokal dengan `make verify`.
 
 Workflow `External Content Sync` berjalan setiap hari dan membutuhkan secret
-`EXTERNAL_SYNC_POSTGRES_URL` dan `EXTERNAL_SYNC_JWT_SECRET`.
+`EXTERNAL_SYNC_POSTGRES_URL`.
 
 ## 8. Monitoring
 
@@ -179,5 +179,17 @@ Workflow `External Content Sync` berjalan setiap hari dan membutuhkan secret
 
 ## 9. Beberapa instance API
 
-Semua instance harus memakai database yang sama. Cache knowledge base
-diinvalidasi lewat tabel `knowledge_base_cache_version`.
+Semua instance harus memakai database yang sama. Set `RATE_LIMIT_STORE=postgres`
+supaya batas request dihitung bersama.
+
+- Cache knowledge base diinvalidasi lewat tabel `knowledge_base_cache_version`.
+- Job (sinkronisasi, reindex, retensi) dikunci lewat PostgreSQL, jadi tidak
+  pernah berjalan dua kali bersamaan. `POSTGRES_URL` harus mengarah langsung ke
+  PostgreSQL atau ke pooler mode **session**. Mode *transaction* (port 6543 di
+  Supabase) merusak kunci ini.
+
+**Menghentikan instance.** Setelah menerima `SIGTERM`, API menolak koneksi baru,
+`/readyz` menjawab `503`, lalu jawaban chat dan job yang sedang berjalan diberi
+waktu `SHUTDOWN_TIMEOUT` (default 20 detik) ditambah maksimal 5 detik untuk
+menyimpan hasilnya. Pastikan platform menunggu minimal 30 detik sebelum mematikan
+paksa prosesnya.

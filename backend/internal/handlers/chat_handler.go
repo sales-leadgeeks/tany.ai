@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -67,10 +68,15 @@ type ChatHandlerConfig struct {
 	// MaxConcurrent bounds the answers being generated at one time. Each one
 	// holds a connection to the provider and memory for minutes.
 	MaxConcurrent int
+	// AnswerTimeout is how long the provider may take before the visitor gets an
+	// answer from the knowledge base instead.
+	AnswerTimeout time.Duration
 }
 
 const (
 	defaultMaxConcurrent = 50
+	maxUserAgentRunes    = 256
+	defaultAnswerTimeout = 90 * time.Second
 	busyRetryAfter       = "5"
 )
 
@@ -85,6 +91,9 @@ type ChatHandler struct {
 func NewChatHandler(cfg ChatHandlerConfig) *ChatHandler {
 	if cfg.MaxConcurrent <= 0 {
 		cfg.MaxConcurrent = defaultMaxConcurrent
+	}
+	if cfg.AnswerTimeout <= 0 {
+		cfg.AnswerTimeout = defaultAnswerTimeout
 	}
 	return &ChatHandler{cfg: cfg, slots: make(chan struct{}, cfg.MaxConcurrent)}
 }
@@ -164,7 +173,9 @@ func (h *ChatHandler) HandleChat(c *gin.Context) {
 	if !ok {
 		return
 	}
-	resp, err := h.cfg.Provider.Generate(c.Request.Context(), ex.request)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), h.cfg.AnswerTimeout)
+	defer cancel()
+	resp, err := h.cfg.Provider.Generate(ctx, ex.request)
 	answer := strings.TrimSpace(resp.Text)
 	if err == nil && answer == "" {
 		err = errEmptyAnswer
@@ -208,7 +219,9 @@ func (h *ChatHandler) HandleChatStream(c *gin.Context) {
 		c.Writer.Flush()
 	}
 
-	text, err := h.stream(c.Request.Context(), ex, func(part string) { send(streamEvent{Text: part}) })
+	ctx, cancel := context.WithTimeout(c.Request.Context(), h.cfg.AnswerTimeout)
+	defer cancel()
+	text, err := h.stream(ctx, ex, func(part string) { send(streamEvent{Text: part}) })
 	result := outcome{answer: text, streamed: true}
 	switch {
 	case c.Request.Context().Err() != nil:
@@ -227,6 +240,17 @@ func (h *ChatHandler) HandleChatStream(c *gin.Context) {
 	}
 	send(streamEvent{Done: true, ChatID: ex.chatID.String(), Model: h.cfg.ModelName, Fallback: err != nil})
 	h.finish(c, ex, result)
+}
+
+// chatSourcePattern limits what a visitor can put into the analytics.
+var chatSourcePattern = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+
+// chatSource names the client that asked, e.g. an embedded widget.
+func chatSource(c *gin.Context) string {
+	if source := c.GetHeader("X-Chat-Source"); chatSourcePattern.MatchString(source) {
+		return source
+	}
+	return "web"
 }
 
 var errEmptyAnswer = errors.New("provider returned an empty answer")
@@ -413,11 +437,11 @@ func (h *ChatHandler) finish(c *gin.Context, ex *exchange, result outcome) {
 	}
 	if err := h.cfg.Analytics.RecordChat(ctx, analytics.RecordChatInput{
 		Timestamp: time.Now(),
-		Source:    c.GetHeader("X-Chat-Source"),
+		Source:    chatSource(c),
 		Provider:  h.cfg.ProviderName,
 		Duration:  latency,
 		Success:   result.err == nil,
-		UserAgent: c.Request.UserAgent(),
+		UserAgent: prompt.TruncateRunes(c.Request.UserAgent(), maxUserAgentRunes),
 		ChatID:    ex.chatID,
 		Metadata:  metadata,
 	}); err != nil && !errors.Is(err, analytics.ErrAnalyticsDisabled) {

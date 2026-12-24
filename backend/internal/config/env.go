@@ -38,11 +38,13 @@ const (
 	// A visitor rarely needs more; several people can share one address.
 	defaultChatVisitorRatePer5Min = 20
 	defaultMaxConcurrentChats     = 50
-	defaultAIModel                = "gemini-1.5-pro"
-	defaultAnalyticsRetention     = 90
-	defaultChatRetention          = 90
-	defaultLeadRetention          = 365
-	minJWTSecretLength            = 32
+	// Container platforms usually kill a process 30 seconds after asking it to stop.
+	defaultShutdownTimeout    = 20 * time.Second
+	defaultAIModel            = "gemini-1.5-pro"
+	defaultAnalyticsRetention = 90
+	defaultChatRetention      = 90
+	defaultLeadRetention      = 365
+	minJWTSecretLength        = 32
 	// exampleJWTSecret is published in .env.example, so production refuses it.
 	exampleJWTSecret             = "local-development-secret-replace-before-deploying"
 	defaultExternalHTTPTimeoutMS = 8000
@@ -112,6 +114,9 @@ type Config struct {
 	FrontendOrigins []string
 	// TrustedProxies are the networks whose X-Forwarded-For header is believed.
 	TrustedProxies []string
+	// ShutdownTimeout is how long requests and jobs in progress may continue
+	// after the server was told to stop.
+	ShutdownTimeout time.Duration
 	// MaxConcurrentChats bounds the answers being generated at one time.
 	MaxConcurrentChats     int
 	Storage                StorageConfig
@@ -224,6 +229,41 @@ func readDatabase(env *envReader) DatabaseConfig {
 	return cfg
 }
 
+// LoadExternalSync reads what the external-sync command needs. Storage, sign-in
+// and AI settings are irrelevant to it.
+func LoadExternalSync() (DatabaseConfig, ExternalConfig, error) {
+	database, err := LoadDatabase()
+	if err != nil {
+		return DatabaseConfig{}, ExternalConfig{}, err
+	}
+	env := &envReader{}
+	external := readExternal(env)
+	return database, external, env.err
+}
+
+func readExternal(env *envReader) ExternalConfig {
+	cfg := ExternalConfig{
+		HTTPTimeout:     defaultExternalHTTPTimeoutMS * time.Millisecond,
+		DomainAllowlist: append([]string{}, defaultExternalAllowlist...),
+		RateLimitRPM:    defaultExternalRateLimitRPM,
+		SourcesDefault:  defaultExternalSources(),
+	}
+	env.units("HTTP_TIMEOUT_MS", time.Millisecond, &cfg.HTTPTimeout)
+	env.positiveInt("EXTERNAL_RATE_LIMIT_RPM", &cfg.RateLimitRPM)
+	env.list("EXTERNAL_DOMAIN_ALLOWLIST", &cfg.DomainAllowlist)
+	parse(env, "EXTERNAL_SOURCES_DEFAULT", &cfg.SourcesDefault, func(raw string) ([]ExternalSourceSeed, error) {
+		var seeds []ExternalSourceSeed
+		if err := json.Unmarshal([]byte(raw), &seeds); err != nil {
+			return nil, err
+		}
+		if len(seeds) == 0 {
+			return defaultExternalSources(), nil
+		}
+		return seeds, nil
+	})
+	return cfg
+}
+
 // Load reads configuration values from the process environment.
 func Load() (Config, error) {
 	database, err := LoadDatabase()
@@ -241,6 +281,7 @@ func Load() (Config, error) {
 		RefreshCookieName:  getEnv("REFRESH_COOKIE_NAME", defaultRefreshCookie),
 		RateLimitStore:     strings.ToLower(getEnv("RATE_LIMIT_STORE", RateLimitStoreMemory)),
 		MaxConcurrentChats: defaultMaxConcurrentChats,
+		ShutdownTimeout:    defaultShutdownTimeout,
 		Storage: StorageConfig{
 			Driver: StorageDriver(strings.ToLower(getEnv("STORAGE_DRIVER", defaultStorageDriver))),
 		},
@@ -257,17 +298,12 @@ func Load() (Config, error) {
 		AnalyticsRetentionDays: defaultAnalyticsRetention,
 		ChatRetentionDays:      defaultChatRetention,
 		LeadRetentionDays:      defaultLeadRetention,
-		External: ExternalConfig{
-			HTTPTimeout:     defaultExternalHTTPTimeoutMS * time.Millisecond,
-			DomainAllowlist: append([]string{}, defaultExternalAllowlist...),
-			RateLimitRPM:    defaultExternalRateLimitRPM,
-			SourcesDefault:  defaultExternalSources(),
-		},
-		EmbeddingProvider:     strings.ToLower(getEnv("EMBEDDING_PROVIDER", defaultEmbeddingProvider)),
-		EmbeddingModel:        getEnv("EMBEDDING_MODEL", defaultEmbeddingModel),
-		EmbeddingDimension:    defaultEmbeddingDimension,
-		EmbeddingCacheTTL:     defaultEmbeddingCacheTTL,
-		PersonalizationWeight: defaultPersonalizationWeight,
+		External:               readExternal(env),
+		EmbeddingProvider:      strings.ToLower(getEnv("EMBEDDING_PROVIDER", defaultEmbeddingProvider)),
+		EmbeddingModel:         getEnv("EMBEDDING_MODEL", defaultEmbeddingModel),
+		EmbeddingDimension:     defaultEmbeddingDimension,
+		EmbeddingCacheTTL:      defaultEmbeddingCacheTTL,
+		PersonalizationWeight:  defaultPersonalizationWeight,
 	}
 	if len(cfg.JWTSecret) < minJWTSecretLength {
 		return Config{}, errors.New("JWT_SECRET must be at least 32 characters")
@@ -276,6 +312,7 @@ func Load() (Config, error) {
 		return Config{}, errors.New("JWT_SECRET is the public example value; generate one with: openssl rand -hex 32")
 	}
 
+	env.duration("SHUTDOWN_TIMEOUT", &cfg.ShutdownTimeout)
 	env.units("ACCESS_TOKEN_TTL_MIN", time.Minute, &cfg.AccessTokenTTL)
 	env.units("REFRESH_TOKEN_TTL_DAY", 24*time.Hour, &cfg.RefreshTokenTTL)
 	cfg.Limits.Login = readLimit(env, "LOGIN_RATE_LIMIT", "PER_MIN", time.Minute, defaultLoginPerMin, defaultLoginBurst)
@@ -313,19 +350,6 @@ func Load() (Config, error) {
 	env.duration("EMBEDDING_CACHE_TTL", &cfg.EmbeddingCacheTTL)
 	env.fraction("PERSONALIZATION_WEIGHT", &cfg.PersonalizationWeight)
 
-	env.units("HTTP_TIMEOUT_MS", time.Millisecond, &cfg.External.HTTPTimeout)
-	env.positiveInt("EXTERNAL_RATE_LIMIT_RPM", &cfg.External.RateLimitRPM)
-	env.list("EXTERNAL_DOMAIN_ALLOWLIST", &cfg.External.DomainAllowlist)
-	parse(env, "EXTERNAL_SOURCES_DEFAULT", &cfg.External.SourcesDefault, func(raw string) ([]ExternalSourceSeed, error) {
-		var seeds []ExternalSourceSeed
-		if err := json.Unmarshal([]byte(raw), &seeds); err != nil {
-			return nil, err
-		}
-		if len(seeds) == 0 {
-			return defaultExternalSources(), nil
-		}
-		return seeds, nil
-	})
 	if env.err != nil {
 		return Config{}, env.err
 	}

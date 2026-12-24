@@ -1,22 +1,29 @@
-// Package jobs provides a small in-process coordinator for long-running admin
-// operations. It deliberately keeps only job metadata in memory; the work
-// itself remains in the existing services and repositories.
+// Package jobs runs long operations outside of HTTP requests. A PostgreSQL
+// advisory lock makes sure that a job runs on one API instance at a time, and
+// the jobs table keeps the outcome. See docs/ADR/014-coordinated-background-jobs.md.
 package jobs
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 )
 
 // Status describes the lifecycle state of a background job.
 type Status string
 
 const (
-	StatusQueued    Status = "queued"
 	StatusRunning   Status = "running"
 	StatusSucceeded Status = "succeeded"
 	StatusFailed    Status = "failed"
@@ -28,128 +35,345 @@ type Kind string
 const (
 	KindExternalSync Kind = "external_sync"
 	KindReindex      Kind = "reindex"
+	KindRetention    Kind = "retention"
 )
 
-// ErrActive indicates that another sync or reindex is already in progress.
-var ErrActive = errors.New("another background job is already running")
+// lockClass sets these advisory locks apart from any other in the database.
+const lockClass = 0x74616e79 // "tany"
+
+// lock returns the lock of a kind. Sync and reindex share one, because a
+// reindex reads what a sync writes.
+func (k Kind) lock() int {
+	if k == KindRetention {
+		return 2
+	}
+	return 1
+}
+
+// lockMates returns the kinds that share the lock of a kind.
+func (k Kind) lockMates() []string {
+	var mates []string
+	for _, kind := range []Kind{KindExternalSync, KindReindex, KindRetention} {
+		if kind.lock() == k.lock() {
+			mates = append(mates, string(kind))
+		}
+	}
+	return mates
+}
+
+const (
+	// maxDuration ends a job that got stuck, which would block all later ones.
+	maxDuration = 30 * time.Minute
+	// lockCheckInterval bounds how long a job continues after losing its lock.
+	lockCheckInterval = 10 * time.Second
+	recordTimeout     = 5 * time.Second
+
+	interrupted = "interrupted by a restart; start it again"
+)
+
+var (
+	// ErrActive indicates that a job of the same group is already running, here
+	// or on another instance.
+	ErrActive = errors.New("another background job is already running")
+	// ErrNotFound indicates an unknown job ID.
+	ErrNotFound = errors.New("job not found")
+	errClosed   = errors.New("the server is shutting down")
+	errLockLost = errors.New("lost the database connection that holds the job lock")
+)
 
 // Job is the public status representation returned by the admin API.
 type Job struct {
-	ID         uuid.UUID  `json:"id"`
-	Kind       Kind       `json:"type"`
-	Status     Status     `json:"status"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	StartedAt  *time.Time `json:"startedAt,omitempty"`
-	FinishedAt *time.Time `json:"finishedAt,omitempty"`
-	Result     any        `json:"result,omitempty"`
-	Error      string     `json:"error,omitempty"`
+	ID         uuid.UUID        `json:"id" db:"id"`
+	Kind       Kind             `json:"type" db:"kind"`
+	Status     Status           `json:"status" db:"status"`
+	CreatedAt  time.Time        `json:"createdAt" db:"created_at"`
+	FinishedAt *time.Time       `json:"finishedAt,omitempty" db:"finished_at"`
+	Result     *json.RawMessage `json:"result,omitempty" db:"result"`
+	Error      *string          `json:"error,omitempty" db:"error"`
 }
 
-// Work is the operation executed outside the HTTP request.
+// Work is the operation to run. It must be safe to repeat, because a job that
+// was interrupted is started again from the beginning.
 type Work func(context.Context) (any, error)
 
-type record struct {
-	Job
-}
-
-// Manager runs at most one long-running admin job at a time.
+// Manager runs jobs.
 type Manager struct {
-	mu     sync.RWMutex
-	jobs   map[uuid.UUID]*record
-	active uuid.UUID
+	db *sqlx.DB
+
+	// ctx ends when running jobs have to stop.
 	ctx    context.Context
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
+
+	mu      sync.Mutex
+	closed  bool
+	running sync.WaitGroup
 }
 
 // NewManager creates a job manager with a lifecycle independent of any one
 // HTTP request. Close it when the server shuts down.
-func NewManager() *Manager {
-	ctx, cancel := context.WithCancel(context.Background())
-	return &Manager{
-		jobs:   make(map[uuid.UUID]*record),
-		ctx:    ctx,
-		cancel: cancel,
-	}
+func NewManager(db *sqlx.DB) *Manager {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	return &Manager{db: db, ctx: ctx, cancel: cancel}
 }
 
-// Submit registers and starts a job. The returned status is safe to expose to
-// the caller immediately; the job may already be running by the time it is
-// serialized.
-func (m *Manager) Submit(kind Kind, work Work) (Job, error) {
-	if m == nil {
-		return Job{}, errors.New("job manager is nil")
+// Submit starts a job in the background and returns its initial state.
+func (m *Manager) Submit(ctx context.Context, kind Kind, work Work) (Job, error) {
+	job, run, err := m.begin(ctx, kind, work, 0)
+	if err != nil {
+		return Job{}, err
 	}
-	if work == nil {
-		return Job{}, errors.New("job work is required")
-	}
-
-	now := time.Now().UTC()
-	job := Job{
-		ID:        uuid.New(),
-		Kind:      kind,
-		Status:    StatusQueued,
-		CreatedAt: now,
-	}
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.active != uuid.Nil {
-		return Job{}, ErrActive
-	}
-	m.jobs[job.ID] = &record{Job: job}
-	m.active = job.ID
-	go m.execute(job.ID, work)
+	go run()
 	return job, nil
 }
 
-func (m *Manager) execute(id uuid.UUID, work Work) {
-	m.mu.Lock()
-	if current, ok := m.jobs[id]; ok {
-		now := time.Now().UTC()
-		current.Status = StatusRunning
-		current.StartedAt = &now
+// Run runs a job and waits for it. It is meant for command-line tools, and stops
+// when ctx ends.
+func (m *Manager) Run(ctx context.Context, kind Kind, work Work) (Job, error) {
+	job, run, err := m.begin(ctx, kind, work, 0)
+	if err != nil {
+		return Job{}, err
 	}
-	m.mu.Unlock()
+	stop := context.AfterFunc(ctx, func() { m.cancel(context.Cause(ctx)) })
+	defer stop()
+	run()
+	return m.Get(context.WithoutCancel(ctx), job.ID)
+}
 
-	result, err := work(m.ctx)
+// Every runs a job now and then once per interval, across all instances: it is
+// skipped when another instance completed it recently. It returns immediately
+// and continues until ctx ends.
+func (m *Manager) Every(ctx context.Context, interval time.Duration, kind Kind, work Work) {
+	attempt := func() {
+		_, run, err := m.begin(ctx, kind, work, interval)
+		switch {
+		case err == nil:
+			run()
+		case errors.Is(err, ErrActive), errors.Is(err, errRecent), errors.Is(err, errClosed), ctx.Err() != nil:
+		default:
+			slog.Error("scheduled_job_failed_to_start", "kind", kind, "error", err)
+		}
+	}
+	go func() {
+		// Checking more often than the interval lets another instance take over
+		// soon after the one that did the last run has gone.
+		ticker := time.NewTicker(max(interval/24, time.Second))
+		defer ticker.Stop()
+		for {
+			attempt()
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+}
 
+var errRecent = errors.New("the job already ran recently")
+
+// begin takes the lock and records the job. The caller must call run, which
+// releases the lock at the end. With notWithin set, nothing happens when the
+// last successful run is more recent than that.
+func (m *Manager) begin(ctx context.Context, kind Kind, work Work, notWithin time.Duration) (_ Job, run func(), err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	current, ok := m.jobs[id]
-	if !ok {
+	if m.closed {
+		return Job{}, nil, errClosed
+	}
+
+	conn, err := m.lock(ctx, kind)
+	if err != nil {
+		return Job{}, nil, err
+	}
+	defer func() {
+		if err != nil {
+			m.unlock(conn, kind)
+		}
+	}()
+
+	if notWithin > 0 {
+		var recent bool
+		// A little tolerance keeps the time of day from drifting.
+		if err := m.db.GetContext(ctx, &recent, `SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = $1 AND status = 'succeeded'
+			AND finished_at > NOW() - make_interval(secs => $2))`, kind, (notWithin * 95 / 100).Seconds()); err != nil {
+			return Job{}, nil, err
+		}
+		if recent {
+			return Job{}, nil, errRecent
+		}
+	}
+	// Whoever holds the lock is the only one running, so other unfinished jobs
+	// under the same lock were cut off.
+	if _, err := m.db.ExecContext(ctx, `UPDATE jobs SET status = 'failed', error = $2, finished_at = NOW() WHERE status = 'running' AND kind = ANY($1)`,
+		pq.Array(kind.lockMates()), interrupted); err != nil {
+		return Job{}, nil, err
+	}
+	job := Job{ID: uuid.New(), Kind: kind, Status: StatusRunning, CreatedAt: time.Now().UTC()}
+	if _, err := m.db.ExecContext(ctx, `INSERT INTO jobs (id, kind, status, created_at) VALUES ($1, $2, $3, $4)`, job.ID, job.Kind, job.Status, job.CreatedAt); err != nil {
+		return Job{}, nil, err
+	}
+
+	m.running.Add(1)
+	return job, func() {
+		defer m.running.Done()
+		defer m.unlock(conn, kind)
+		m.execute(conn, job, work)
+	}, nil
+}
+
+func (m *Manager) execute(conn *sqlx.Conn, job Job, work Work) {
+	ctx, cancel := context.WithTimeoutCause(m.ctx, maxDuration, fmt.Errorf("stopped after %s", maxDuration))
+	defer cancel()
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	go watchLock(ctx, conn, stop)
+
+	result, err := guard(ctx, work)
+	if err != nil && ctx.Err() != nil {
+		err = fmt.Errorf("%w (%w)", context.Cause(ctx), err)
+	}
+	m.record(job, result, err)
+}
+
+// guard turns a panic into an error, so a bug in one job does not end the API.
+func guard(ctx context.Context, work Work) (result any, err error) {
+	defer func() {
+		if cause := recover(); cause != nil {
+			slog.Error("job_panicked", "panic", cause, "stack", string(debug.Stack()))
+			err = errors.New("internal error")
+		}
+	}()
+	return work(ctx)
+}
+
+func (m *Manager) record(job Job, result any, err error) {
+	log := slog.With("job_id", job.ID.String(), "kind", job.Kind, "duration_ms", time.Since(job.CreatedAt).Milliseconds())
+	status, message := StatusSucceeded, sql.NullString{}
+	var encoded []byte
+	if err == nil && result != nil {
+		encoded, err = json.Marshal(result)
+	}
+	if err != nil {
+		status, message = StatusFailed, sql.NullString{String: err.Error(), Valid: true}
+		log.Error("job_failed", "error", err)
+	} else {
+		log.Info("job_succeeded")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
+	defer cancel()
+	if _, err := m.db.ExecContext(ctx, `UPDATE jobs SET status = $2, result = $3, error = $4, finished_at = NOW() WHERE id = $1`,
+		job.ID, status, encoded, message); err != nil {
+		log.Error("job_record_failed", "error", err)
+	}
+}
+
+// Get returns the current state of a job, wherever it runs.
+func (m *Manager) Get(ctx context.Context, id uuid.UUID) (Job, error) {
+	// A job finishes before its lock is released. If the lock is free and the job
+	// still says "running", its instance is gone.
+	const find = `SELECT id, kind, status, created_at, finished_at, result, error FROM jobs WHERE id = $1`
+	var job Job
+	if err := m.db.GetContext(ctx, &job, find, id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Job{}, ErrNotFound
+		}
+		return Job{}, err
+	}
+	if job.Status != StatusRunning {
+		return job, nil
+	}
+	if _, err := m.db.ExecContext(ctx, `UPDATE jobs SET status = 'failed', error = $4, finished_at = NOW()
+		WHERE id = $1 AND status = 'running' AND NOT EXISTS (
+			SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND classid = $2 AND objid = $3
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))`,
+		id, lockClass, job.Kind.lock(), interrupted); err != nil {
+		return Job{}, err
+	}
+	err := m.db.GetContext(ctx, &job, find, id)
+	return job, err
+}
+
+// Close stops accepting jobs and waits for running ones. When ctx ends first
+// they are cancelled.
+func (m *Manager) Close(ctx context.Context) {
+	m.mu.Lock()
+	m.closed = true
+	m.mu.Unlock()
+
+	done := make(chan struct{})
+	go func() {
+		m.running.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		m.cancel(errClosed)
+		// Long enough to record the outcome.
+		select {
+		case <-done:
+		case <-time.After(recordTimeout):
+		}
+	}
+	m.cancel(errClosed)
+}
+
+// lock takes the advisory lock on a connection of its own. PostgreSQL releases
+// the lock when that connection ends, also when the process crashes.
+func (m *Manager) lock(ctx context.Context, kind Kind) (*sqlx.Conn, error) {
+	conn, err := m.db.Connx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var acquired bool
+	// The keepalives let the server notice a vanished machine within a minute.
+	if _, err = conn.ExecContext(ctx, `SELECT set_config('tcp_keepalives_idle', '30', false),
+		set_config('tcp_keepalives_interval', '10', false), set_config('tcp_keepalives_count', '3', false)`); err == nil {
+		err = conn.GetContext(ctx, &acquired, `SELECT pg_try_advisory_lock($1, $2)`, lockClass, kind.lock())
+	}
+	if err != nil {
+		discard(conn) // it may hold the lock
+		return nil, err
+	}
+	if !acquired {
+		_ = conn.Close()
+		return nil, ErrActive
+	}
+	return conn, nil
+}
+
+func (m *Manager) unlock(conn *sqlx.Conn, kind Kind) {
+	ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
+	defer cancel()
+	var released bool
+	if err := conn.GetContext(ctx, &released, `SELECT pg_advisory_unlock($1, $2)`, lockClass, kind.lock()); err != nil || !released {
+		discard(conn)
 		return
 	}
-	now := time.Now().UTC()
-	current.FinishedAt = &now
-	if err != nil {
-		current.Status = StatusFailed
-		current.Error = err.Error()
-	} else {
-		current.Status = StatusSucceeded
-		current.Result = result
-	}
-	if m.active == id {
-		m.active = uuid.Nil
-	}
+	_ = conn.Close()
 }
 
-// Get returns a snapshot of a job's current status.
-func (m *Manager) Get(id uuid.UUID) (Job, bool) {
-	if m == nil {
-		return Job{}, false
-	}
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	current, ok := m.jobs[id]
-	if !ok {
-		return Job{}, false
-	}
-	return current.Job, true
+// discard closes the connection for real instead of returning it to the pool.
+func discard(conn *sqlx.Conn) {
+	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+	_ = conn.Close()
 }
 
-// Close cancels the manager context so active work can stop during shutdown.
-func (m *Manager) Close() {
-	if m != nil && m.cancel != nil {
-		m.cancel()
+// watchLock stops a job whose lock is gone, before another instance has done
+// much of the same work.
+func watchLock(ctx context.Context, conn *sqlx.Conn, stop context.CancelCauseFunc) {
+	ticker := time.NewTicker(lockCheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := conn.PingContext(ctx); err != nil && ctx.Err() == nil {
+				stop(errLockLost)
+				return
+			}
+		}
 	}
 }

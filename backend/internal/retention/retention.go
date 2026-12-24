@@ -6,11 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 )
+
+// jobHistoryDays is how long the outcome of background jobs is kept.
+const jobHistoryDays = 30
 
 // Policy holds retention periods in days. Zero keeps the data forever.
 type Policy struct {
@@ -78,6 +80,7 @@ func (s *Service) Run(ctx context.Context) (map[string]int64, error) {
 		// Expired refresh tokens can never be used again.
 		{"refresh_tokens", `DELETE FROM refresh_tokens WHERE expires_at < $1`, s.now().UTC()},
 		// The throttle forgets attempts after an hour by itself.
+		{"jobs", `DELETE FROM jobs WHERE finished_at < $1`, s.now().UTC().AddDate(0, 0, -jobHistoryDays)},
 		{"rate_limits", `DELETE FROM rate_limits WHERE full_at < $1`, s.now().UTC()},
 		{"login_throttle", `DELETE FROM login_throttle WHERE last_attempt_at < $1`, s.now().UTC().Add(-24 * time.Hour)},
 	} {
@@ -96,28 +99,4 @@ func (s *Service) exec(ctx context.Context, statement string, cutoff time.Time) 
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-// Start runs the policy immediately and then once per interval until ctx ends.
-func (s *Service) Start(ctx context.Context, interval time.Duration) {
-	go func() {
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			deleted, err := s.Run(ctx)
-			switch {
-			case ctx.Err() != nil:
-				return
-			case err != nil:
-				slog.Error("retention_failed", "error", err)
-			default:
-				slog.Info("retention_completed", "deleted", deleted)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
-		}
-	}()
 }

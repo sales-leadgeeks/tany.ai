@@ -34,6 +34,7 @@ services:
       DB_MAX_IDLE_CONNS: "${DB_MAX_IDLE_CONNS:-}"
       DB_CONN_MAX_LIFETIME: "${DB_CONN_MAX_LIFETIME:-}"
       FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-http://localhost:3000}"
+      SHUTDOWN_TIMEOUT: "${SHUTDOWN_TIMEOUT:-}"
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
       RATE_LIMIT_STORE: "${RATE_LIMIT_STORE:-}"
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET must be set}"
@@ -99,6 +100,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    stop_grace_period: 30s
     environment: *backend-environment
     ports:
       - "${BACKEND_PORT:-8080}:8080"

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log"
+	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -22,10 +24,10 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
 	"github.com/tanydotai/tanyai/backend/internal/jobs"
 	"github.com/tanydotai/tanyai/backend/internal/middleware"
-	"github.com/tanydotai/tanyai/backend/internal/models"
 	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
 	"github.com/tanydotai/tanyai/backend/internal/retention"
+	"github.com/tanydotai/tanyai/backend/internal/services/externalsync"
 	"github.com/tanydotai/tanyai/backend/internal/services/ingest"
 	"github.com/tanydotai/tanyai/backend/internal/services/kb"
 	"github.com/tanydotai/tanyai/backend/internal/storage"
@@ -35,11 +37,29 @@ const defaultPort = "8080"
 
 // Server wraps the Gin engine and exposes helpers for running the HTTP API.
 type Server struct {
-	engine     *gin.Engine
-	httpServer *http.Server
-	jobs       *jobs.Manager
-	retention  *retention.Service
+	engine          *gin.Engine
+	httpServer      *http.Server
+	health          *handlers.HealthHandler
+	jobs            *jobs.Manager
+	retention       *retention.Service
+	shutdownTimeout time.Duration
 }
+
+const (
+	// Time limits per kind of request. Database queries and calls to other
+	// services stop when the limit is reached.
+	requestTimeout = 15 * time.Second
+	uploadTimeout  = 60 * time.Second
+	// An answer has to arrive before the fallback needs time to be sent, and
+	// both before the connection is closed.
+	answerTimeout = 90 * time.Second
+	longTimeout   = 110 * time.Second
+	writeTimeout  = 120 * time.Second
+
+	// abortGrace is how long cut-off requests get to finish up.
+	abortGrace        = 5 * time.Second
+	retentionInterval = 24 * time.Hour
+)
 
 // New constructs an HTTP server with all routes and middleware registered.
 func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
@@ -84,7 +104,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	jobManager := jobs.NewManager()
+	jobManager := jobs.NewManager(database)
 	invalidateKnowledge := func() {
 		if err := aggregator.InvalidateContext(context.Background()); err != nil {
 			log.Printf("[kb] distributed cache invalidation failed: %v", err)
@@ -102,6 +122,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		Analytics:     analyticsService,
 		Personalizer:  personalizer,
 		MaxConcurrent: cfg.MaxConcurrentChats,
+		AnswerTimeout: answerTimeout,
 	})
 	sessionHandler := handlers.NewSessionHandler(sessionRepo, chatHistoryRepo)
 	leadRepo := repos.NewLeadRepository(database)
@@ -113,28 +134,9 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	externalItemRepo := repos.NewExternalItemRepository(database)
 	ingestService := ingest.NewService(cfg.External.HTTPTimeout, cfg.External.RateLimitRPM, cfg.External.DomainAllowlist)
 
-	defaults := make([]models.ExternalSource, 0, len(cfg.External.SourcesDefault))
-	for _, seed := range cfg.External.SourcesDefault {
-		name := strings.TrimSpace(seed.Name)
-		baseURL := strings.TrimSpace(seed.BaseURL)
-		if name == "" || baseURL == "" {
-			continue
-		}
-		sourceType := strings.TrimSpace(seed.SourceType)
-		if sourceType == "" {
-			sourceType = "auto"
-		}
-		defaults = append(defaults, models.ExternalSource{
-			Name:       name,
-			BaseURL:    baseURL,
-			SourceType: sourceType,
-			Enabled:    seed.Enabled,
-		})
-	}
-	if len(defaults) > 0 {
-		if err := externalSourceRepo.EnsureDefaults(context.Background(), defaults); err != nil {
-			return nil, err
-		}
+	syncer := &externalsync.Syncer{Sources: externalSourceRepo, Items: externalItemRepo, Fetcher: ingestService, Invalidate: invalidateKnowledge}
+	if err := syncer.EnsureDefaults(context.Background(), cfg.External.SourcesDefault); err != nil {
+		return nil, err
 	}
 
 	userRepo := repos.NewUserRepository(database)
@@ -152,7 +154,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	skillHandler := adminhandlers.NewSkillHandler(skillsRepo, invalidateKnowledge)
 	serviceHandler := adminhandlers.NewServiceHandler(servicesRepo, invalidateKnowledge)
 	projectHandler := adminhandlers.NewProjectHandler(projectsRepo, invalidateKnowledge)
-	externalSourceHandler := adminhandlers.NewExternalSourceHandler(externalSourceRepo, externalItemRepo, ingestService, invalidateKnowledge, jobManager)
+	externalSourceHandler := adminhandlers.NewExternalSourceHandler(externalSourceRepo, syncer, jobManager)
 	externalItemHandler := adminhandlers.NewExternalItemHandler(externalItemRepo, invalidateKnowledge)
 	jobHandler := jobs.NewHandler(jobManager)
 
@@ -180,16 +182,18 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	}
 	perVisitor := middleware.RateLimit(limiter, cfg.Limits.ChatVisitor, handlers.VisitorOwner)
 
+	short, long := middleware.Timeout(requestTimeout), middleware.Timeout(longTimeout)
+
 	api := engine.Group("/api/v1")
 	{
-		api.POST("/chat", perAddress(cfg.Limits.Chat), perVisitor, middleware.JSONLogger("chat"), chatHandler.HandleChat)
-		api.POST("/chat/stream", perAddress(cfg.Limits.Chat), perVisitor, middleware.JSONLogger("chat_stream"), chatHandler.HandleChatStream)
-		api.GET("/knowledge-base", perAddress(cfg.Limits.Knowledge), middleware.JSONLogger("knowledge_base"), chatHandler.HandleKnowledgeBase)
+		api.POST("/chat", perAddress(cfg.Limits.Chat), perVisitor, long, middleware.JSONLogger("chat"), chatHandler.HandleChat)
+		api.POST("/chat/stream", perAddress(cfg.Limits.Chat), perVisitor, long, middleware.JSONLogger("chat_stream"), chatHandler.HandleChatStream)
+		api.GET("/knowledge-base", perAddress(cfg.Limits.Knowledge), short, middleware.JSONLogger("knowledge_base"), chatHandler.HandleKnowledgeBase)
 
 		// Contact requests are rare and each one needs a human, so the limit is low.
-		api.POST("/leads", perAddress(ratelimit.Per("leads", 1, time.Minute, 5)), leadHandler.Create)
+		api.POST("/leads", perAddress(ratelimit.Per("leads", 1, time.Minute, 5)), short, leadHandler.Create)
 
-		chats := api.Group("/chats", perAddress(ratelimit.Per("sessions", 60, time.Minute, 60)))
+		chats := api.Group("/chats", perAddress(ratelimit.Per("sessions", 60, time.Minute, 60)), short)
 		{
 			chats.POST("", sessionHandler.CreateSession)
 			chats.GET("", sessionHandler.ListSessions)
@@ -201,7 +205,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 
 	// Generous, because all admins arrive from the address of the web server. It
 	// bounds the expensive password hashing; accounts have their own limits.
-	authGroup := engine.Group("/api/auth", perAddress(ratelimit.Per("auth", 120, time.Minute, 120)))
+	authGroup := engine.Group("/api/auth", perAddress(ratelimit.Per("auth", 120, time.Minute, 120)), short)
 	{
 		authGroup.POST("/login", authHandler.Login)
 		authGroup.POST("/refresh", authHandler.Refresh)
@@ -210,7 +214,15 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		authGroup.POST("/password", authenticated, authHandler.ChangePassword)
 	}
 
-	adminGroup := engine.Group("/api/admin", authenticated, middleware.AuthzAdmin())
+	// Downloads and uploads take longer than the other admin requests.
+	transfers := engine.Group("/api/admin", long, authenticated, middleware.AuthzAdmin())
+	{
+		transfers.GET("/leads/export", visitorsHandler.ExportLeads)
+		transfers.GET("/chats/export", visitorsHandler.ExportConversations)
+		transfers.POST("/uploads", perAddress(cfg.Limits.Upload), uploadsHandler.Create)
+	}
+
+	adminGroup := engine.Group("/api/admin", short, authenticated, middleware.AuthzAdmin())
 	{
 		adminGroup.GET("/profile", profileHandler.Get)
 		adminGroup.PUT("/profile", profileHandler.Put)
@@ -225,14 +237,12 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		leads := adminGroup.Group("/leads")
 		{
 			leads.GET("", visitorsHandler.ListLeads)
-			leads.GET("/export", visitorsHandler.ExportLeads)
 			leads.DELETE("/:id", visitorsHandler.DeleteLead)
 		}
 
 		conversations := adminGroup.Group("/chats")
 		{
 			conversations.GET("", visitorsHandler.ListConversations)
-			conversations.GET("/export", visitorsHandler.ExportConversations)
 			conversations.GET("/:id", visitorsHandler.GetConversation)
 			conversations.DELETE("/:id", visitorsHandler.DeleteConversation)
 		}
@@ -282,22 +292,22 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 			personalization.PATCH("/weight", embeddingHandler.UpdateWeight)
 		}
 		adminGroup.GET("/jobs/:id", jobHandler.Get)
-
-		adminGroup.POST("/uploads", perAddress(cfg.Limits.Upload), uploadsHandler.Create)
-	}
-
-	httpSrv := &http.Server{
-		Addr:         ":" + resolvePort(),
-		Handler:      engine,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 120 * time.Second,
-		IdleTimeout:  60 * time.Second,
 	}
 
 	return &Server{
-		engine:     engine,
-		httpServer: httpSrv,
-		jobs:       jobManager,
+		engine: engine,
+		httpServer: &http.Server{
+			Addr:              ":" + resolvePort(),
+			Handler:           engine,
+			ReadHeaderTimeout: 5 * time.Second,
+			ReadTimeout:       uploadTimeout,
+			WriteTimeout:      writeTimeout,
+			IdleTimeout:       60 * time.Second,
+			MaxHeaderBytes:    32 << 10,
+		},
+		health:          healthHandler,
+		jobs:            jobManager,
+		shutdownTimeout: cfg.ShutdownTimeout,
 		retention: retention.New(database, retention.Policy{
 			ChatDays:      cfg.ChatRetentionDays,
 			LeadDays:      cfg.LeadRetentionDays,
@@ -306,34 +316,62 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	}, nil
 }
 
-// Run starts the HTTP server and blocks until shutdown is requested via context.
+// Run starts the HTTP server and blocks until ctx ends and everything in
+// progress has finished, or the shutdown timeout has passed.
 func (s *Server) Run(ctx context.Context) error {
-	cleanupCtx, stopCleanup := context.WithCancel(ctx)
-	defer stopCleanup()
-	s.retention.Start(cleanupCtx, 24*time.Hour)
-	errCh := make(chan error, 1)
-	go func() {
-		if err := s.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
-			return
-		}
-		errCh <- nil
-	}()
-
-	select {
-	case <-ctx.Done():
-		if s.jobs != nil {
-			s.jobs.Close()
-		}
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := s.httpServer.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
-		return <-errCh
-	case err := <-errCh:
+	listener, err := net.Listen("tcp", s.httpServer.Addr)
+	if err != nil {
 		return err
 	}
+	return s.serve(ctx, listener)
+}
+
+func (s *Server) serve(ctx context.Context, listener net.Listener) error {
+	// Requests get this context, so they can be told to stop.
+	requests, stopRequests := context.WithCancel(context.Background())
+	defer stopRequests()
+	s.httpServer.BaseContext = func(net.Listener) context.Context { return requests }
+
+	background, stopBackground := context.WithCancel(context.Background())
+	defer stopBackground()
+	s.jobs.Every(background, retentionInterval, jobs.KindRetention, func(ctx context.Context) (any, error) {
+		return s.retention.Run(ctx)
+	})
+
+	failed := make(chan error, 1)
+	go func() { failed <- s.httpServer.Serve(listener) }()
+	slog.Info("server_started", "address", listener.Addr().String())
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+
+	slog.Info("server_stopping", "timeout", s.shutdownTimeout.String())
+	s.health.Drain()
+	stopBackground()
+	deadline, cancel := context.WithTimeout(context.Background(), s.shutdownTimeout)
+	defer cancel()
+	jobsDone := make(chan struct{})
+	go func() {
+		s.jobs.Close(deadline)
+		close(jobsDone)
+	}()
+	// Shutdown waits for answers that are being streamed.
+	err := s.httpServer.Shutdown(deadline)
+	if errors.Is(err, context.DeadlineExceeded) {
+		// Cut the rest off, but let the handlers store what they have.
+		slog.Warn("server_stopped_open_requests")
+		stopRequests()
+		grace, cancelGrace := context.WithTimeout(context.Background(), abortGrace)
+		defer cancelGrace()
+		if err = s.httpServer.Shutdown(grace); err != nil {
+			err = s.httpServer.Close()
+		}
+	}
+	<-jobsDone
+	slog.Info("server_stopped")
+	return err
 }
 
 // Engine exposes the underlying Gin engine for testing.

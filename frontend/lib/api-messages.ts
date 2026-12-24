@@ -10,6 +10,8 @@ const API_MESSAGES: [RegExp, string][] = [
   [/^admin access required$/, "Akun ini tidak punya akses admin."],
   [/^(resource|session|job) not found$/, "Data tidak ditemukan. Mungkin sudah dihapus; muat ulang halaman ini."],
   [/^another sync or reindex is already running$/, "Sinkronisasi atau reindex lain sedang berjalan. Coba lagi setelah selesai."],
+  [/^interrupted by a restart; start it again$/, "Terputus karena server dimulai ulang. Jalankan lagi."],
+  [/^the server is shutting down/, "Terputus karena server dimulai ulang. Jalankan lagi."],
   [/^source disabled$/, "Sumber ini sedang dinonaktifkan."],
   [/^invalid (request payload|payload|request body|lead)$/, "Periksa kembali data yang diisi."],
   [/^unsupported media type$/, "Tipe file ini tidak didukung."],

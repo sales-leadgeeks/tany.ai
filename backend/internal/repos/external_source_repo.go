@@ -187,7 +187,7 @@ func (r *externalSourceRepository) EnsureDefaults(ctx context.Context, defaults 
 		err := tx.GetContext(ctx, &existing, `SELECT id, name, base_url, source_type, enabled, etag, last_modified, last_synced_at, created_at, updated_at FROM external_sources WHERE LOWER(base_url) = LOWER($1) LIMIT 1`, def.BaseURL)
 		if err != nil {
 			if err == sql.ErrNoRows {
-				if _, err := tx.ExecContext(ctx, `INSERT INTO external_sources (name, base_url, source_type, enabled) VALUES ($1, $2, $3, $4)`, def.Name, def.BaseURL, def.SourceType, def.Enabled); err != nil {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO external_sources (name, base_url, source_type, enabled) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, def.Name, def.BaseURL, def.SourceType, def.Enabled); err != nil {
 					return err
 				}
 				continue

@@ -1,6 +1,6 @@
 # ADR-012: Background Jobs with Single-Instance Constraint
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-014](014-coordinated-background-jobs.md)
 - **Introduced in:** v1.2.0
 
 ## Context

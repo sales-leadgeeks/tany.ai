@@ -29,7 +29,7 @@ export type AnalyticsFilter = {
 export type BackgroundJob = {
   jobId: string;
   type: string;
-  status: "queued" | "running" | "succeeded" | "failed";
+  status: "running";
 };
 
 export type SyncOutcome = {
@@ -41,7 +41,7 @@ export type SyncOutcome = {
 export type Job = {
   id: string;
   type: string;
-  status: "queued" | "running" | "succeeded" | "failed";
+  status: "running" | "succeeded" | "failed";
   result?: { message?: string; itemsUpserted?: number };
   error?: string;
 };

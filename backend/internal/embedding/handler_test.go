@@ -18,7 +18,7 @@ func TestUpdateWeightAcceptsZero(t *testing.T) {
 	require.NoError(t, err)
 
 	router := gin.New()
-	router.PATCH("/weight", NewHandler(service, nil, nil).UpdateWeight)
+	router.PATCH("/weight", NewHandler(service, nil, nil, nil).UpdateWeight)
 	req := httptest.NewRequest(http.MethodPatch, "/weight", bytes.NewBufferString(`{"weight":0}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()

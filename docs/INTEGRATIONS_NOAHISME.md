@@ -50,7 +50,7 @@ manual. Artinya, item yang telah disembunyikan tidak otomatis tampil kembali
 ketika judul atau isi remote berubah.
 
 ## Penjadwalan otomatis
-Workflow GitHub Actions `external-sync.yml` menjalankan `make external-sync` terjadwal. Set secret repository `EXTERNAL_SYNC_POSTGRES_URL` dan `EXTERNAL_SYNC_JWT_SECRET`. Workflow akan gagal bila sinkronisasi error sehingga dapat dipantau lewat notifikasi GitHub.
+Workflow GitHub Actions `external-sync.yml` menjalankan `make external-sync` terjadwal. Set secret repository `EXTERNAL_SYNC_POSTGRES_URL`; tanpa secret itu workflow dilewati. Workflow akan gagal bila sinkronisasi error sehingga dapat dipantau lewat notifikasi GitHub.
 
 Hasil sinkronisasi dijaga idempoten berkat validasi hash konten dan pemanfaatan ETag/Last-Modified.
 
