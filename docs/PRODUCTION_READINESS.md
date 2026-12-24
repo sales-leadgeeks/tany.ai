@@ -120,6 +120,7 @@ Phase 6. Plan:
 - [ ] P6-07: Backup and restore scripts validated with a restore drill.
 - [ ] P6-08: `docs/RUNBOOKS.md` — incidents, key rotation, migration rollback.
 - [ ] P6-09: CD workflow after CI on `main`; skips cleanly without secrets.
+- [ ] P6-10 **(found)**: Forms never put their values into the address, and input typed before the scripts have loaded is not lost.
 
 ## Phase 7: Scale
 

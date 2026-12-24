@@ -1,14 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useActionState, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { useRouter } from "next/navigation";
 
-import { applyFieldErrors } from "@/lib/form-errors";
 import { useI18n } from "@/lib/i18n/client";
-import { loginSchema, type LoginFormValues } from "@/lib/validators";
 
 import { loginAction } from "./actions";
 
@@ -18,55 +13,31 @@ const inputClass =
 
 export function LoginForm({ nextPath = "/admin" }: { nextPath?: string }) {
   const { t } = useI18n();
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
-  const [serverError, setServerError] = useState<string | null>(null);
+  // The form works before JavaScript has loaded, and without it.
+  const [state, action, isPending] = useActionState(loginAction, null);
+  const errors = state?.fieldErrors ?? {};
   const [showPassword, setShowPassword] = useState(false);
-  const {
-    register,
-    handleSubmit,
-    setError,
-    formState: { errors },
-  } = useForm<LoginFormValues>({
-    resolver: zodResolver(loginSchema(t)),
-    defaultValues: { email: "", password: "" },
-  });
-
-  const onSubmit = (values: LoginFormValues) => {
-    setServerError(null);
-    startTransition(async () => {
-      const formData = new FormData();
-      formData.append("email", values.email);
-      formData.append("password", values.password);
-      const result = await loginAction(formData);
-      if (result.success) {
-        router.replace(nextPath);
-        router.refresh();
-        return;
-      }
-      setServerError(result.error);
-      applyFieldErrors(setError, ["email", "password"], result.fieldErrors);
-    });
-  };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
+    <form action={action} className="space-y-6" noValidate>
+      <input type="hidden" name="next" value={nextPath} />
       <div className="space-y-2">
         <label htmlFor="email" className="block text-sm font-medium text-slate-200">
           {t("login.email")}
         </label>
         <input
           id="email"
+          name="email"
+          defaultValue={state?.email}
           type="email"
           autoComplete="username"
           className={inputClass}
           aria-invalid={errors.email ? true : undefined}
           aria-describedby={errors.email ? "email-error" : undefined}
-          {...register("email")}
         />
         {errors.email ? (
           <p id="email-error" className="text-sm text-rose-300" role="alert">
-            {errors.email.message}
+            {errors.email}
           </p>
         ) : null}
       </div>
@@ -78,12 +49,12 @@ export function LoginForm({ nextPath = "/admin" }: { nextPath?: string }) {
         <div className="relative">
           <input
             id="password"
+            name="password"
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
             className={`${inputClass} pr-12`}
             aria-invalid={errors.password ? true : undefined}
             aria-describedby={errors.password ? "password-error" : undefined}
-            {...register("password")}
           />
           <button
             type="button"
@@ -97,14 +68,14 @@ export function LoginForm({ nextPath = "/admin" }: { nextPath?: string }) {
         </div>
         {errors.password ? (
           <p id="password-error" className="text-sm text-rose-300" role="alert">
-            {errors.password.message}
+            {errors.password}
           </p>
         ) : null}
       </div>
 
       <div role="status" aria-live="polite">
-        {serverError ? (
-          <p className="rounded-md border border-rose-400/40 bg-rose-950 px-3 py-2 text-sm text-rose-200">{serverError}</p>
+        {state ? (
+          <p className="rounded-md border border-rose-400/40 bg-rose-950 px-3 py-2 text-sm text-rose-200">{state.error}</p>
         ) : null}
       </div>
 

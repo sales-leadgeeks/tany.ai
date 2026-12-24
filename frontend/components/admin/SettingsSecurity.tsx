@@ -9,6 +9,7 @@ import { applyFieldErrors } from "@/lib/form-errors";
 import { changePasswordSchema, type ChangePasswordValues } from "@/lib/validators";
 import { useI18n } from "@/lib/i18n/client";
 
+import { Form } from "@/components/ui/Form";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Field } from "./ui/field";
@@ -63,7 +64,7 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card title={t("admin.settings.password.title")} description={t("admin.settings.password.description")}>
-        <form noValidate onSubmit={handleSubmit(save)} className="space-y-4">
+        <Form onSubmit={handleSubmit(save)} className="space-y-4">
           {/* Tells password managers which account this belongs to. */}
           <input type="email" value={email} autoComplete="username" readOnly hidden />
           <Field label={t("admin.settings.password.current")} required error={errors.currentPassword?.message}>
@@ -84,7 +85,7 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
             {saving ? t("admin.save.saving") : t("admin.settings.password.submit")}
           </Button>
           <StatusMessage status={status} />
-        </form>
+        </Form>
       </Card>
       <Card
         title={t("admin.settings.sessions.title")}

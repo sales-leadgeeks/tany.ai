@@ -10,6 +10,7 @@ import type { Skill } from "@/lib/types/admin";
 import { skillSchema, type SkillFormValues } from "@/lib/validators";
 import { useI18n } from "@/lib/i18n/client";
 
+import { Form } from "@/components/ui/Form";
 import { OrderedTable } from "./OrderedTable";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
@@ -119,8 +120,7 @@ function SkillForm({ label, hideLabel = false, initialName = "", submitLabel, bu
   const input = <Input placeholder={t("content.skills.example")} {...register("name")} disabled={busy} />;
 
   return (
-    <form
-      noValidate
+    <Form
       onSubmit={handleSubmit((values) => onSubmit(values, () => reset({ name: "" })))}
       className="flex flex-col gap-2 sm:flex-row sm:items-start"
     >
@@ -148,6 +148,6 @@ function SkillForm({ label, hideLabel = false, initialName = "", submitLabel, bu
           </Button>
         ) : null}
       </div>
-    </form>
+    </Form>
   );
 }

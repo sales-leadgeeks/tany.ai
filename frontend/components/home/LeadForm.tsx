@@ -11,6 +11,7 @@ import { apiFetch, isApiError } from "@/lib/api-client";
 import { describeError, translateFieldErrors } from "@/lib/api-messages";
 import { createFieldErrors } from "@/lib/action-result";
 import { useI18n } from "@/lib/i18n/client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 type FieldErrors = Record<string, string>;
 
@@ -18,6 +19,7 @@ export function LeadForm() {
   const { t } = useI18n();
   const [status, setStatus] = useState<Status>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const hydrated = useHydrated();
   const [isSending, setIsSending] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -68,7 +70,7 @@ export function LeadForm() {
   };
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
+    <form ref={formRef} method="post" onSubmit={handleSubmit} noValidate className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("site.contact.name")} required error={errors.name}>
           <Input name="name" autoComplete="name" required maxLength={120} />
@@ -87,7 +89,8 @@ export function LeadForm() {
           <input name="website" type="text" tabIndex={-1} autoComplete="off" />
         </label>
       </div>
-      <Button type="submit" disabled={isSending} className="w-full sm:w-auto">
+      {/* Locked until the submit handler works; the browser would put the message into the address. */}
+      <Button type="submit" disabled={!hydrated || isSending} className="w-full sm:w-auto">
         {isSending ? t("site.contact.sending") : t("site.contact.send")}
       </Button>
       <StatusMessage status={status} />

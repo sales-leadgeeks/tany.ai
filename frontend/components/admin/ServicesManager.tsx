@@ -11,6 +11,7 @@ import { matchesSearch } from "@/lib/search";
 import type { Service } from "@/lib/types/admin";
 import { serviceSchema, type ServiceFormInput, type ServiceFormValues } from "@/lib/validators";
 
+import { Form } from "@/components/ui/Form";
 import { OrderedTable } from "./OrderedTable";
 import { SaveBar } from "./SaveBar";
 import { Badge } from "./ui/badge";
@@ -191,8 +192,7 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
   };
 
   return (
-    <form
-      noValidate
+    <Form
       aria-label={service ? t("content.services.edit") : t("content.services.new")}
       onSubmit={handleSubmit((values) =>
         onSubmit(values, (fieldErrors) => applyFieldErrors(setError, Object.keys(defaultValues), fieldErrors)),
@@ -254,6 +254,6 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
         </div>
       </Card>
       <SaveBar dirty={isDirty} saving={busy} submitLabel={t("content.services.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
-    </form>
+    </Form>
   );
 }

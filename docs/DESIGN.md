@@ -178,6 +178,10 @@ type ActionResult<T> =
   | { success: false; error: string; fieldErrors?: Record<string, string> };
 ```
 
+Use [`Form`](../frontend/components/ui/Form.tsx) instead of `<form>`. It locks the
+fields until the submit handler works, so nothing typed early gets lost or ends up
+in the address.
+
 Field errors appear next to their field, general errors in a `StatusMessage`. Long
 forms ask before unsaved changes are lost
 ([`useUnsavedChanges`](../frontend/components/admin/useUnsavedChanges.ts)).

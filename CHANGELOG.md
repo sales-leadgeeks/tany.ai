@@ -69,6 +69,9 @@ tagged.
   had no effect. The weight is set in the panel.
 
 ### Fixed
+- A form submitted before its scripts had loaded sent its values as part of the
+  address, including the password on the login page. Signing in now works without
+  scripts, and other forms wait for them. Input typed early is no longer lost.
 - Personalization picks only text that is related to the question. The similarity
   was computed with the wrong sign, so everything passed the filter.
 - Jobs survive restarts: their outcome is stored, a crashed one is reported as

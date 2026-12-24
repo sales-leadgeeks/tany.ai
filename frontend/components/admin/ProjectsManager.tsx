@@ -11,6 +11,7 @@ import type { Project } from "@/lib/types/admin";
 import { projectSchema, type ProjectFormInput, type ProjectFormValues } from "@/lib/validators";
 import { useI18n } from "@/lib/i18n/client";
 
+import { Form } from "@/components/ui/Form";
 import { ImageUploader } from "./ImageUploader";
 import { OrderedTable } from "./OrderedTable";
 import { SaveBar } from "./SaveBar";
@@ -197,8 +198,7 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
   };
 
   return (
-    <form
-      noValidate
+    <Form
       aria-label={project ? t("content.projects.edit") : t("content.projects.new")}
       onSubmit={handleSubmit((values) =>
         onSubmit(values, (fieldErrors) => applyFieldErrors(setError, Object.keys(defaultValues), fieldErrors)),
@@ -281,6 +281,6 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
         </div>
       </Card>
       <SaveBar dirty={isDirty} saving={busy} submitLabel={t("content.projects.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
-    </form>
+    </Form>
   );
 }

@@ -32,6 +32,7 @@ records what was checked, what was wrong and what is still open.
 | 18 | Low | Bodies, lists and page numbers had no upper bound; a client could create a second profile | One validator with limits for every handler | `request_test.go`, `content_test.go` |
 | 19 | Low | CSV exports could contain spreadsheet formulas | Such cells are escaped | `csvexport_test.go` |
 | 20 | Low | Client-supplied request IDs, user agents and source names were stored unchecked | Restricted characters and length | `request_id_test.go`, `chat_handler_test.go` |
+| 21 | High | On a slow connection, submitting the login or contact form before the scripts had loaded put the password or message into the address, and so into histories and access logs | The login form posts to a Server Action, other forms use `method="post"` and stay locked until they work | `slow-network.spec.ts`, `forms.test.ts` |
 
 ## Checked, by ASVS chapter
 

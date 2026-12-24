@@ -1,9 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { ThemeProvider as NextThemesProvider, useTheme, type ThemeProviderProps } from "next-themes";
 
 import { THEME_COOKIE, type ThemeMode } from "@/lib/theme";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export function ThemeProvider({ children, defaultTheme = "system", ...props }: ThemeProviderProps) {
   return (
@@ -20,15 +20,13 @@ export function ThemeProvider({ children, defaultTheme = "system", ...props }: T
   );
 }
 
-const noSubscription = () => () => {};
-
 /**
  * The chosen theme and a setter that also remembers it for the server. Both
  * values are undefined until the page has hydrated, because the server cannot
  * know them and must render the same markup as the browser.
  */
 export function useThemeMode() {
-  const mounted = useSyncExternalStore(noSubscription, () => true, () => false);
+  const mounted = useHydrated();
   const { theme, resolvedTheme, setTheme } = useTheme();
 
   const choose = (next: ThemeMode) => {

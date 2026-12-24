@@ -13,6 +13,7 @@ import { rich } from "@/lib/i18n/rich";
 import type { AIOverview, AIProviderInfo, AITestResult } from "@/lib/types/admin";
 import { AI_MAX_TOKENS, aiSettingsSchema, type AISettingsFormInput, type AISettingsFormValues, type AITestInput } from "@/lib/validators";
 
+import { Form } from "@/components/ui/Form";
 import { SaveBar } from "./SaveBar";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -111,7 +112,7 @@ export function AISettingsForm({ overview: initial, save, resetToDefaults, test 
   };
 
   return (
-    <form noValidate onSubmit={handleSubmit(submit)}>
+    <Form onSubmit={handleSubmit(submit)}>
       <StatusMessage status={status} className="mb-4" />
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <Card
@@ -251,7 +252,7 @@ export function AISettingsForm({ overview: initial, save, resetToDefaults, test 
         </div>
       </div>
       <SaveBar dirty={isDirty} saving={saving} onDiscard={() => reset()} discardNeedsChanges />
-    </form>
+    </Form>
   );
 }
 

@@ -62,6 +62,7 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
   - Server-side API client in `lib/api-client-server.ts`.
   - Admin API functions in `lib/admin-api.ts`.
 - **Mutations:** Server Actions go through `runAction` / `runValidatedAction` in `lib/server-action.ts`. Set `changesKnowledge` when the change is visible to the public.
+- **Forms:** Use `components/ui/Form.tsx` for forms with a submit handler; a plain `<form>` needs `method="post"` or a Server Action, or the values can end up in the address.
 - **Texts:** No text in components. Add it to `messages/id/*.json` and `messages/en/*.json`; use `getI18n()` on the server and `useI18n()` in client components. Client components only get the groups their layout or page passes to `I18nProvider`.
 - **Validation:** Forms and payloads are validated using Zod schemas in `lib/validators.ts`. Each is a function of the translator: `skillSchema(t)`.
 - **CSS:** Element defaults go in `@layer base` in `globals.css`; an unlayered rule overrides every Tailwind utility.

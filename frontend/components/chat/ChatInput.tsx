@@ -4,6 +4,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { SendHorizontal } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n/client";
+import { useHydrated } from "@/lib/use-hydrated";
 
 /** The API rejects longer questions. */
 const MAX_LENGTH = 2000;
@@ -18,7 +19,7 @@ type ChatInputProps = {
 
 export function ChatInput({ onSend, answering = false }: ChatInputProps) {
   const { t } = useI18n();
-  const [message, setMessage] = useState("");
+  const hydrated = useHydrated();
   const [isSending, setIsSending] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -27,14 +28,20 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
   const refocusRef = useRef(false);
   const busy = answering || isSending;
 
+  // The text lives in the textarea alone, so that it survives when a visitor
+  // starts to type before React has taken over the page.
+  const write = (text: string) => {
+    if (textareaRef.current) textareaRef.current.value = text;
+  };
+
   const send = async () => {
-    const question = message.trim();
+    const question = textareaRef.current?.value.trim();
     // The ref is set synchronously; the state updates too late to stop a double Enter.
     if (!question || answering || sendingRef.current) return;
     sendingRef.current = true;
     refocusRef.current = true;
     setIsSending(true);
-    setMessage("");
+    write("");
     try {
       await onSend(question);
     } finally {
@@ -66,7 +73,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
       if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       void send();
-    } else if (event.key === "/" && message === "") {
+    } else if (event.key === "/" && event.currentTarget.value === "") {
       event.preventDefault();
       setShowShortcuts(true);
     }
@@ -106,7 +113,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
                 <button
                   type="button"
                   onClick={() => {
-                    setMessage(t(`chat.shortcuts.${shortcut}.question`));
+                    write(t(`chat.shortcuts.${shortcut}.question`));
                     closeShortcuts();
                   }}
                   className="flex w-full flex-col gap-0.5 rounded-xl border border-border px-4 py-2.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -120,6 +127,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
         </div>
       ) : null}
       <form
+        method="post"
         onSubmit={(event) => {
           event.preventDefault();
           void send();
@@ -128,8 +136,6 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
       >
         <textarea
           ref={textareaRef}
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
           onKeyDown={handleInputKeyDown}
           aria-label={t("chat.input.label")}
           placeholder={t("chat.input.placeholder")}
@@ -141,7 +147,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
         />
         <button
           type="submit"
-          disabled={busy}
+          disabled={!hydrated || busy}
           className="btn-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
         >
           <SendHorizontal className="h-4 w-4" aria-hidden="true" />

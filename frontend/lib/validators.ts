@@ -156,7 +156,6 @@ export type AISettingsFormValues = Output<typeof aiSettingsSchema>;
 export type AITestInput = Input<typeof aiTestSchema>;
 export type ChangePasswordValues = Output<typeof changePasswordSchema>;
 export type LeadFormValues = Output<typeof leadSchema>;
-export type LoginFormValues = Output<typeof loginSchema>;
 export type ProfileFormValues = Output<typeof profileSchema>;
 export type SkillFormValues = Output<typeof skillSchema>;
 export type ServiceFormValues = Output<typeof serviceSchema>;

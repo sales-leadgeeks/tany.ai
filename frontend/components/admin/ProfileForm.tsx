@@ -11,6 +11,7 @@ import type { Profile } from "@/lib/types/admin";
 import { profileSchema, type ProfileFormValues } from "@/lib/validators";
 import { useI18n } from "@/lib/i18n/client";
 
+import { Form } from "@/components/ui/Form";
 import { ImageUploader } from "./ImageUploader";
 import { SaveBar } from "./SaveBar";
 import { Card } from "./ui/card";
@@ -67,7 +68,7 @@ export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
   };
 
   return (
-    <form noValidate onSubmit={handleSubmit(submit)}>
+    <Form onSubmit={handleSubmit(submit)}>
       <StatusMessage status={status} className="mb-4" />
       <div className="grid gap-6 lg:grid-cols-[1fr_minmax(280px,340px)]">
         <Card>
@@ -114,6 +115,6 @@ export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
         </Card>
       </div>
       <SaveBar dirty={isDirty} saving={saving} onDiscard={() => reset()} discardNeedsChanges />
-    </form>
+    </Form>
   );
 }
