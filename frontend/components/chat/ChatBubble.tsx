@@ -5,11 +5,12 @@ import { Check, Copy } from "lucide-react";
 import { clsx } from "clsx";
 
 import type { ChatMessage } from "@/lib/chat";
-import { formatTime } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 
 import { Markdown } from "./Markdown";
 
 export function ChatBubble({ message }: { message: ChatMessage }) {
+  const { t, format } = useI18n();
   const isUser = message.role === "user";
   const isWaiting = Boolean(message.streaming) && message.content === "";
   const canCopy = !isUser && !message.streaming && message.content !== "";
@@ -17,7 +18,7 @@ export function ChatBubble({ message }: { message: ChatMessage }) {
   return (
     <div className={clsx("chat-message flex w-full flex-col gap-1", isUser ? "items-end" : "items-start")}>
       <span className="text-xs text-muted-foreground">
-        {isUser ? "Anda" : "Asisten"} · {formatTime(message.createdAt)}
+        {t(isUser ? "chat.you" : "chat.assistant")} · {format.time(message.createdAt)}
       </span>
       <div
         className={clsx(
@@ -36,6 +37,7 @@ export function ChatBubble({ message }: { message: ChatMessage }) {
 }
 
 function TypingDots() {
+  const { t } = useI18n();
   return (
     <span className="flex h-5 items-center gap-1.5">
       {[0, 150, 300].map((delay) => (
@@ -45,12 +47,15 @@ function TypingDots() {
           style={{ animationDelay: `${delay}ms` }}
         />
       ))}
-      <span className="sr-only">Asisten sedang mengetik…</span>
+      <span className="sr-only">{t("chat.typing")}</span>
     </span>
   );
 }
 
+const COPY_LABELS = { idle: "chat.copy", copied: "chat.copied", failed: "chat.copyFailed" } as const;
+
 function CopyButton({ text }: { text: string }) {
+  const { t } = useI18n();
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -76,8 +81,8 @@ function CopyButton({ text }: { text: string }) {
       className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      <span aria-live="polite">{{ idle: "Salin", copied: "Tersalin", failed: "Gagal menyalin" }[state]}</span>
-      <span className="sr-only">jawaban</span>
+      <span aria-live="polite">{t(COPY_LABELS[state])}</span>
+      <span className="sr-only">{t("chat.copyWhat")}</span>
     </button>
   );
 }

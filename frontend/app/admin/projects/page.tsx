@@ -1,6 +1,6 @@
 import { ProjectsManager } from "@/components/admin/ProjectsManager";
 import { fetchProjects } from "@/lib/admin-api";
-import { adminMetadata } from "@/lib/admin-nav";
+import { adminMetadata } from "@/lib/admin-metadata";
 
 import {
   createProjectAction,
@@ -10,7 +10,7 @@ import {
   featureProjectAction,
 } from "./actions";
 
-export const metadata = adminMetadata("/admin/projects");
+export const generateMetadata = adminMetadata("/admin/projects");
 
 export default async function ProjectsPage() {
   return (

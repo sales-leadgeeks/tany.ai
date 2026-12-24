@@ -4,10 +4,10 @@ import Link from "next/link";
 import { ButtonLink } from "@/components/admin/ui/button";
 import { Card } from "@/components/admin/ui/card";
 import { fetchLeads, fetchProfile, fetchProjects, fetchServices, fetchSkills } from "@/lib/admin-api";
-import { adminMetadata } from "@/lib/admin-nav";
-import { formatDate, formatDateTime, formatNumber, formatPriceRange } from "@/lib/format";
+import { adminMetadata } from "@/lib/admin-metadata";
+import { getI18n } from "@/lib/i18n/server";
 
-export const metadata = adminMetadata("/admin");
+export const generateMetadata = adminMetadata("/admin");
 
 export default async function AdminDashboardPage() {
   const [profile, skills, services, projects, leads] = await Promise.all([
@@ -17,28 +17,29 @@ export default async function AdminDashboardPage() {
     fetchProjects(),
     fetchLeads({ limit: 3 }),
   ]);
+  const { t, format } = await getI18n();
   const activeServices = services.filter((service) => service.is_active);
 
   return (
     <div className="space-y-6">
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric href="/admin/services" label="Layanan aktif" value={`${formatNumber(activeServices.length)} dari ${formatNumber(services.length)}`} />
-        <Metric href="/admin/projects" label="Proyek" value={formatNumber(projects.length)} />
-        <Metric href="/admin/skills" label="Keahlian" value={formatNumber(skills.length)} />
-        <Metric href="/admin/leads" label="Lead" value={formatNumber(leads.total)} />
+        <Metric href="/admin/services" label={t("admin.dashboard.activeServices")} value={t("admin.dashboard.countOf", { count: format.number(activeServices.length), total: format.number(services.length) })} />
+        <Metric href="/admin/projects" label={t("admin.nav.projects.label")} value={format.number(projects.length)} />
+        <Metric href="/admin/skills" label={t("admin.nav.skills.label")} value={format.number(skills.length)} />
+        <Metric href="/admin/leads" label={t("admin.nav.leads.label")} value={format.number(leads.total)} />
       </ul>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Profil" actions={<More href="/admin/profile">{profile ? "Edit profil" : "Isi profil"}</More>}>
+        <Card title={t("admin.nav.profile.label")} actions={<More href="/admin/profile">{profile ? t("admin.dashboard.editProfile") : t("admin.dashboard.fillProfile")}</More>}>
           {profile ? (
             <dl className="space-y-2 text-sm">
               {(
                 [
-                  ["Nama", profile.name],
-                  ["Jabatan", profile.title],
-                  ["Email", profile.email],
-                  ["Lokasi", profile.location],
-                  ["Diperbarui", formatDate(profile.updated_at)],
+                  [t("admin.dashboard.name"), profile.name],
+                  [t("admin.dashboard.jobTitle"), profile.title],
+                  [t("admin.dashboard.email"), profile.email],
+                  [t("admin.dashboard.location"), profile.location],
+                  [t("admin.dashboard.updated"), format.date(profile.updated_at)],
                 ] as const
               ).map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-4">
@@ -48,39 +49,39 @@ export default async function AdminDashboardPage() {
               ))}
             </dl>
           ) : (
-            <p className="text-sm text-muted-foreground">Profil belum diisi. Situs dan asisten AI membutuhkannya.</p>
+            <p className="text-sm text-muted-foreground">{t("admin.dashboard.noProfile")}</p>
           )}
         </Card>
 
-        <Card title="Lead terbaru" actions={<More href="/admin/leads">Semua lead</More>}>
+        <Card title={t("admin.dashboard.latestLeads")} actions={<More href="/admin/leads">{t("admin.dashboard.allLeads")}</More>}>
           <RecordList
-            empty="Belum ada lead."
+            empty={t("admin.dashboard.noLeads")}
             items={leads.items.map((lead) => ({
               id: lead.id,
-              title: lead.name || lead.email || "Tanpa nama",
-              detail: formatDateTime(lead.createdAt),
+              title: lead.name || lead.email || t("admin.leads.noName"),
+              detail: format.dateTime(lead.createdAt),
             }))}
           />
         </Card>
 
-        <Card title="Layanan teratas" actions={<More href="/admin/services">Kelola layanan</More>}>
+        <Card title={t("admin.dashboard.topServices")} actions={<More href="/admin/services">{t("admin.dashboard.manageServices")}</More>}>
           <RecordList
-            empty="Belum ada layanan aktif."
+            empty={t("admin.dashboard.noServices")}
             items={activeServices.slice(0, 3).map((service) => ({
               id: service.id,
               title: service.name,
-              detail: formatPriceRange({ min: service.price_min, max: service.price_max, currency: service.currency }),
+              detail: format.priceRange({ min: service.price_min, max: service.price_max, currency: service.currency }),
             }))}
           />
         </Card>
 
-        <Card title="Proyek teratas" actions={<More href="/admin/projects">Kelola proyek</More>}>
+        <Card title={t("admin.dashboard.topProjects")} actions={<More href="/admin/projects">{t("admin.dashboard.manageProjects")}</More>}>
           <RecordList
-            empty="Belum ada proyek."
+            empty={t("admin.dashboard.noProjects")}
             items={projects.slice(0, 3).map((project) => ({
               id: project.id,
               title: project.title,
-              detail: project.category || "Tanpa kategori",
+              detail: project.category || t("admin.dashboard.noCategory"),
             }))}
           />
         </Card>

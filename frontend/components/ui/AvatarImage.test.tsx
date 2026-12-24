@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@/tests/helpers/render";
 import { describe, expect, it } from "vitest";
 
 import { AvatarImage } from "./AvatarImage";

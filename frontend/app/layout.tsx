@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { I18nProvider } from "@/lib/i18n/client";
+import { getI18n, getMessages } from "@/lib/i18n/server";
 import { ThemeProvider } from "@/components/theme-provider";
 import { getStoredTheme } from "@/lib/auth";
 import { SITE_URL } from "@/lib/env";
@@ -17,11 +19,10 @@ const body = Inter({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: "tany.ai · Asisten chat untuk calon klien",
-  description: "Asisten AI yang menjawab pertanyaan calon klien tentang layanan, harga, dan portofolio.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { metadataBase: new URL(SITE_URL), title: t("site.title"), description: t("site.description") };
+}
 
 export default async function RootLayout({
   children,
@@ -31,14 +32,17 @@ export default async function RootLayout({
   const headersList = await headers();
   const nonce = headersList.get("x-nonce") || "";
   const storedTheme = await getStoredTheme();
+  const { locale } = await getI18n();
 
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <body
         className={`${display.variable} ${body.variable} min-h-screen bg-background font-sans text-foreground antialiased transition-colors duration-300`}
       >
         <ThemeProvider nonce={nonce || undefined} defaultTheme={storedTheme ?? "system"}>
-          {children}
+          <I18nProvider locale={locale} messages={await getMessages("common")}>
+            {children}
+          </I18nProvider>
         </ThemeProvider>
       </body>
     </html>

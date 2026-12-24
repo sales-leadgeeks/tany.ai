@@ -1,0 +1,40 @@
+{
+  "skipToContent": "Skip to main content",
+  "newTab": "(opens in a new tab)",
+  "retry": "Try again",
+  "home": "Back to the home page",
+  "loading": "Loading…",
+  "justNow": "Just now",
+  "seconds": "{value} seconds",
+  "price": {
+    "from": "From {amount}",
+    "upTo": "Up to {amount}",
+    "ask": "Ask for a price"
+  },
+  "theme": {
+    "toggle": "Change theme",
+    "toLight": "Switch to light mode",
+    "toDark": "Switch to dark mode"
+  },
+  "language": {
+    "label": "Language"
+  },
+  "password": {
+    "show": "Show password",
+    "hide": "Hide password"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "description": "The page you are looking for does not exist or has moved. Check the address or go back to the home page."
+  },
+  "forbidden": {
+    "title": "Access denied",
+    "description": "Your account has no admin access. Ask the site owner for permission, or sign in with another account.",
+    "signIn": "Sign in as admin"
+  },
+  "failure": {
+    "title": "This page could not be loaded",
+    "description": "The server has a problem. Try again in a moment.",
+    "code": "Error code: {code}"
+  }
+}

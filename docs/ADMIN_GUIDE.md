@@ -18,6 +18,10 @@ Ganti password sementara Anda di **Pengaturan**. Perangkat lain otomatis keluar
 setelah password diganti. Kalau sebuah perangkat hilang, gunakan **Keluar dari
 semua perangkat** di halaman yang sama.
 
+Panel ini tersedia dalam bahasa Indonesia dan Inggris. Ganti bahasanya di halaman
+login atau di **Pengaturan**. Pengunjung memilih bahasa sendiri di situs publik.
+Isi yang Anda tulis tampil apa adanya di kedua bahasa.
+
 ## 2. Menu
 
 | Menu | Isi |
@@ -32,7 +36,7 @@ semua perangkat** di halaman yang sama.
 | Integrasi | Konten yang diambil dari situs lain |
 | Personalisasi | Seberapa kuat gaya bicara Anda dipakai dalam jawaban |
 | Analitik | Jumlah chat, waktu respons, dan lead per hari |
-| Pengaturan | Password, sesi, dan tema |
+| Pengaturan | Password, sesi, tema, dan bahasa |
 
 ## 3. Mengubah data
 

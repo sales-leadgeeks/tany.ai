@@ -1,6 +1,6 @@
 import { ExternalIntegrationView } from "@/components/admin/ExternalIntegrationView";
 import { fetchExternalItems, fetchExternalSources } from "@/lib/admin-api";
-import { adminMetadata } from "@/lib/admin-nav";
+import { adminMetadata } from "@/lib/admin-metadata";
 import { readListParams, type RawSearchParams } from "@/lib/list-params";
 
 import {
@@ -9,7 +9,7 @@ import {
   toggleExternalItemVisibilityAction,
 } from "./actions";
 
-export const metadata = adminMetadata("/admin/integrations");
+export const generateMetadata = adminMetadata("/admin/integrations");
 
 export default async function IntegrationsPage({ searchParams }: { searchParams: RawSearchParams }) {
   const { q, page, first } = await readListParams(searchParams);

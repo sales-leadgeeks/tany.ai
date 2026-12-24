@@ -6,7 +6,8 @@ import type { AnalyticsData } from "@/app/admin/analytics/actions";
 import type { ActionResult } from "@/lib/action-result";
 import type { AnalyticsFilter } from "@/lib/admin-api";
 import { providerLabel } from "@/lib/ai";
-import { formatDateTime, formatDay, formatDuration, formatNumber, formatPercent, formatTime } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
+import { code, rich } from "@/lib/i18n/rich";
 import type { AnalyticsEvent } from "@/lib/types/admin";
 
 import { Badge } from "../ui/badge";
@@ -22,7 +23,6 @@ import { UsageSection } from "./UsageSection";
 import { buildDailySeries, buildProviderRows, calculateSummaryMetrics, type DailyPoint, type ProviderPoint } from "./utils";
 
 const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000;
-const REFRESH_FALLBACK_ERROR = "Gagal memuat data analitik.";
 
 type FilterState = { from: string; to: string; provider: string; source: string; page: number };
 
@@ -41,6 +41,7 @@ export function AnalyticsDashboard({
   defaultRange,
   fetchAnalytics,
 }: AnalyticsDashboardProps) {
+  const { t, format } = useI18n();
   const [filters, setFilters] = useState<FilterState>({ ...defaultRange, provider: "", source: "", page: 1 });
   const [data, setData] = useState(initialData);
   const [loading, setLoading] = useState(false);
@@ -67,7 +68,7 @@ export function AnalyticsDashboard({
         page: filters.page,
       });
     } catch {
-      result = { success: false, error: REFRESH_FALLBACK_ERROR };
+      result = { success: false, error: t("insights.analytics.loadFailed") };
     }
     // Ignore an answer that a newer filter has overtaken.
     if (request !== latestRequest.current) return;
@@ -76,10 +77,10 @@ export function AnalyticsDashboard({
       setLastUpdated(new Date().toISOString());
       setError(null);
     } else {
-      setError(result.error || REFRESH_FALLBACK_ERROR);
+      setError(result.error || t("insights.analytics.loadFailed"));
     }
     setLoading(false);
-  }, [filters, fetchAnalytics]);
+  }, [filters, fetchAnalytics, t]);
 
   useEffect(() => {
     if (initialLoad.current) {
@@ -102,11 +103,8 @@ export function AnalyticsDashboard({
     <div className="space-y-6" aria-busy={loading}>
       {summary && !summary.enabled ? (
         <div role="note" className={`space-y-2 rounded-2xl border p-4 text-sm ${STATUS_TONES.warning}`}>
-          <p className="font-semibold">Analitik sedang nonaktif, jadi chat baru tidak dihitung.</p>
-          <p>
-            Untuk mengaktifkannya, set <code className="font-mono">ENABLE_ANALYTICS=true</code> di environment API, lalu
-            restart API. Data yang sudah tercatat tetap tampil di bawah.
-          </p>
+          <p className="font-semibold">{t("insights.analytics.disabledTitle")}</p>
+          <p>{rich(t("insights.analytics.disabledHint"), { code })}</p>
         </div>
       ) : null}
 
@@ -114,71 +112,71 @@ export function AnalyticsDashboard({
         <div role="alert" className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 text-sm ${STATUS_TONES.error}`}>
           <span>{error}</span>
           <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={loading}>
-            Coba lagi
+            {t("common.retry")}
           </Button>
         </div>
       ) : null}
 
       <Card>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Dari">
+          <Field label={t("insights.analytics.from")}>
             <Input type="date" max={filters.to} value={filters.from} onChange={(event) => setFilter({ from: event.target.value })} />
           </Field>
-          <Field label="Sampai">
+          <Field label={t("insights.analytics.to")}>
             <Input type="date" min={filters.from} value={filters.to} onChange={(event) => setFilter({ to: event.target.value })} />
           </Field>
-          <Field label="Penyedia AI">
+          <Field label={t("insights.analytics.provider")}>
             <Select value={filters.provider} onChange={(event) => setFilter({ provider: event.target.value })}>
-              <option value="">Semua</option>
+              <option value="">{t("insights.analytics.all")}</option>
               {[...new Set([filters.provider, ...providers.map((row) => row.provider)])].filter(Boolean).map((provider) => (
                 <option key={provider} value={provider}>
-                  {providerLabel(provider)}
+                  {providerLabel(t, provider)}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="Sumber">
-            <Input placeholder="Contoh: web" value={filters.source} onChange={(event) => setFilter({ source: event.target.value })} />
+          <Field label={t("insights.analytics.source")}>
+            <Input placeholder={t("insights.analytics.sourceExample")} value={filters.source} onChange={(event) => setFilter({ source: event.target.value })} />
           </Field>
         </div>
         <p className="mt-4 text-xs text-muted-foreground" aria-live="polite">
-          {loading ? "Memuat data…" : `Diperbarui ${formatTime(lastUpdated)}, otomatis setiap 5 menit.`}
-          {error ? <span data-testid="analytics-stale"> Data di bawah mungkin sudah usang.</span> : null}
+          {loading ? t("insights.analytics.loading") : t("insights.analytics.refreshed", { time: format.time(lastUpdated) })}
+          {error ? <span data-testid="analytics-stale"> {t("insights.analytics.stale")}</span> : null}
         </p>
       </Card>
 
       <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Chat" value={formatNumber(metrics.chats)} detail={`${formatNumber(metrics.uniqueSessions)} percakapan`} />
-        <Metric label="Rata-rata waktu respons" value={metrics.hasData ? formatDuration(metrics.avgResponse) : NO_DATA} />
+        <Metric label={t("insights.analytics.chats")} value={format.number(metrics.chats)} detail={t("insights.analytics.sessions", { count: metrics.uniqueSessions })} />
+        <Metric label={t("insights.analytics.averageTime")} value={metrics.hasData ? format.duration(metrics.avgResponse) : NO_DATA} />
         <Metric
-          label="Dijawab penyedia AI"
-          value={metrics.hasData ? formatPercent(metrics.successRate) : NO_DATA}
-          detail="Sisanya memakai jawaban cadangan"
+          label={t("insights.analytics.answered")}
+          value={metrics.hasData ? format.percent(metrics.successRate) : NO_DATA}
+          detail={t("insights.analytics.answeredHint")}
         />
         <Metric
-          label="Lead"
-          value={formatNumber(metrics.conversions)}
-          detail={metrics.hasData ? `${formatPercent(metrics.conversionRate)} dari jumlah chat` : undefined}
+          label={t("insights.analytics.leads")}
+          value={format.number(metrics.conversions)}
+          detail={metrics.hasData ? t("insights.analytics.conversion", { share: format.percent(metrics.conversionRate) }) : undefined}
         />
       </dl>
 
       <div className="grid gap-6 xl:grid-cols-3">
-        <ChartCard title="Chat per hari" empty={!daily.some((point) => point.totalChats > 0)}>
-          <TimeSeriesChart data={daily} series={[{ dataKey: "totalChats", name: "Chat" }]} kind="bar" formatValue={formatNumber} wholeNumbers />
+        <ChartCard title={t("insights.analytics.chatsPerDay")} empty={!daily.some((point) => point.totalChats > 0)}>
+          <TimeSeriesChart data={daily} series={[{ dataKey: "totalChats", name: t("insights.analytics.chats") }]} kind="bar" formatValue={format.number} wholeNumbers />
         </ChartCard>
-        <ChartCard title="Dijawab penyedia AI" empty={!daily.some((point) => point.successRate !== null)}>
-          <TimeSeriesChart data={daily} series={[{ dataKey: "successRate", name: "Dijawab penyedia AI" }]} kind="line" formatValue={formatPercent} domain={[0, 1]} />
+        <ChartCard title={t("insights.analytics.answered")} empty={!daily.some((point) => point.successRate !== null)}>
+          <TimeSeriesChart data={daily} series={[{ dataKey: "successRate", name: t("insights.analytics.answered") }]} kind="line" formatValue={format.percent} domain={[0, 1]} />
         </ChartCard>
         <ChartCard
-          title="Lead per hari"
+          title={t("insights.analytics.leadsPerDay")}
           empty={!daily.some((point) => point.conversions > 0)}
           actions={
             <ButtonLink href="/admin/leads" variant="secondary" size="sm">
-              Buka lead
+              {t("insights.analytics.openLeads")}
             </ButtonLink>
           }
         >
-          <TimeSeriesChart data={daily} series={[{ dataKey: "conversions", name: "Lead" }]} kind="bar" formatValue={formatNumber} wholeNumbers />
+          <TimeSeriesChart data={daily} series={[{ dataKey: "conversions", name: t("insights.analytics.leads") }]} kind="bar" formatValue={format.number} wholeNumbers />
         </ChartCard>
       </div>
 
@@ -187,17 +185,17 @@ export function AnalyticsDashboard({
       {data ? <UsageSection usage={data.usage} from={filters.from} to={filters.to} /> : null}
 
       <Card
-        title="Log interaksi"
+        title={t("insights.analytics.log")}
         actions={
           <ButtonLink href="/admin/chats" variant="secondary" size="sm">
-            Baca percakapan
+            {t("insights.analytics.readChats")}
           </ButtonLink>
         }
       >
         <EventsTable events={data?.events.items ?? []} />
         {data ? (
           <div className="mt-4">
-            <Pagination {...data.events} itemLabel="interaksi" disabled={loading} onPageChange={(page) => setFilter({ page })} />
+            <Pagination {...data.events} itemLabel={t("insights.analytics.interactions")} disabled={loading} onPageChange={(page) => setFilter({ page })} />
           </div>
         ) : null}
       </Card>
@@ -207,14 +205,15 @@ export function AnalyticsDashboard({
 
 /** The numbers behind the charts, for anyone who cannot read them off a chart. */
 function DailyTable({ points }: { points: DailyPoint[] }) {
+  const { t, format } = useI18n();
   return (
     <details className="rounded-2xl border border-border bg-card px-4 py-3 shadow-sm sm:px-6">
-      <summary className="cursor-pointer text-sm font-semibold text-foreground">Lihat angka harian</summary>
+      <summary className="cursor-pointer text-sm font-semibold text-foreground">{t("insights.analytics.dailyNumbers")}</summary>
       <div className="mt-3">
-        <TableFrame label="Angka harian">
+        <TableFrame label={t("insights.analytics.daily")}>
           <thead>
             <tr>
-              {["Tanggal", "Chat", "Dijawab penyedia AI", "Lead"].map((header) => (
+              {[t("insights.analytics.date"), t("insights.analytics.chats"), t("insights.analytics.answered"), t("insights.analytics.leads")].map((header) => (
                 <th key={header} scope="col" className={HEAD}>
                   {header}
                 </th>
@@ -225,11 +224,11 @@ function DailyTable({ points }: { points: DailyPoint[] }) {
             {points.map((point) => (
               <tr key={point.date}>
                 <th scope="row" className={`${CELL} text-left font-normal`}>
-                  {formatDay(point.date)}
+                  {format.day(point.date)}
                 </th>
-                <td className={CELL}>{formatNumber(point.totalChats)}</td>
-                <td className={CELL}>{point.successRate === null ? NO_DATA : formatPercent(point.successRate)}</td>
-                <td className={CELL}>{formatNumber(point.conversions)}</td>
+                <td className={CELL}>{format.number(point.totalChats)}</td>
+                <td className={CELL}>{point.successRate === null ? NO_DATA : format.percent(point.successRate)}</td>
+                <td className={CELL}>{format.number(point.conversions)}</td>
               </tr>
             ))}
           </tbody>
@@ -240,15 +239,16 @@ function DailyTable({ points }: { points: DailyPoint[] }) {
 }
 
 function ProviderTable({ rows }: { rows: ProviderPoint[] }) {
+  const { t, format } = useI18n();
   return (
-    <Card title="Penyedia AI">
+    <Card title={t("insights.analytics.provider")}>
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Belum ada data untuk rentang ini.</p>
+        <p className="text-sm text-muted-foreground">{t("insights.analytics.noData")}</p>
       ) : (
-        <TableFrame label="Penyedia AI">
+        <TableFrame label={t("insights.analytics.provider")}>
           <thead>
             <tr>
-              {["Penyedia", "Porsi", "Chat", "Berhasil", "Waktu respons"].map((header) => (
+              {[t("insights.analytics.provider"), t("insights.analytics.share"), t("insights.analytics.chats"), t("insights.analytics.succeeded"), t("insights.analytics.time")].map((header) => (
                 <th key={header} scope="col" className={HEAD}>
                   {header}
                 </th>
@@ -259,15 +259,15 @@ function ProviderTable({ rows }: { rows: ProviderPoint[] }) {
             {rows.map((row) => (
               <tr key={row.provider}>
                 <th scope="row" className={`${CELL} text-left font-medium`}>
-                  {providerLabel(row.provider)}
+                  {providerLabel(t, row.provider)}
                 </th>
                 <td className={`${CELL} w-1/3 min-w-32`}>
                   <span aria-hidden="true" className="block h-3 rounded-r bg-[var(--chart-1)]" style={{ width: `${Math.max(row.share * 100, 1)}%` }} />
-                  <span className="sr-only">{formatPercent(row.share)}</span>
+                  <span className="sr-only">{format.percent(row.share)}</span>
                 </td>
-                <td className={CELL}>{formatNumber(row.totalChats)}</td>
-                <td className={CELL}>{formatPercent(row.successRate)}</td>
-                <td className={CELL}>{formatDuration(row.avgResponseTime)}</td>
+                <td className={CELL}>{format.number(row.totalChats)}</td>
+                <td className={CELL}>{format.percent(row.successRate)}</td>
+                <td className={CELL}>{format.duration(row.avgResponseTime)}</td>
               </tr>
             ))}
           </tbody>
@@ -278,14 +278,15 @@ function ProviderTable({ rows }: { rows: ProviderPoint[] }) {
 }
 
 function EventsTable({ events }: { events: AnalyticsEvent[] }) {
+  const { t, format } = useI18n();
   if (events.length === 0) {
-    return <p className="text-sm text-muted-foreground">Belum ada interaksi pada rentang ini.</p>;
+    return <p className="text-sm text-muted-foreground">{t("insights.analytics.noInteractions")}</p>;
   }
   return (
-    <TableFrame label="Log interaksi">
+    <TableFrame label={t("insights.analytics.log")}>
       <thead>
         <tr>
-          {["Waktu", "Jenis", "Sumber", "Penyedia AI", "Waktu respons", "Hasil"].map((header) => (
+          {[t("insights.analytics.when"), t("insights.analytics.type"), t("insights.analytics.source"), t("insights.analytics.provider"), t("insights.analytics.time"), t("insights.analytics.result")].map((header) => (
             <th key={header} scope="col" className={HEAD}>
               {header}
             </th>
@@ -297,13 +298,13 @@ function EventsTable({ events }: { events: AnalyticsEvent[] }) {
           const isChat = event.eventType === "chat";
           return (
             <tr key={event.id}>
-              <td className={`${CELL} whitespace-nowrap`}>{formatDateTime(event.timestamp)}</td>
-              <td className={CELL}>{isChat ? "Chat" : event.eventType === "lead" ? "Lead" : event.eventType}</td>
+              <td className={`${CELL} whitespace-nowrap`}>{format.dateTime(event.timestamp)}</td>
+              <td className={CELL}>{isChat ? t("insights.analytics.chat") : event.eventType === "lead" ? t("insights.analytics.lead") : event.eventType}</td>
               <td className={CELL}>{event.source}</td>
-              <td className={CELL}>{isChat ? providerLabel(event.provider) : NO_DATA}</td>
-              <td className={CELL}>{isChat ? formatDuration(event.durationMs) : NO_DATA}</td>
+              <td className={CELL}>{isChat ? providerLabel(t, event.provider) : NO_DATA}</td>
+              <td className={CELL}>{isChat ? format.duration(event.durationMs) : NO_DATA}</td>
               <td className={CELL}>
-                <Badge tone={event.success ? "success" : "warning"}>{event.success ? "Berhasil" : "Jawaban cadangan"}</Badge>
+                <Badge tone={event.success ? "success" : "warning"}>{event.success ? t("insights.analytics.success") : t("insights.analytics.backup")}</Badge>
               </td>
             </tr>
           );

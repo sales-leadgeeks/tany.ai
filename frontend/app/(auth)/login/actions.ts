@@ -6,14 +6,16 @@ import { clearAccessTokenCookie, setAccessTokenCookie } from "@/lib/auth";
 import { loginRequest } from "@/lib/auth-api";
 import { applySetCookieHeaders } from "@/lib/auth-cookies";
 import { issuesToFieldErrors } from "@/lib/form-errors";
+import { getI18n } from "@/lib/i18n/server";
 import { loginSchema } from "@/lib/validators";
 
 export async function loginAction(formData: FormData): Promise<ActionResult<null>> {
-  const parsed = loginSchema.safeParse({ email: formData.get("email"), password: formData.get("password") });
+  const { t } = await getI18n();
+  const parsed = loginSchema(t).safeParse({ email: formData.get("email"), password: formData.get("password") });
   if (!parsed.success) {
     return {
       success: false,
-      error: "Periksa kembali data yang diisi.",
+      error: t("errors.checkInput"),
       fieldErrors: issuesToFieldErrors(parsed.error.issues),
     };
   }
@@ -25,6 +27,6 @@ export async function loginAction(formData: FormData): Promise<ActionResult<null
     return { success: true, data: null };
   } catch (error) {
     await clearAccessTokenCookie();
-    return { success: false, error: describeError(error, "Server tidak dapat dijangkau. Coba lagi sebentar lagi.") };
+    return { success: false, error: describeError(t, error, "errors.unreachable") };
   }
 }

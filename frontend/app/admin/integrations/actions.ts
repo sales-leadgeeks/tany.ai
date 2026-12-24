@@ -15,9 +15,9 @@ import type { ExternalItem } from "@/lib/types/admin";
 
 export async function syncExternalSourceAction(id: string): Promise<ActionResult<BackgroundJob | SyncOutcome>> {
   return runAction(() => syncExternalSource(id), {
-    fallback: "Gagal menyinkronkan sumber.",
+    fallback: "insights.integrations.syncFailed",
     revalidate: ["/admin/integrations", "/admin"],
-    message: "Sinkronisasi dijadwalkan.",
+    message: "insights.integrations.scheduled",
   });
 }
 
@@ -30,7 +30,7 @@ export async function getJobStatusAction(id: string): Promise<ActionResult<Job |
         if (isApiError(error) && error.status === 404) return null;
         throw error;
       }),
-    { fallback: "Gagal memeriksa status pekerjaan." },
+    { fallback: "insights.integrations.jobFailed" },
   );
 }
 
@@ -39,7 +39,7 @@ export async function toggleExternalItemVisibilityAction(params: {
   visible: boolean;
 }): Promise<ActionResult<ExternalItem>> {
   return runAction(() => setExternalItemVisibility(params.id, params.visible), {
-    fallback: "Visibilitas konten gagal diubah.",
+    fallback: "insights.integrations.visibilityFailed",
     changesKnowledge: true,
     revalidate: ["/admin/integrations"],
   });

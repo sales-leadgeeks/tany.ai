@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@/tests/helpers/render";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { ComponentProps } from "react";
@@ -144,12 +144,12 @@ describe("ExternalIntegrationView", () => {
   describe("synchronous response (no jobId)", () => {
     it("shows the message, refreshes and does not poll", async () => {
       const { user, getJobStatus } = setup({
-        syncSource: vi.fn().mockResolvedValue(ok({ message: "Sinkronisasi mock berhasil", itemsUpserted: 1 })),
+        syncSource: vi.fn().mockResolvedValue(ok({ message: "sync completed", itemsUpserted: 1 })),
       });
 
       await clickSync(user);
 
-      expect(screen.getByRole("status")).toHaveTextContent(/Sinkronisasi mock berhasil/);
+      expect(screen.getByRole("status")).toHaveTextContent(/Sinkronisasi selesai/);
       expect(screen.getByRole("status")).toHaveTextContent(/1 item/);
       expect(refreshMock).toHaveBeenCalledTimes(1);
 
@@ -177,7 +177,7 @@ describe("ExternalIntegrationView", () => {
 
       await clickSync(user);
 
-      expect(screen.getByRole("status")).toHaveTextContent("Gagal sinkronisasi sumber.");
+      expect(screen.getByRole("status")).toHaveTextContent("Gagal menyinkronkan sumber.");
       expect(screen.getByRole("button", { name: /sinkron sekarang/i })).toBeEnabled();
     });
   });
@@ -355,7 +355,7 @@ describe("ExternalIntegrationView", () => {
 
       const sources = screen.getAllByRole("list")[0];
       expect(within(sources).getByRole("button")).toBeDisabled();
-      expect(within(sources).getByRole("button")).toHaveTextContent("Menyinkronkan...");
+      expect(within(sources).getByRole("button")).toHaveTextContent("Menyinkronkan…");
       const ctas = screen.getAllByRole("button", { name: /menyinkronkan/i });
       expect(ctas.length).toBeGreaterThan(0);
       for (const button of screen.getAllByRole("button")) {
@@ -410,7 +410,7 @@ describe("ExternalIntegrationView", () => {
     const rows = within(screen.getAllByRole("list")[0]).getAllByRole("listitem");
     const firstRowButton = within(rows[0]).getByRole("button");
     const secondRowButton = within(rows[1]).getByRole("button");
-    expect(firstRowButton).toHaveTextContent("Menyinkronkan...");
+    expect(firstRowButton).toHaveTextContent("Menyinkronkan…");
     expect(firstRowButton).toBeDisabled();
     expect(secondRowButton).toHaveTextContent("Sinkron sekarang");
     expect(secondRowButton).toBeDisabled();

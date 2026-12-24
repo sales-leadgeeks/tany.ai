@@ -1,0 +1,53 @@
+{
+  "you": "Anda",
+  "assistant": "Asisten",
+  "typing": "Asisten sedang mengetik…",
+  "answered": "Jawaban asisten: {answer}",
+  "conversation": "Isi percakapan",
+  "history": "Riwayat percakapan",
+  "historyShort": "Riwayat",
+  "closeHistory": "Tutup riwayat",
+  "new": "Percakapan baru",
+  "noHistory": "Belum ada riwayat percakapan.",
+  "untitled": "Percakapan tanpa judul",
+  "delete": "Hapus percakapan {title}",
+  "confirmDelete": "Hapus percakapan \"{title}\" beserta semua pesannya?",
+  "copy": "Salin",
+  "copied": "Tersalin",
+  "copyFailed": "Gagal menyalin",
+  "copyWhat": "jawaban",
+  "input": {
+    "label": "Pertanyaan Anda",
+    "placeholder": "Tanyakan layanan, harga, …",
+    "send": "Kirim",
+    "answering": "Menjawab…",
+    "hint": "Ketik / untuk perintah cepat, Shift+Enter untuk baris baru."
+  },
+  "shortcuts": {
+    "title": "Perintah cepat",
+    "price": {
+      "label": "/harga",
+      "description": "Lihat struktur paket dan kisaran biaya",
+      "question": "Bisakah jelaskan paket harga layanan Anda?"
+    },
+    "consultation": {
+      "label": "/konsultasi",
+      "description": "Tanya proses konsultasi awal",
+      "question": "Bagaimana proses konsultasi awal jika saya ingin mulai?"
+    },
+    "duration": {
+      "label": "/durasi",
+      "description": "Estimasi durasi pengerjaan proyek",
+      "question": "Berapa estimasi durasi untuk proyek standar?"
+    }
+  },
+  "error": {
+    "tooMany": "Terlalu banyak pertanyaan dalam waktu singkat. Tunggu sebentar, lalu coba lagi.",
+    "busy": "Asisten sedang melayani banyak pertanyaan. Coba lagi sebentar lagi.",
+    "failed": "Maaf, terjadi kendala saat memproses pertanyaan Anda.",
+    "offline": "Koneksi terputus sebelum jawaban selesai.",
+    "open": "Percakapan itu tidak dapat dibuka. Coba lagi nanti.",
+    "delete": "Percakapan gagal dihapus. Coba lagi nanti.",
+    "fallback": "Layanan AI sedang terganggu, jadi jawaban ini mungkin tidak lengkap."
+  }
+}

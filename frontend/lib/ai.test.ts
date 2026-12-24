@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { i18nFor } from "@/tests/helpers/render";
+
 import { describeProviderFailure, providerColor, providerLabel } from "./ai";
+
+const { t } = i18nFor();
 
 describe("describeProviderFailure", () => {
   it.each([
@@ -17,15 +21,15 @@ describe("describeProviderFailure", () => {
     [{ reason: "dial tcp: connection refused by host" }, /tidak bisa dihubungi/],
     [null, /tidak bisa dihubungi/],
   ])("explains %j", (details, text) => {
-    expect(describeProviderFailure(details)).toMatch(text);
+    expect(describeProviderFailure(t, details)).toMatch(text);
   });
 });
 
 describe("providers", () => {
   it("have their own colour and a readable name", () => {
     expect(new Set(["gemini", "openai", "anthropic", "ollama"].map(providerColor)).size).toBe(4);
-    expect(providerLabel("openai")).toBe("OpenAI");
-    expect(providerLabel("new-one")).toBe("new-one");
+    expect(providerLabel(t, "openai")).toBe("OpenAI");
+    expect(providerLabel(t, "new-one")).toBe("new-one");
     expect(providerColor("new-one")).toBe("var(--chart-5)");
   });
 });

@@ -1,0 +1,73 @@
+{
+  "title": "tany.ai · Asisten chat untuk calon klien",
+  "description": "Asisten AI yang menjawab pertanyaan calon klien tentang layanan, harga, dan portofolio.",
+  "defaultBio": "Tanyakan layanan, harga, dan contoh proyek. Asisten AI menjawab dari data yang dikelola langsung oleh pemilik situs.",
+  "card": {
+    "alt": "Kartu nama digital dengan asisten chat AI",
+    "tagline": "Tanya layanan, harga, dan portofolio lewat chat"
+  },
+  "nav": {
+    "main": "Navigasi utama",
+    "footer": "Navigasi footer",
+    "chat": "Chat",
+    "services": "Layanan",
+    "portfolio": "Portofolio",
+    "contact": "Kontak",
+    "contactButton": "Hubungi"
+  },
+  "hero": {
+    "photo": "Foto {name}",
+    "startChat": "Mulai chat",
+    "sendMessage": "Kirim pesan",
+    "highlight": "Sorotan proyek"
+  },
+  "duration": "Durasi {duration}",
+  "chat": {
+    "eyebrow": "Asisten AI",
+    "title": "Tanya apa saja lewat chat",
+    "description": "Tanyakan paket layanan, estimasi harga, atau contoh proyek yang relevan. Jawabannya bersumber dari data di situs ini.",
+    "notice": "Jawaban dibuat oleh AI dan bisa keliru; pastikan harga dan jadwal lewat kontak langsung. Percakapan disimpan agar bisa Anda lanjutkan, dan bisa Anda hapus dari riwayat.",
+    "updated": "Profil diperbarui {date}."
+  },
+  "services": {
+    "title": "Yang bisa saya bantu",
+    "description": "Setiap layanan dilengkapi perkiraan durasi dan harga agar mudah dibandingkan."
+  },
+  "portfolio": {
+    "title": "Proyek yang pernah dikerjakan",
+    "description": "Beberapa contoh hasil kerja beserta teknologi yang digunakan.",
+    "featured": "Unggulan",
+    "technology": "Teknologi:",
+    "view": "Lihat proyek"
+  },
+  "contact": {
+    "title": "Ceritakan kebutuhan Anda",
+    "description": "Kirim pesan singkat dan Anda akan dihubungi lewat email untuk langkah berikutnya.",
+    "direct": "Lebih suka langsung?",
+    "name": "Nama",
+    "email": "Email",
+    "message": "Pesan",
+    "messageHint": "Ceritakan kebutuhan, target waktu, dan kisaran anggaran Anda.",
+    "send": "Kirim pesan",
+    "sending": "Mengirim…",
+    "sent": "Terima kasih! Pesan Anda sudah kami terima dan akan segera dibalas.",
+    "failed": "Pesan gagal terkirim. Periksa koneksi Anda, lalu coba lagi."
+  },
+  "footer": {
+    "explore": "Jelajahi",
+    "contact": "Hubungi",
+    "whatsApp": "di WhatsApp (membuka tab baru)",
+    "credit": "Asisten chat oleh tany.ai"
+  },
+  "intro": {
+    "greetingNamed": "Halo! Saya asisten AI {name}.",
+    "greeting": "Halo! Saya asisten AI di situs ini.",
+    "topics": "Tanyakan apa saja tentang {topics}.",
+    "help": "Ada yang bisa saya bantu?",
+    "project": "Contoh proyek: {title}.",
+    "askPrice": "Berapa harga layanannya?",
+    "askDuration": "Berapa lama pengerjaannya?",
+    "askProjects": "Apa saja contoh proyeknya?",
+    "askAbout": "Ceritakan tentang {name}"
+  }
+}

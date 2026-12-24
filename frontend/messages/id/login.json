@@ -1,0 +1,14 @@
+{
+  "pageTitle": "Masuk · Admin tany.ai",
+  "pageDescription": "Masuk ke panel admin tany.ai.",
+  "title": "Masuk ke panel admin",
+  "description": "Kelola profil, layanan, proyek, dan data yang dipakai asisten AI.",
+  "signInFirst": "Silakan masuk dulu untuk membuka halaman itu.",
+  "back": "Kembali ke situs publik",
+  "email": "Email",
+  "password": "Password",
+  "submit": "Masuk",
+  "submitting": "Memproses…",
+  "emailRequired": "Email wajib diisi",
+  "passwordRequired": "Password wajib diisi"
+}

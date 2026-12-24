@@ -14,7 +14,6 @@ export async function changePasswordAction(values: ChangePasswordValues): Promis
   return runValidatedAction(
     changePasswordSchema,
     values,
-    "Periksa kembali data yang diisi.",
     async ({ currentPassword, newPassword }) => {
       const { data, setCookies } = await changePasswordRequest(token, currentPassword, newPassword);
       await applySetCookieHeaders(setCookies);
@@ -22,8 +21,8 @@ export async function changePasswordAction(values: ChangePasswordValues): Promis
       return null;
     },
     {
-      fallback: "Password gagal diganti. Coba lagi sebentar lagi.",
-      message: "Password diganti. Sesi di perangkat lain sudah diakhiri.",
+      fallback: "admin.settings.password.failed",
+      message: "admin.settings.password.changed",
     },
   );
 }
@@ -36,7 +35,7 @@ export async function logoutAllAction(): Promise<ActionResult<null>> {
       await applySetCookieHeaders(setCookies);
       return null;
     },
-    { fallback: "Sesi gagal diakhiri. Coba lagi sebentar lagi." },
+    { fallback: "admin.settings.sessions.failed" },
   );
   if (!result.success) return result;
   await clearAccessTokenCookie();

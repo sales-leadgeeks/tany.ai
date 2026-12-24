@@ -1,13 +1,14 @@
 import { Code2, type LucideIcon, Palette, PenTool, Rocket, Sparkles } from "lucide-react";
 
-import { formatKnowledgePriceRange } from "@/lib/format";
+import { getI18n } from "@/lib/i18n/server";
 import type { KnowledgeService } from "@/lib/knowledge";
 
 import { Tags } from "./Tags";
 
 const ICONS: LucideIcon[] = [Sparkles, Code2, Rocket, PenTool, Palette];
 
-export function ServiceGrid({ services }: { services: KnowledgeService[] }) {
+export async function ServiceGrid({ services }: { services: KnowledgeService[] }) {
+  const { t, format } = await getI18n();
   return (
     <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
       {services.map((service, index) => {
@@ -29,8 +30,8 @@ export function ServiceGrid({ services }: { services: KnowledgeService[] }) {
               ) : null}
               <Tags
                 items={[
-                  service.durationLabel && `Durasi ${service.durationLabel}`,
-                  formatKnowledgePriceRange(service.priceRange, service.currency),
+                  service.durationLabel && t("site.duration", { duration: service.durationLabel }),
+                  format.knowledgePriceRange(service.priceRange, service.currency),
                 ]}
               />
             </article>

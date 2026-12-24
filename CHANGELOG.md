@@ -35,6 +35,11 @@ tagged.
   prompt. API keys stay in the environment.
 - Tokens and estimated costs of every AI call, per model and per day.
 
+- English besides Indonesian: the public site at `/en`, and the login page and admin
+  panel with a switch. Dates, numbers and prices follow the language.
+- The assistant answers in the language of the question. Answers without an AI
+  provider follow the page (`locale` in the chat request).
+
 ### Changed
 - `AI_PROVIDER` must name a known provider. A provider without its key no longer
   falls back to the mock: visitors get an answer from the knowledge base.

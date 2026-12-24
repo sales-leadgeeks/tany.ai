@@ -1,15 +1,20 @@
+import { notFound } from "next/navigation";
 import { ImageResponse } from "next/og";
-import { connection } from "next/server";
 
+import { isLocale } from "@/lib/i18n/config";
+import { createI18n } from "@/lib/i18n";
 import { fetchKnowledgeBase, type KnowledgeProfile } from "@/lib/knowledge";
+import { CARD_SIZE } from "@/lib/seo";
+import { MESSAGES } from "@/messages";
 
-export const alt = "Kartu nama digital dengan asisten chat AI";
-export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
+// The profile can change at any time and the API is not reachable during a build.
+export const dynamic = "force-dynamic";
 
-export default async function OpenGraphImage() {
-  // The profile can change at any time and the API is not reachable during a build.
-  await connection();
+/** The image that chats and social networks show for a link to the site. */
+export async function GET(_request: Request, { params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  if (!isLocale(locale)) notFound();
+  const { t } = createI18n(locale, MESSAGES[locale]);
   const profile: Partial<KnowledgeProfile> = await fetchKnowledgeBase().then(
     (base) => base.profile,
     () => ({}),
@@ -34,9 +39,9 @@ export default async function OpenGraphImage() {
         {profile.title ? (
           <div style={{ fontSize: 40, color: "#a5b4fc" }}>{profile.title.slice(0, 90)}</div>
         ) : null}
-        <div style={{ fontSize: 32, color: "#94a3b8" }}>Tanya layanan, harga, dan portofolio lewat chat</div>
+        <div style={{ fontSize: 32, color: "#94a3b8" }}>{t("site.card.tagline")}</div>
       </div>
     ),
-    size,
+    { ...CARD_SIZE, headers: { "Cache-Control": "public, max-age=3600" } },
   );
 }

@@ -1,13 +1,18 @@
+"use client";
+
 import { clsx } from "clsx";
+
+import { useI18n } from "@/lib/i18n/client";
 
 function Block({ className }: { className?: string }) {
   return <div className={clsx("animate-pulse rounded-md bg-muted motion-reduce:animate-none", className)} />;
 }
 
 function Loading({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
   return (
     <div role="status" className="space-y-6">
-      <span className="sr-only">Memuat…</span>
+      <span className="sr-only">{t("common.loading")}</span>
       {children}
     </div>
   );

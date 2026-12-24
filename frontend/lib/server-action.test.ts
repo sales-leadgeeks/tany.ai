@@ -4,23 +4,35 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { ApiError } from "./api-client";
+import type { Translate } from "./i18n/translator";
 import { runAction, runValidatedAction } from "./server-action";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), updateTag: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers(locale ? { "x-locale": locale } : {}), cookies: async () => ({ get: () => undefined }) }));
 
-const options = { fallback: "Gagal.", revalidate: ["/admin"], changesKnowledge: true, message: "Beres." };
+let locale = "";
+
+const options = {
+  fallback: "errors.unreachable",
+  revalidate: ["/admin"],
+  changesKnowledge: true,
+  message: "content.skills.created",
+} satisfies Parameters<typeof runAction>[1];
 
 describe("runAction", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    locale = "";
+  });
 
   it("refreshes the admin page and the public knowledge base after a change", async () => {
-    await expect(runAction(async () => 1, options)).resolves.toEqual({ success: true, data: 1, message: "Beres." });
+    await expect(runAction(async () => 1, options)).resolves.toEqual({ success: true, data: 1, message: "Keahlian ditambahkan." });
     expect(updateTag).toHaveBeenCalledWith("knowledge-base");
     expect(revalidatePath).toHaveBeenCalledWith("/admin");
   });
 
   it("leaves the public cache alone when nothing public changed", async () => {
-    await runAction(async () => 1, { fallback: "Gagal." });
+    await runAction(async () => 1, { fallback: options.fallback });
     expect(updateTag).not.toHaveBeenCalled();
   });
 
@@ -38,9 +50,19 @@ describe("runAction", () => {
   it("hides the details of an unexpected failure", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await runAction(() => Promise.reject(new TypeError("fetch failed")), options);
-    expect(result).toMatchObject({ success: false, error: "Gagal." });
+    expect(result).toMatchObject({ success: false, error: "Server tidak dapat dijangkau. Coba lagi sebentar lagi." });
     expect(log).toHaveBeenCalled();
     log.mockRestore();
+  });
+});
+
+describe("in English", () => {
+  it("answers in the language of the page", async () => {
+    locale = "en";
+    const failure = new ApiError("invalid credentials", 401);
+    await expect(runAction(() => Promise.reject(failure), options)).resolves.toMatchObject({ error: "Wrong email or password." });
+    await expect(runAction(async () => 1, options)).resolves.toMatchObject({ message: "Skill added." });
+    locale = "";
   });
 });
 
@@ -53,11 +75,11 @@ describe("Next.js control flow", () => {
 describe("runValidatedAction", () => {
   it("does not run the task with invalid input", async () => {
     const task = vi.fn();
-    const schema = z.object({ name: z.string().min(2, "Terlalu pendek") });
-    await expect(runValidatedAction(schema, { name: "a" }, "Periksa data.", task, options)).resolves.toEqual({
+    const schema = (t: Translate) => z.object({ name: z.string().min(2, t("errors.field.minCharacters", { n: 2 })) });
+    await expect(runValidatedAction(schema, { name: "a" }, task, options)).resolves.toEqual({
       success: false,
-      error: "Periksa data.",
-      fieldErrors: { name: "Terlalu pendek" },
+      error: "Periksa kembali data yang diisi.",
+      fieldErrors: { name: "Minimal 2 karakter" },
     });
     expect(task).not.toHaveBeenCalled();
   });

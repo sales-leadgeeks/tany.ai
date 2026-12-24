@@ -61,7 +61,8 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
   - Server-side API client in `lib/api-client-server.ts`.
   - Admin API functions in `lib/admin-api.ts`.
 - **Mutations:** Server Actions go through `runAction` / `runValidatedAction` in `lib/server-action.ts`. Set `changesKnowledge` when the change is visible to the public.
-- **Validation:** Forms and payloads are validated using Zod schemas in `lib/validators.ts`.
+- **Texts:** No text in components. Add it to `messages/id/*.json` and `messages/en/*.json`; use `getI18n()` on the server and `useI18n()` in client components. Client components only get the groups their layout or page passes to `I18nProvider`.
+- **Validation:** Forms and payloads are validated using Zod schemas in `lib/validators.ts`. Each is a function of the translator: `skillSchema(t)`.
 - **CSS:** Element defaults go in `@layer base` in `globals.css`; an unlayered rule overrides every Tailwind utility.
 - **Notifications:** Results of an action appear in a `StatusMessage` next to the form; `ToastProvider` is for results without a place on the page.
 - **Interactivity:** Drag-and-drop functionality implemented with `@dnd-kit`.
@@ -70,7 +71,7 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
 
 - **Backend:** `go test ./...`. Integration tests use `internal/testdb`, which creates a throwaway migrated database on the server in `POSTGRES_URL`.
 - **API contract:** `go test ./internal/server` fails when `docs/openapi.yaml` and the registered routes differ.
-- **Frontend:** `npm test` (vitest for unit tests), `npm run test:e2e` (Playwright for E2E tests).
+- **Frontend:** `npm test` (vitest for unit tests; render with `tests/helpers/render.tsx`), `npm run test:e2e` (Playwright for E2E tests).
 - **Mock Backend:** A mock backend for testing is available at `frontend/tests/e2e/mock-backend.mjs`.
 
 ## 7. Key Files

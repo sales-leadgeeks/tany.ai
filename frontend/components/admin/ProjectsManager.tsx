@@ -9,6 +9,7 @@ import { applyFieldErrors } from "@/lib/form-errors";
 import { matchesSearch } from "@/lib/search";
 import type { Project } from "@/lib/types/admin";
 import { projectSchema, type ProjectFormInput, type ProjectFormValues } from "@/lib/validators";
+import { useI18n } from "@/lib/i18n/client";
 
 import { ImageUploader } from "./ImageUploader";
 import { OrderedTable } from "./OrderedTable";
@@ -26,7 +27,7 @@ import { StatusMessage } from "./ui/status-message";
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
 import { useOrderedList } from "./useOrderedList";
-import { UNSAVED_CHANGES_MESSAGE, useUnsavedChanges } from "./useUnsavedChanges";
+import { useUnsavedChanges } from "./useUnsavedChanges";
 
 type ProjectsManagerProps = {
   initialProjects: Project[];
@@ -47,6 +48,7 @@ export function ProjectsManager({
   reorderProject,
   featureProject,
 }: ProjectsManagerProps) {
+  const { t } = useI18n();
   const list = useOrderedList(initialProjects, reorderProject);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FeaturedFilter>("all");
@@ -58,7 +60,7 @@ export function ProjectsManager({
   );
 
   const handleDelete = (project: Project) => {
-    if (!window.confirm(`Hapus proyek "${project.title}"?`)) return;
+    if (!window.confirm(t("content.projects.confirmDelete", { name: project.title }))) return;
     list.run(() => deleteProject({ id: project.id }), () => list.remove(project.id));
   };
 
@@ -91,31 +93,31 @@ export function ProjectsManager({
     <div className="space-y-6">
       <StatusMessage status={list.status} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <SearchInput label="Cari proyek" value={query} onChange={setQuery} />
+        <SearchInput label={t("content.projects.search")} value={query} onChange={setQuery} />
         <Select
-          aria-label="Filter unggulan"
+          aria-label={t("content.projects.filter")}
           value={filter}
           onChange={(event) => setFilter(event.target.value as FeaturedFilter)}
           className="sm:max-w-44"
         >
-          <option value="all">Semua proyek</option>
-          <option value="featured">Unggulan</option>
-          <option value="regular">Bukan unggulan</option>
+          <option value="all">{t("content.projects.all")}</option>
+          <option value="featured">{t("content.projects.featured")}</option>
+          <option value="regular">{t("content.projects.notFeatured")}</option>
         </Select>
         <Button className="sm:ml-auto" onClick={() => setEditor({})}>
-          Tambah proyek
+          {t("content.projects.add")}
         </Button>
       </div>
 
       {visible.length === 0 ? (
-        <EmptyState title={list.items.length > 0 ? "Tidak ada proyek yang cocok" : "Belum ada proyek"} />
+        <EmptyState title={list.items.length > 0 ? t("content.projects.noMatch") : t("content.projects.empty")} />
       ) : (
         <OrderedTable
           id="projects"
           items={visible}
           allItems={list.items}
           itemName={(project) => project.title}
-          primaryHeader="Proyek"
+          primaryHeader={t("content.projects.header")}
           primary={(project) => (
             <div className="space-y-1">
               <p className="break-words font-semibold text-foreground">{project.title}</p>
@@ -129,12 +131,12 @@ export function ProjectsManager({
           )}
           columns={[
             {
-              header: "Kategori",
+              header: t("content.projects.category"),
               cell: (project) =>
                 project.category ? <Badge>{project.category}</Badge> : <span className="text-muted-foreground">–</span>,
             },
             {
-              header: "Unggulan",
+              header: t("content.projects.featured"),
               cell: (project) => (
                 <span className="inline-flex items-center gap-2">
                   <Switch
@@ -143,9 +145,9 @@ export function ProjectsManager({
                       list.run(() => featureProject({ id: project.id, is_featured: !project.is_featured }), list.replace)
                     }
                     disabled={list.busy}
-                    aria-label={`Jadikan ${project.title} unggulan`}
+                    aria-label={t("content.projects.feature", { name: project.title })}
                   />
-                  <span className="text-xs text-muted-foreground">{project.is_featured ? "Unggulan" : "Biasa"}</span>
+                  <span className="text-xs text-muted-foreground">{project.is_featured ? t("content.projects.featured") : t("content.projects.regular")}</span>
                 </span>
               ),
             },
@@ -168,6 +170,7 @@ type ProjectEditorProps = {
 };
 
 function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps) {
+  const { t } = useI18n();
   const defaultValues = {
     title: project?.title ?? "",
     description: project?.description ?? "",
@@ -186,42 +189,42 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
     control,
     setError,
     formState: { errors, isDirty },
-  } = useForm<ProjectFormInput, unknown, ProjectFormValues>({ resolver: zodResolver(projectSchema), defaultValues });
+  } = useForm<ProjectFormInput, unknown, ProjectFormValues>({ resolver: zodResolver(projectSchema(t)), defaultValues });
   useUnsavedChanges(isDirty && !busy);
 
   const close = () => {
-    if (!isDirty || window.confirm(UNSAVED_CHANGES_MESSAGE)) onClose();
+    if (!isDirty || window.confirm(t("admin.save.leave"))) onClose();
   };
 
   return (
     <form
       noValidate
-      aria-label={project ? "Edit proyek" : "Proyek baru"}
+      aria-label={project ? t("content.projects.edit") : t("content.projects.new")}
       onSubmit={handleSubmit((values) =>
         onSubmit(values, (fieldErrors) => applyFieldErrors(setError, Object.keys(defaultValues), fieldErrors)),
       )}
     >
-      <Card title={project ? "Edit proyek" : "Proyek baru"}>
+      <Card title={project ? t("content.projects.edit") : t("content.projects.new")}>
         <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
           <div className="space-y-4">
-            <Field label="Judul" required error={errors.title?.message}>
-              <Input placeholder="Contoh: Website SaaS" {...register("title")} />
+            <Field label={t("content.projects.title")} required error={errors.title?.message}>
+              <Input placeholder={t("content.projects.titleExample")} {...register("title")} />
             </Field>
-            <Field label="Deskripsi" error={errors.description?.message}>
-              <Textarea placeholder="Ringkasan singkat hasil dan dampak proyek" {...register("description")} />
+            <Field label={t("content.projects.description")} error={errors.description?.message}>
+              <Textarea placeholder={t("content.projects.descriptionExample")} {...register("description")} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Kategori" error={errors.category?.message}>
-                <Input placeholder="Contoh: SaaS" {...register("category")} />
+              <Field label={t("content.projects.category")} error={errors.category?.message}>
+                <Input placeholder={t("content.projects.categoryExample")} {...register("category")} />
               </Field>
-              <Field label="Durasi" error={errors.duration_label?.message}>
-                <Input placeholder="Contoh: 6 minggu" {...register("duration_label")} />
+              <Field label={t("content.projects.duration")} error={errors.duration_label?.message}>
+                <Input placeholder={t("content.projects.durationExample")} {...register("duration_label")} />
               </Field>
-              <Field label="Label harga" error={errors.price_label?.message}>
-                <Input placeholder="Contoh: Paket pertumbuhan" {...register("price_label")} />
+              <Field label={t("content.projects.price")} error={errors.price_label?.message}>
+                <Input placeholder={t("content.projects.priceExample")} {...register("price_label")} />
               </Field>
-              <Field label="Label anggaran" error={errors.budget_label?.message}>
-                <Input placeholder="Contoh: IDR 150Jt" {...register("budget_label")} />
+              <Field label={t("content.projects.budget")} error={errors.budget_label?.message}>
+                <Input placeholder={t("content.projects.budgetExample")} {...register("budget_label")} />
               </Field>
             </div>
             <Controller
@@ -229,10 +232,10 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
               control={control}
               render={({ field }) => (
                 <StringListInput
-                  label="Teknologi"
-                  itemLabel="Teknologi"
-                  addLabel="Tambah teknologi"
-                  placeholder="Contoh: Next.js"
+                  label={t("content.projects.technology")}
+                  itemLabel={t("content.projects.technology")}
+                  addLabel={t("content.projects.addTechnology")}
+                  placeholder={t("content.projects.technologyExample")}
                   value={field.value}
                   onChange={field.onChange}
                   onBlur={field.onBlur}
@@ -243,10 +246,10 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
             />
           </div>
           <div className="space-y-4">
-            <Field label="URL proyek" error={errors.project_url?.message}>
+            <Field label={t("content.projects.url")} error={errors.project_url?.message}>
               <Input type="url" placeholder="https://" {...register("project_url")} />
             </Field>
-            <Field label="Gambar proyek" error={errors.image_url?.message}>
+            <Field label={t("content.projects.image")} error={errors.image_url?.message}>
               <Controller
                 name="image_url"
                 control={control}
@@ -260,7 +263,7 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
                 )}
               />
             </Field>
-            <Field label="Proyek unggulan" inline hint="Proyek unggulan tampil lebih dulu di situs." error={errors.is_featured?.message}>
+            <Field label={t("content.projects.isFeatured")} inline hint={t("content.projects.featuredHint")} error={errors.is_featured?.message}>
               <Controller
                 name="is_featured"
                 control={control}
@@ -277,7 +280,7 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
           </div>
         </div>
       </Card>
-      <SaveBar dirty={isDirty} saving={busy} submitLabel="Simpan proyek" onDiscard={close} discardLabel="Kembali ke daftar" />
+      <SaveBar dirty={isDirty} saving={busy} submitLabel={t("content.projects.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
     </form>
   );
 }

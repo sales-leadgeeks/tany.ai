@@ -2,7 +2,7 @@
 
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { formatDay } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 
 export type ChartSeries = { dataKey: string; name: string; color?: string };
 
@@ -23,13 +23,14 @@ const COLOR = "var(--chart-1)";
 
 /** One measure over time. Two measures get two charts, never two axes. */
 export default function TimeSeriesChart({ data, series, kind, formatValue, wholeNumbers = false, domain }: TimeSeriesChartProps) {
+  const { format } = useI18n();
   const stacked = series.length > 1;
   const Chart = kind === "bar" ? BarChart : LineChart;
   return (
     <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 200 }}>
       <Chart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
-        <XAxis dataKey="date" tickFormatter={(value) => formatDay(value)} minTickGap={16} {...AXIS} />
+        <XAxis dataKey="date" tickFormatter={(value) => format.day(value)} minTickGap={16} {...AXIS} />
         <YAxis width={stacked ? 72 : 52} allowDecimals={!wholeNumbers} domain={domain} tickFormatter={formatValue} {...AXIS} />
         <Tooltip
           cursor={{ fill: "hsl(var(--muted))", stroke: "hsl(var(--border))" }}
@@ -40,7 +41,7 @@ export default function TimeSeriesChart({ data, series, kind, formatValue, whole
             color: "hsl(var(--popover-foreground))",
           }}
           itemStyle={{ color: "hsl(var(--popover-foreground))" }}
-          labelFormatter={(value) => formatDay(String(value))}
+          labelFormatter={(value) => format.day(String(value))}
           formatter={(value, name) => [formatValue(Number(value)), name]}
         />
         {stacked ? (

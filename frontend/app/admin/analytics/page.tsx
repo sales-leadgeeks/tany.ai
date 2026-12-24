@@ -1,9 +1,9 @@
 import { AnalyticsDashboard } from "@/components/admin/analytics/AnalyticsDashboard";
-import { adminMetadata } from "@/lib/admin-nav";
+import { adminMetadata } from "@/lib/admin-metadata";
 
 import { fetchAnalyticsAction } from "./actions";
 
-export const metadata = adminMetadata("/admin/analytics");
+export const generateMetadata = adminMetadata("/admin/analytics");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

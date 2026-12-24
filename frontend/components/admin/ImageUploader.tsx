@@ -5,6 +5,8 @@ import { UploadCloud, RotateCcw } from "lucide-react";
 
 import { useToast } from "@/components/admin/ToastProvider";
 import { translateApiMessage } from "@/lib/api-messages";
+import { useI18n } from "@/lib/i18n/client";
+import type { Translate } from "@/lib/i18n/translator";
 
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -46,6 +48,30 @@ const initialState: UploadState = {
   error: null,
 };
 
+function extractErrorMessage(t: Translate, xhr: XMLHttpRequest): string {
+  if (xhr.responseType === "json" && xhr.response) {
+    const errorBody = xhr.response.error;
+    if (errorBody && typeof errorBody.message === "string") {
+      return translateApiMessage(t, errorBody.message);
+    }
+  }
+  try {
+    const raw = typeof xhr.response === "string" && xhr.response ? xhr.response : typeof xhr.responseText === "string" ? xhr.responseText : "";
+    if (raw) {
+      const payload = JSON.parse(raw);
+      if (payload?.error?.message) {
+        return translateApiMessage(t, String(payload.error.message));
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  if (xhr.status === 0) {
+    return t("content.upload.offline");
+  }
+  return t("content.upload.failed", { status: xhr.status });
+}
+
 export function ImageUploader({
   value,
   onChange,
@@ -57,6 +83,7 @@ export function ImageUploader({
   fallback,
   round = false,
 }: ImageUploaderProps) {
+  const { t } = useI18n();
   const pushToast = useToast();
   const [state, setState] = useState<UploadState>(initialState);
   const [objectURL, setObjectURL] = useState<string | null>(null);
@@ -93,30 +120,6 @@ export function ImageUploader({
     }
   };
 
-  const extractErrorMessage = (xhr: XMLHttpRequest) => {
-    if (xhr.responseType === "json" && xhr.response) {
-      const errorBody = xhr.response.error;
-      if (errorBody && typeof errorBody.message === "string") {
-        return translateApiMessage(errorBody.message);
-      }
-    }
-    try {
-      const raw = typeof xhr.response === "string" && xhr.response ? xhr.response : typeof xhr.responseText === "string" ? xhr.responseText : "";
-      if (raw) {
-        const payload = JSON.parse(raw);
-        if (payload?.error?.message) {
-          return translateApiMessage(String(payload.error.message));
-        }
-      }
-    } catch {
-      /* ignore */
-    }
-    if (xhr.status === 0) {
-      return "Unggahan gagal: koneksi jaringan tidak tersedia.";
-    }
-    return `Unggahan gagal (${xhr.status}).`;
-  };
-
   const handleUpload = useCallback(
     (file: File) => {
       const objectUrl = URL.createObjectURL(file);
@@ -142,7 +145,7 @@ export function ImageUploader({
       };
 
       xhr.onerror = () => {
-        const message = extractErrorMessage(xhr);
+        const message = extractErrorMessage(t, xhr);
         setState({ isUploading: false, progress: null, error: message });
         pushToast({ type: "error", message });
       };
@@ -154,16 +157,16 @@ export function ImageUploader({
           if (data && typeof data.url === "string") {
             updateObjectURL(null);
             onChange(data.url);
-            pushToast({ type: "success", message: "Gambar berhasil diunggah." });
+            pushToast({ type: "success", message: t("content.upload.done") });
             setState({ isUploading: false, progress: null, error: null });
             resetInput();
             return;
           }
-          const message = "Respons unggahan tidak valid.";
+          const message = t("content.upload.badResponse");
           setState({ isUploading: false, progress: null, error: message });
           pushToast({ type: "error", message });
         } else {
-          const message = extractErrorMessage(xhr);
+          const message = extractErrorMessage(t, xhr);
           setState({ isUploading: false, progress: null, error: message });
           pushToast({ type: "error", message });
         }
@@ -171,7 +174,7 @@ export function ImageUploader({
 
       xhr.send(formData);
     },
-    [onChange, pushToast, updateObjectURL],
+    [onChange, pushToast, updateObjectURL, t],
   );
 
   const onFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
@@ -214,7 +217,7 @@ export function ImageUploader({
           onClick={triggerFilePicker}
           disabled={state.isUploading || disabled}
         >
-          <UploadCloud aria-hidden="true" className="h-4 w-4" /> Unggah
+          <UploadCloud aria-hidden="true" className="h-4 w-4" /> {t("content.upload.button")}
         </Button>
       </div>
       <input
@@ -225,11 +228,11 @@ export function ImageUploader({
         onChange={onFileSelect}
         data-testid="image-uploader-input"
       />
-      <p className="text-xs text-muted-foreground">JPG, PNG, atau WebP. Gambar langsung diunggah, tetapi baru dipakai setelah formulir disimpan.</p>
+      <p className="text-xs text-muted-foreground">{t("content.upload.hint")}</p>
       {state.isUploading ? (
         <div className="space-y-1">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Mengunggah…</span>
+            <span>{t("content.upload.uploading")}</span>
             {typeof state.progress === "number" ? <span>{state.progress}%</span> : null}
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -245,7 +248,7 @@ export function ImageUploader({
           <span>{state.error}</span>
           {lastFile ? (
             <button type="button" className="inline-flex shrink-0 items-center gap-1 font-semibold underline" onClick={retryUpload}>
-              <RotateCcw aria-hidden="true" className="h-3 w-3" /> Coba lagi
+              <RotateCcw aria-hidden="true" className="h-3 w-3" /> {t("common.retry")}
             </button>
           ) : null}
         </div>
@@ -260,19 +263,19 @@ export function ImageUploader({
             }}
             src={preview}
             onError={() => setFailedSrc(preview)}
-            alt="Pratinjau gambar"
+            alt={t("content.upload.preview")}
             className={round ? "h-32 w-32 rounded-full object-cover" : "max-h-40 w-full rounded-md object-cover"}
           />
         ) : round ? (
           <span
             role="img"
-            aria-label="Inisial nama"
+            aria-label={t("content.upload.initials")}
             className="flex h-32 w-32 items-center justify-center rounded-full bg-muted text-2xl font-semibold text-foreground"
           >
             {fallback}
           </span>
         ) : (
-          <span>{previewFailed ? (fallback ?? "Gambar tidak dapat dimuat") : "Belum ada gambar"}</span>
+          <span>{previewFailed ? (fallback ?? t("content.upload.broken")) : t("content.upload.none")}</span>
         )}
       </div>
     </div>

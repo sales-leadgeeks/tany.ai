@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-export const UNSAVED_CHANGES_MESSAGE = "Perubahan belum disimpan. Tinggalkan halaman ini?";
+import { useI18n } from "@/lib/i18n/client";
 
 /**
  * Asks for confirmation before unsaved changes are lost, both when leaving the
@@ -10,6 +10,7 @@ export const UNSAVED_CHANGES_MESSAGE = "Perubahan belum disimpan. Tinggalkan hal
  * event to cancel, so links are intercepted before Next.js handles the click.
  */
 export function useUnsavedChanges(dirty: boolean): void {
+  const { t } = useI18n();
   useEffect(() => {
     if (!dirty) return;
 
@@ -21,7 +22,7 @@ export function useUnsavedChanges(dirty: boolean): void {
       const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!link || link.target === "_blank" || link.origin !== window.location.origin) return;
       if (link.pathname === window.location.pathname && link.search === window.location.search) return;
-      if (!window.confirm(UNSAVED_CHANGES_MESSAGE)) {
+      if (!window.confirm(t("admin.save.leave"))) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -33,5 +34,5 @@ export function useUnsavedChanges(dirty: boolean): void {
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("click", onClick, true);
     };
-  }, [dirty]);
+  }, [dirty, t]);
 }

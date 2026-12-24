@@ -22,6 +22,7 @@ reversible choices go in [`../DECISIONS.md`](../DECISIONS.md).
 | [014](014-coordinated-background-jobs.md) | Background Jobs Coordinated by PostgreSQL | Accepted |
 | [015](015-ai-provider-platform.md) | Interchangeable AI Providers with a Fallback Chain | Accepted |
 | [016](016-embedding-dimensions.md) | Interchangeable Embedding Models in a Fixed 1536 Dimensions | Accepted |
+| [017](017-internationalization.md) | Two Languages with Typed Message Files | Accepted |
 
 ## Template
 

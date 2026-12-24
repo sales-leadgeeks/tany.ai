@@ -1,3 +1,5 @@
+import type { Format } from "./i18n/format";
+import type { Translate } from "./i18n/translator";
 import type { KnowledgeBase } from "./knowledge";
 
 export type ChatIntro = {
@@ -7,21 +9,21 @@ export type ChatIntro = {
 };
 
 /** What the chat shows before the first question, taken from the knowledge base. */
-export function buildChatIntro({ profile, services, projects }: KnowledgeBase): ChatIntro {
+export function buildChatIntro({ profile, services, projects }: KnowledgeBase, t: Translate, format: Format): ChatIntro {
   const names = services.slice(0, 3).map((service) => service.name);
   const project = projects.find((item) => item.isFeatured) ?? projects[0];
   const greeting = [
-    profile.name ? `Halo! Saya asisten AI ${profile.name}.` : "Halo! Saya asisten AI di situs ini.",
-    names.length ? `Tanyakan apa saja tentang ${new Intl.ListFormat("id-ID").format(names)}.` : "Ada yang bisa saya bantu?",
-    project ? `Contoh proyek: ${project.title}.` : "",
+    profile.name ? t("site.intro.greetingNamed", { name: profile.name }) : t("site.intro.greeting"),
+    names.length ? t("site.intro.topics", { topics: format.list(names) }) : t("site.intro.help"),
+    project ? t("site.intro.project", { title: project.title }) : "",
   ];
   return {
     greeting: greeting.filter(Boolean).join(" "),
     suggestions: [
-      "Berapa harga layanannya?",
-      "Berapa lama pengerjaannya?",
-      ...(project ? ["Apa saja contoh proyeknya?"] : []),
-      ...names.map((name) => `Ceritakan tentang ${name}`),
+      t("site.intro.askPrice"),
+      t("site.intro.askDuration"),
+      ...(project ? [t("site.intro.askProjects")] : []),
+      ...names.map((name) => t("site.intro.askAbout", { name })),
     ],
   };
 }

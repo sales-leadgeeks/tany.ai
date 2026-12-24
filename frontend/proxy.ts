@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { appendSetCookieHeaders, getSetCookieHeaders, setAccessTokenCookieOnResponse } from "@/lib/auth-cookies";
 import { ACCESS_TOKEN_COOKIE, REQUEST_PATH_HEADER } from "@/lib/auth";
 import { PUBLIC_API_URL, resolveApiUrl } from "@/lib/env";
+import { DEFAULT_LOCALE, homePath, LOCALE_HEADER, LOCALES } from "@/lib/i18n/config";
 import { verifyAccessToken } from "@/lib/jwt-verify";
 import { safeAdminPath } from "@/lib/safe-path";
 
@@ -30,6 +31,16 @@ export async function proxy(request: NextRequest) {
   requestHeaders.set("Content-Security-Policy", csp);
 
   const { pathname } = request.nextUrl;
+  if (pathname === `/${DEFAULT_LOCALE}`) {
+    // One address per page, so search engines do not see duplicates.
+    return NextResponse.redirect(new URL("/", request.url), 308);
+  }
+  // Only the address may decide this, not a header sent by the client.
+  requestHeaders.delete(LOCALE_HEADER);
+  const locale = LOCALES.find((candidate) => pathname === homePath(candidate) || pathname.startsWith(`/${candidate}/`));
+  if (locale) {
+    requestHeaders.set(LOCALE_HEADER, locale);
+  }
   requestHeaders.set(REQUEST_PATH_HEADER, `${pathname}${request.nextUrl.search}`);
   const isAdminRoute = pathname === ADMIN_PREFIX || pathname.startsWith(`${ADMIN_PREFIX}/`);
   let token = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value ?? "";
@@ -49,6 +60,9 @@ export async function proxy(request: NextRequest) {
     response = await handleAdminRoute(request, requestHeaders, token);
   } else if (pathname === "/login") {
     response = await handleLoginRoute(request, requestHeaders, token);
+  } else if (locale && pathname === homePath(locale)) {
+    // Every language shares one page, which reads the language from the header.
+    response = NextResponse.rewrite(new URL(`/${request.nextUrl.search}`, request.url), { request: { headers: requestHeaders } });
   } else {
     response = NextResponse.next({ request: { headers: requestHeaders } });
   }

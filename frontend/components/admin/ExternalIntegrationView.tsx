@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 
 import type { ActionResult } from "@/lib/action-result";
 import type { BackgroundJob, Job, SyncOutcome } from "@/lib/admin-api";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
+import type { MessageKey, Translate } from "@/lib/i18n/translator";
 import { translateApiMessage } from "@/lib/api-messages";
 import type { ExternalItem, ExternalSource, PaginatedResponse } from "@/lib/types/admin";
 
@@ -21,61 +22,46 @@ import { Switch } from "./ui/switch";
 import { useJobPolling, type JobOutcome } from "./useJobPolling";
 import { useListParams } from "./useListParams";
 
-const KIND_LABELS: Record<string, string> = { project: "Proyek", service: "Layanan", post: "Artikel" };
+const KIND_LABELS: Record<string, MessageKey> = {
+  project: "insights.integrations.kinds.project",
+  service: "insights.integrations.kinds.service",
+  post: "insights.integrations.kinds.post",
+};
 const JOB_ERROR_MAX_LENGTH = 160;
 
-function formatOutcome(outcome: SyncOutcome): string {
-  const message = outcome.message?.trim() || "Sinkronisasi selesai.";
-  return typeof outcome.itemsUpserted === "number" ? `${message} (${outcome.itemsUpserted} item diperbarui)` : message;
-}
-
-// Job results come from the API in English ("sync completed", "no changes"), so build Indonesian copy.
-function formatJobSuccess(result: { message?: string; itemsUpserted?: number }): string {
+/** The API describes the result in English ("no changes"), so the text is built from its numbers. */
+function describeSuccess(t: Translate, result: { message?: string; itemsUpserted?: number }): string {
   const count = result.itemsUpserted;
   if (count === 0 || result.message?.trim().toLowerCase() === "no changes") {
-    return "Tidak ada perubahan";
+    return t("insights.integrations.unchanged");
   }
-  const unread = result.message?.match(/(\d+) pages could not be read/)?.[1];
+  const unread = Number(result.message?.match(/(\d+) pages could not be read/)?.[1] ?? 0);
   const details = [
-    typeof count === "number" ? `${count} item diperbarui` : null,
-    unread ? `${unread} halaman tidak terbaca dan akan dicoba lagi` : null,
+    typeof count === "number" ? t("insights.integrations.updated", { count }) : null,
+    unread ? t("insights.integrations.unread", { count: unread }) : null,
   ].filter(Boolean);
-  return details.length ? `Sinkronisasi selesai (${details.join("; ")})` : "Sinkronisasi selesai";
+  return details.length ? t("insights.integrations.doneWith", { details: details.join("; ") }) : t("insights.integrations.done");
 }
 
-function formatJobFailure(error?: string): string {
-  const detail = error ? translateApiMessage(error.trim()) : "";
-  if (!detail) return "Sinkronisasi gagal";
-  const clipped =
-    detail.length > JOB_ERROR_MAX_LENGTH ? `${detail.slice(0, JOB_ERROR_MAX_LENGTH).trimEnd()}…` : detail;
-  return `Sinkronisasi gagal: ${clipped}`;
+function describeFailure(t: Translate, error?: string): string {
+  const reason = error ? translateApiMessage(t, error.trim()) : "";
+  if (!reason) return t("insights.integrations.failed");
+  const clipped = reason.length > JOB_ERROR_MAX_LENGTH ? `${reason.slice(0, JOB_ERROR_MAX_LENGTH).trimEnd()}…` : reason;
+  return t("insights.integrations.failedWith", { reason: clipped });
 }
 
-function describeOutcome(outcome: JobOutcome): { status: Status; refresh: boolean } {
+function describeOutcome(t: Translate, outcome: JobOutcome): { status: Status; refresh: boolean } {
   switch (outcome.kind) {
     case "succeeded":
-      return { status: { type: "success", message: formatJobSuccess(outcome.result) }, refresh: true };
+      return { status: { type: "success", message: describeSuccess(t, outcome.result) }, refresh: true };
     case "failed":
-      return { status: { type: "error", message: formatJobFailure(outcome.error) }, refresh: false };
+      return { status: { type: "error", message: describeFailure(t, outcome.error) }, refresh: false };
     case "gone":
-      return {
-        status: { type: "info", message: "Status sinkronisasi tidak tersedia lagi. Muat ulang untuk melihat hasil." },
-        refresh: true,
-      };
+      return { status: { type: "info", message: t("insights.integrations.statusGone") }, refresh: true };
     case "timeout":
-      return {
-        status: {
-          type: "info",
-          message:
-            "Sinkronisasi masih berjalan di latar belakang. Muat ulang halaman ini beberapa saat lagi untuk melihat hasilnya.",
-        },
-        refresh: false,
-      };
+      return { status: { type: "info", message: t("insights.integrations.stillRunning") }, refresh: false };
     case "unknown":
-      return {
-        status: { type: "error", message: outcome.error ?? "Gagal memeriksa status sinkronisasi." },
-        refresh: false,
-      };
+      return { status: { type: "error", message: outcome.error ?? t("insights.integrations.statusFailed") }, refresh: false };
   }
 }
 
@@ -98,6 +84,7 @@ export function ExternalIntegrationView({
   getJobStatus,
   toggleItem,
 }: ExternalIntegrationViewProps) {
+  const { t, format } = useI18n();
   const router = useRouter();
   const params = useListParams();
   const [items, setItems] = useState(initialItems.items);
@@ -114,7 +101,7 @@ export function ExternalIntegrationView({
   }
 
   const { polling, follow } = useJobPolling(getJobStatus, (outcome) => {
-    const { status: next, refresh } = describeOutcome(outcome);
+    const { status: next, refresh } = describeOutcome(t, outcome);
     setSyncingSourceId(null);
     setStatus(next);
     if (refresh) router.refresh();
@@ -145,17 +132,17 @@ export function ExternalIntegrationView({
       if (!result.success) {
         setStatus({ type: "error", message: result.error });
       } else if (hasJobId(result.data)) {
-        setStatus({ type: "info", message: "Sinkronisasi berjalan…" });
+        setStatus({ type: "info", message: t("insights.integrations.running") });
         following = true;
         follow(result.data.jobId);
       } else {
         // Synchronous path: the API already finished the sync.
-        setStatus({ type: "success", message: formatOutcome(result.data) });
+        setStatus({ type: "success", message: describeSuccess(t, result.data) });
         router.refresh();
       }
     } catch {
       if (mountedRef.current) {
-        setStatus({ type: "error", message: "Gagal sinkronisasi sumber." });
+        setStatus({ type: "error", message: t("insights.integrations.syncFailed") });
       }
     } finally {
       startingRef.current = false;
@@ -180,7 +167,7 @@ export function ExternalIntegrationView({
 
   const syncButton = (source: ExternalSource) => (
     <Button size="sm" onClick={() => handleSync(source)} disabled={syncBusy || !source.enabled}>
-      {syncingSourceId === source.id ? "Menyinkronkan..." : "Sinkron sekarang"}
+      {syncingSourceId === source.id ? t("insights.integrations.syncing") : t("insights.integrations.sync")}
     </Button>
   );
 
@@ -188,9 +175,9 @@ export function ExternalIntegrationView({
     <div className="space-y-6">
       <StatusMessage status={status} />
 
-      <Card title="Sumber terhubung" description="Selain tombol di bawah, sumber disinkronkan sesuai jadwal server.">
+      <Card title={t("insights.integrations.sources")} description={t("insights.integrations.sourcesDescription")}>
         {sources.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Belum ada sumber. Sumber diatur lewat konfigurasi server.</p>
+          <p className="text-sm text-muted-foreground">{t("insights.integrations.noSources")}</p>
         ) : (
           <ul className="divide-y divide-border">
             {sources.map((source) => (
@@ -200,11 +187,11 @@ export function ExternalIntegrationView({
               >
                 <div className="min-w-0 text-sm">
                   <p className="font-medium text-foreground">
-                    {source.name} {source.enabled ? null : <Badge tone="warning">Nonaktif</Badge>}
+                    {source.name} {source.enabled ? null : <Badge tone="warning">{t("insights.integrations.disabled")}</Badge>}
                   </p>
                   <p className="break-all text-muted-foreground">{source.baseUrl}</p>
                   <p className="text-muted-foreground">
-                    Terakhir sinkron: {formatDateTime(source.lastSyncedAt, "Belum pernah")}
+                    {t("insights.integrations.lastSync", { date: format.dateTime(source.lastSyncedAt, t("insights.integrations.never")) })}
                   </p>
                 </div>
                 {syncButton(source)}
@@ -215,47 +202,47 @@ export function ExternalIntegrationView({
       </Card>
 
       <Card
-        title="Konten tersinkron"
-        description="Sembunyikan konten yang tidak ingin dipakai asisten AI. Pilihan ini tetap berlaku setelah sinkronisasi berikutnya."
+        title={t("insights.integrations.content")}
+        description={t("insights.integrations.contentDescription")}
       >
         <div className="space-y-4" aria-busy={params.pending}>
-          <ListToolbar searchLabel="Cari konten" query={params.get("q")} onSearch={(q) => params.update({ q })}>
+          <ListToolbar searchLabel={t("insights.integrations.search")} query={params.get("q")} onSearch={(q) => params.update({ q })}>
             <Select
-              aria-label="Filter jenis"
+              aria-label={t("insights.integrations.filterKind")}
               className="sm:max-w-40"
               value={params.get("kind")}
               onChange={(event) => params.update({ kind: event.target.value })}
             >
-              <option value="">Semua jenis</option>
+              <option value="">{t("insights.integrations.allKinds")}</option>
               {Object.entries(KIND_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </Select>
             <Select
-              aria-label="Filter visibilitas"
+              aria-label={t("insights.integrations.filterVisibility")}
               className="sm:max-w-44"
               value={params.get("visible")}
               onChange={(event) => params.update({ visible: event.target.value })}
             >
-              <option value="">Semua status</option>
-              <option value="true">Tayang</option>
-              <option value="false">Disembunyikan</option>
+              <option value="">{t("insights.integrations.allStatuses")}</option>
+              <option value="true">{t("insights.integrations.visible")}</option>
+              <option value="false">{t("insights.integrations.hidden")}</option>
             </Select>
           </ListToolbar>
 
           {items.length === 0 && filtered ? (
-            <EmptyState title="Tidak ada konten yang cocok" />
+            <EmptyState title={t("insights.integrations.noMatch")} />
           ) : items.length === 0 ? (
-            <EmptyState title="Belum ada konten. Sinkronkan sumber untuk mulai.">
+            <EmptyState title={t("insights.integrations.empty")}>
               {firstEnabledSource ? (
                 <div className="space-y-3">
-                  {firstEnabledSource.lastSyncedAt ? null : <p>Belum pernah disinkronkan</p>}
+                  {firstEnabledSource.lastSyncedAt ? null : <p>{t("insights.integrations.neverSynced")}</p>}
                   {syncButton(firstEnabledSource)}
                 </div>
               ) : (
-                <p>Belum ada sumber aktif untuk disinkronkan.</p>
+                <p>{t("insights.integrations.noActive")}</p>
               )}
             </EmptyState>
           ) : (
@@ -266,8 +253,8 @@ export function ExternalIntegrationView({
                     <p className="break-words font-medium text-foreground">{item.title}</p>
                     {item.summary ? <p className="line-clamp-2 text-muted-foreground">{item.summary}</p> : null}
                     <p className="text-xs text-muted-foreground">
-                      {KIND_LABELS[item.kind] ?? item.kind} · {item.sourceName}
-                      {item.publishedAt ? ` · ${formatDate(item.publishedAt)}` : ""}
+                      {KIND_LABELS[item.kind] ? t(KIND_LABELS[item.kind]) : item.kind} · {item.sourceName}
+                      {item.publishedAt ? ` · ${format.date(item.publishedAt)}` : ""}
                     </p>
                     <a
                       href={item.url}
@@ -279,12 +266,12 @@ export function ExternalIntegrationView({
                     </a>
                   </div>
                   <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                    <span className="hidden sm:inline">{item.visible ? "Tayang" : "Disembunyikan"}</span>
+                    <span className="hidden sm:inline">{item.visible ? t("insights.integrations.visible") : t("insights.integrations.hidden")}</span>
                     <Switch
                       checked={item.visible}
                       onChange={(event) => handleToggleVisibility(item, event.target.checked)}
                       disabled={isPending && pendingId === item.id}
-                      aria-label={`Atur visibilitas ${item.title}`}
+                      aria-label={t("insights.integrations.toggle", { title: item.title })}
                     />
                   </span>
                 </li>
@@ -293,7 +280,7 @@ export function ExternalIntegrationView({
           )}
           <Pagination
             {...initialItems}
-            itemLabel="konten"
+            itemLabel={t("insights.integrations.items")}
             disabled={params.pending}
             onPageChange={(page) => params.update({ page })}
           />

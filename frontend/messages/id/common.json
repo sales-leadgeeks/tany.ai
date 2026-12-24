@@ -1,0 +1,40 @@
+{
+  "skipToContent": "Lompat ke konten utama",
+  "newTab": "(membuka tab baru)",
+  "retry": "Coba lagi",
+  "home": "Kembali ke beranda",
+  "loading": "Memuat…",
+  "justNow": "Baru saja",
+  "seconds": "{value} detik",
+  "price": {
+    "from": "Mulai {amount}",
+    "upTo": "Hingga {amount}",
+    "ask": "Hubungi untuk harga"
+  },
+  "theme": {
+    "toggle": "Ganti tema",
+    "toLight": "Aktifkan mode terang",
+    "toDark": "Aktifkan mode gelap"
+  },
+  "language": {
+    "label": "Bahasa"
+  },
+  "password": {
+    "show": "Tampilkan password",
+    "hide": "Sembunyikan password"
+  },
+  "notFound": {
+    "title": "Halaman tidak ditemukan",
+    "description": "Halaman yang Anda cari tidak ada atau sudah dipindahkan. Periksa kembali alamatnya atau kembali ke beranda."
+  },
+  "forbidden": {
+    "title": "Akses ditolak",
+    "description": "Akun Anda tidak memiliki hak akses admin. Hubungi pengelola situs untuk mendapatkan izin, atau masuk dengan akun lain.",
+    "signIn": "Masuk sebagai admin"
+  },
+  "failure": {
+    "title": "Halaman ini gagal dimuat",
+    "description": "Server sedang bermasalah. Coba lagi sebentar lagi.",
+    "code": "Kode kesalahan: {code}"
+  }
+}

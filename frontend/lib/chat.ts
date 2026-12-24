@@ -1,4 +1,5 @@
 import { PUBLIC_API_URL } from "./env";
+import type { Locale } from "./i18n/config";
 import { visitorHeaders } from "./visitor";
 
 export type ChatSession = {
@@ -75,8 +76,7 @@ async function chatFetch(path: string, init: RequestInit = {}): Promise<Response
 
 /** Sends a question and reports the answer as it streams in (Server-Sent Events). */
 export async function askAssistantStream(
-  question: string,
-  chatId: string | null,
+  request: { question: string; chatId: string | null; locale: Locale },
   callbacks: StreamCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -84,7 +84,7 @@ export async function askAssistantStream(
   try {
     const response = await chatFetch("/api/v1/chat/stream", {
       method: "POST",
-      body: JSON.stringify({ question, chatId: chatId ?? undefined }),
+      body: JSON.stringify({ ...request, chatId: request.chatId ?? undefined }),
       signal,
     });
     if (!response.body) {

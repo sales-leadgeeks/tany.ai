@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@/tests/helpers/render";
 import userEvent from "@testing-library/user-event";
 
 import { ChatInput } from "./ChatInput";

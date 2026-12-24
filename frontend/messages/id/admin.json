@@ -1,0 +1,201 @@
+{
+  "panel": "Panel Admin",
+  "title": "{page} · Admin tany.ai",
+  "signedInAs": "Masuk sebagai",
+  "publicSite": "Lihat situs publik",
+  "logout": "Keluar",
+  "menu": {
+    "label": "Menu admin",
+    "open": "Buka navigasi",
+    "close": "Tutup navigasi",
+    "drawer": "Navigasi admin"
+  },
+  "nav": {
+    "dashboard": {
+      "label": "Dasbor",
+      "description": "Ringkasan data yang dipakai asisten AI Anda."
+    },
+    "profile": {
+      "label": "Profil",
+      "description": "Informasi publik dan kontak yang dilihat pengunjung."
+    },
+    "skills": {
+      "label": "Keahlian",
+      "description": "Urutkan dari yang paling penting. Asisten AI memakai urutan ini."
+    },
+    "services": {
+      "label": "Layanan",
+      "description": "Kelola layanan, harga, dan durasi. Hanya layanan aktif yang tampil ke publik."
+    },
+    "projects": {
+      "label": "Proyek",
+      "description": "Portofolio yang tampil di situs dan dipakai asisten AI."
+    },
+    "leads": {
+      "label": "Lead",
+      "description": "Pesan dari pengunjung yang ingin dihubungi."
+    },
+    "chats": {
+      "label": "Percakapan",
+      "description": "Apa yang ditanyakan pengunjung dan jawaban asisten AI."
+    },
+    "integrations": {
+      "label": "Integrasi",
+      "description": "Sinkronkan proyek dan artikel dari situs lain ke jawaban asisten AI."
+    },
+    "ai": {
+      "label": "Pengaturan AI",
+      "description": "Pilih model yang menjawab pengunjung, atur batasnya, dan uji coba."
+    },
+    "personalization": {
+      "label": "Personalisasi",
+      "description": "Atur seberapa kuat gaya bicara Anda dipakai dalam jawaban."
+    },
+    "analytics": {
+      "label": "Analitik",
+      "description": "Volume chat, waktu respons, konversi, dan biaya AI."
+    },
+    "settings": {
+      "label": "Pengaturan",
+      "description": "Password, sesi, bahasa, dan tampilan."
+    }
+  },
+  "error": {
+    "title": "Halaman ini gagal dimuat",
+    "description": "Server mungkin sedang bermasalah atau sesi Anda sudah berakhir. Data yang sudah tersimpan tidak terpengaruh.",
+    "dashboard": "Ke dasbor"
+  },
+  "notFound": {
+    "title": "Data tidak ditemukan",
+    "description": "Data ini mungkin sudah dihapus atau melewati masa simpan."
+  },
+  "save": {
+    "submit": "Simpan perubahan",
+    "discard": "Batalkan perubahan",
+    "saving": "Menyimpan…",
+    "dirty": "Ada perubahan yang belum disimpan.",
+    "clean": "Semua perubahan sudah tersimpan.",
+    "leave": "Perubahan belum disimpan. Tinggalkan halaman ini?",
+    "backToList": "Kembali ke daftar"
+  },
+  "pages": {
+    "label": "Halaman {items}",
+    "range": "{first}–{last} dari {total} {items}",
+    "previous": "Sebelumnya",
+    "next": "Berikutnya"
+  },
+  "exportCsv": "Unduh CSV",
+  "export": {
+    "unreachable": "Ekspor gagal: server tidak dapat dijangkau.",
+    "ended": "Sesi berakhir. Masuk lagi, lalu ulangi ekspor.",
+    "failed": "Ekspor gagal. Coba lagi sebentar lagi."
+  },
+  "table": {
+    "instructions": "Tekan spasi untuk mengambil item, panah untuk memindahkan, spasi lagi untuk meletakkan, Escape untuk batal.",
+    "picked": "{name} diambil.",
+    "over": "{name} di atas {target}.",
+    "dropped": "{name} diletakkan di posisi {target}.",
+    "cancelled": "Pemindahan {name} dibatalkan.",
+    "actions": "Aksi",
+    "drag": "Ubah urutan {name}",
+    "up": "Pindahkan {name} ke atas",
+    "down": "Pindahkan {name} ke bawah",
+    "edit": "Edit {name}",
+    "delete": "Hapus {name}"
+  },
+  "dashboard": {
+    "activeServices": "Layanan aktif",
+    "countOf": "{count} dari {total}",
+    "editProfile": "Edit profil",
+    "fillProfile": "Isi profil",
+    "noProfile": "Profil belum diisi. Situs dan asisten AI membutuhkannya.",
+    "name": "Nama",
+    "jobTitle": "Jabatan",
+    "email": "Email",
+    "location": "Lokasi",
+    "updated": "Diperbarui",
+    "latestLeads": "Lead terbaru",
+    "allLeads": "Semua lead",
+    "noLeads": "Belum ada lead.",
+    "topServices": "Layanan teratas",
+    "manageServices": "Kelola layanan",
+    "noServices": "Belum ada layanan aktif.",
+    "topProjects": "Proyek teratas",
+    "manageProjects": "Kelola proyek",
+    "noProjects": "Belum ada proyek.",
+    "noCategory": "Tanpa kategori"
+  },
+  "leads": {
+    "items": "lead",
+    "search": "Cari lead",
+    "noMatch": "Tidak ada lead yang cocok",
+    "empty": "Belum ada lead",
+    "emptyHint": "Pesan dari formulir kontak di situs publik akan muncul di sini.",
+    "noName": "Tanpa nama",
+    "noEmail": "Tanpa email",
+    "thisSender": "pengirim ini",
+    "delete": "Hapus lead dari {name}",
+    "confirmDelete": "Hapus lead dari {name}?",
+    "deleted": "Lead dihapus.",
+    "deleteFailed": "Lead gagal dihapus."
+  },
+  "chats": {
+    "items": "percakapan",
+    "search": "Cari percakapan",
+    "noMatch": "Tidak ada percakapan yang cocok",
+    "empty": "Belum ada percakapan",
+    "untitled": "Tanpa judul",
+    "questions": {
+      "other": "{count} pertanyaan"
+    },
+    "all": "Semua percakapan",
+    "visitor": "Pengunjung",
+    "assistant": "Asisten AI",
+    "delete": "Hapus percakapan",
+    "deleting": "Menghapus…",
+    "confirmDelete": "Hapus percakapan ini beserta semua pesannya?",
+    "deleteFailed": "Percakapan gagal dihapus."
+  },
+  "settings": {
+    "password": {
+      "title": "Ganti password",
+      "description": "Semua perangkat lain otomatis keluar setelah password diganti.",
+      "current": "Password saat ini",
+      "new": "Password baru",
+      "hint": "Minimal 12 karakter. Beberapa kata acak lebih kuat dan lebih mudah diingat.",
+      "repeat": "Ulangi password baru",
+      "submit": "Ganti password",
+      "changed": "Password diganti. Sesi di perangkat lain sudah diakhiri.",
+      "failed": "Password gagal diganti. Coba lagi sebentar lagi."
+    },
+    "sessions": {
+      "title": "Sesi",
+      "description": "Pakai ini kalau perangkat Anda hilang atau Anda lupa keluar di komputer lain. Anda perlu masuk lagi di semua perangkat.",
+      "confirm": "Keluar dari semua perangkat, termasuk yang ini?",
+      "end": "Keluar dari semua perangkat",
+      "ending": "Memproses…",
+      "failed": "Sesi gagal diakhiri. Coba lagi sebentar lagi."
+    },
+    "theme": {
+      "title": "Tema",
+      "description": "Berlaku untuk panel admin dan situs publik di browser ini.",
+      "legend": "Preferensi tema",
+      "light": {
+        "label": "Mode terang",
+        "description": "Latar belakang terang untuk ruang kerja cerah."
+      },
+      "dark": {
+        "label": "Mode gelap",
+        "description": "Kontras tinggi yang nyaman untuk sesi malam."
+      },
+      "system": {
+        "label": "Ikuti sistem",
+        "description": "Mengikuti pengaturan perangkat Anda."
+      }
+    },
+    "language": {
+      "title": "Bahasa",
+      "description": "Bahasa panel admin di browser ini. Data yang Anda tulis tidak diterjemahkan."
+    }
+  }
+}

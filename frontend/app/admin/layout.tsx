@@ -4,12 +4,10 @@ import { AdminHeader } from "@/components/admin/AdminHeader";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { ToastProvider } from "@/components/admin/ToastProvider";
 import { requireAdminOrRedirect } from "@/lib/auth";
+import { I18nProvider } from "@/lib/i18n/client";
+import { getI18n, getMessages } from "@/lib/i18n/server";
 
-export const metadata: Metadata = {
-  title: "Admin Panel · tany.ai",
-  description: "Kelola knowledge base tany.ai melalui panel admin.",
-  robots: { index: false, follow: false },
-};
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 type AdminLayoutProps = {
   children: React.ReactNode;
@@ -17,14 +15,16 @@ type AdminLayoutProps = {
 
 export default async function AdminLayout({ children }: AdminLayoutProps) {
   const user = await requireAdminOrRedirect();
+  const { t } = await getI18n();
 
   return (
+    <I18nProvider messages={await getMessages("admin", "content", "insights", "errors")}>
     <ToastProvider>
       <a
         href="#admin-main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-indigo-600 focus:px-4 focus:py-2 focus:text-sm focus:text-white"
       >
-        Lompat ke konten utama
+        {t("common.skipToContent")}
       </a>
       <div className="flex min-h-screen bg-background text-foreground transition-colors duration-300">
         <AdminSidebar email={user.email} />
@@ -36,5 +36,6 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
         </div>
       </div>
     </ToastProvider>
+    </I18nProvider>
   );
 }

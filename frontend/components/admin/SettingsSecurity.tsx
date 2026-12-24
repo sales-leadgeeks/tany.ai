@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { ActionResult } from "@/lib/action-result";
 import { applyFieldErrors } from "@/lib/form-errors";
 import { changePasswordSchema, type ChangePasswordValues } from "@/lib/validators";
+import { useI18n } from "@/lib/i18n/client";
 
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
@@ -23,6 +24,7 @@ type SettingsSecurityProps = {
 const EMPTY: ChangePasswordValues = { currentPassword: "", newPassword: "", confirmPassword: "" };
 
 export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsSecurityProps) {
+  const { t } = useI18n();
   const [status, setStatus] = useState<Status>(null);
   const [sessionStatus, setSessionStatus] = useState<Status>(null);
   const [saving, startSaving] = useTransition();
@@ -33,7 +35,7 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
     reset,
     setError,
     formState: { errors },
-  } = useForm<ChangePasswordValues>({ resolver: zodResolver(changePasswordSchema), defaultValues: EMPTY });
+  } = useForm<ChangePasswordValues>({ resolver: zodResolver(changePasswordSchema(t)), defaultValues: EMPTY });
 
   const save = (values: ChangePasswordValues) => {
     setStatus(null);
@@ -41,7 +43,7 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
       const result = await changePassword(values);
       if (result.success) {
         reset(EMPTY);
-        setStatus({ type: "success", message: result.message ?? "Password diganti." });
+        setStatus({ type: "success", message: result.message ?? t("admin.settings.password.changed") });
       } else {
         setStatus({ type: "error", message: result.error });
         applyFieldErrors(setError, Object.keys(EMPTY), result.fieldErrors);
@@ -50,7 +52,7 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
   };
 
   const endSessions = () => {
-    if (!window.confirm("Keluar dari semua perangkat, termasuk yang ini?")) return;
+    if (!window.confirm(t("admin.settings.sessions.confirm"))) return;
     startEndingSessions(async () => {
       // On success the action redirects to the login page.
       const result = await logoutAll();
@@ -60,37 +62,37 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <Card title="Ganti password" description="Semua perangkat lain otomatis keluar setelah password diganti.">
+      <Card title={t("admin.settings.password.title")} description={t("admin.settings.password.description")}>
         <form noValidate onSubmit={handleSubmit(save)} className="space-y-4">
           {/* Tells password managers which account this belongs to. */}
           <input type="email" value={email} autoComplete="username" readOnly hidden />
-          <Field label="Password saat ini" required error={errors.currentPassword?.message}>
+          <Field label={t("admin.settings.password.current")} required error={errors.currentPassword?.message}>
             <PasswordInput autoComplete="current-password" {...register("currentPassword")} />
           </Field>
           <Field
-            label="Password baru"
+            label={t("admin.settings.password.new")}
             required
-            hint="Minimal 12 karakter. Beberapa kata acak lebih kuat dan lebih mudah diingat."
+            hint={t("admin.settings.password.hint")}
             error={errors.newPassword?.message}
           >
             <PasswordInput autoComplete="new-password" {...register("newPassword")} />
           </Field>
-          <Field label="Ulangi password baru" required error={errors.confirmPassword?.message}>
+          <Field label={t("admin.settings.password.repeat")} required error={errors.confirmPassword?.message}>
             <PasswordInput autoComplete="new-password" {...register("confirmPassword")} />
           </Field>
           <Button type="submit" disabled={saving}>
-            {saving ? "Menyimpan…" : "Ganti password"}
+            {saving ? t("admin.save.saving") : t("admin.settings.password.submit")}
           </Button>
           <StatusMessage status={status} />
         </form>
       </Card>
       <Card
-        title="Sesi"
-        description="Pakai ini kalau perangkat Anda hilang atau Anda lupa keluar di komputer lain. Anda perlu masuk lagi di semua perangkat."
+        title={t("admin.settings.sessions.title")}
+        description={t("admin.settings.sessions.description")}
       >
         <div className="space-y-4">
           <Button variant="secondary" onClick={endSessions} disabled={endingSessions}>
-            {endingSessions ? "Memproses…" : "Keluar dari semua perangkat"}
+            {endingSessions ? t("admin.settings.sessions.ending") : t("admin.settings.sessions.end")}
           </Button>
           <StatusMessage status={sessionStatus} />
         </div>

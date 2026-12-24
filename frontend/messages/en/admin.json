@@ -1,0 +1,202 @@
+{
+  "panel": "Admin panel",
+  "title": "{page} · tany.ai admin",
+  "signedInAs": "Signed in as",
+  "publicSite": "View public site",
+  "logout": "Sign out",
+  "menu": {
+    "label": "Admin menu",
+    "open": "Open navigation",
+    "close": "Close navigation",
+    "drawer": "Admin navigation"
+  },
+  "nav": {
+    "dashboard": {
+      "label": "Dashboard",
+      "description": "Overview of the data your AI assistant uses."
+    },
+    "profile": {
+      "label": "Profile",
+      "description": "Public information and contact details that visitors see."
+    },
+    "skills": {
+      "label": "Skills",
+      "description": "Put the most important first. The AI assistant uses this order."
+    },
+    "services": {
+      "label": "Services",
+      "description": "Manage services, prices and durations. Only active services are public."
+    },
+    "projects": {
+      "label": "Projects",
+      "description": "The portfolio on your site, which the AI assistant uses too."
+    },
+    "leads": {
+      "label": "Leads",
+      "description": "Messages from visitors who want to hear from you."
+    },
+    "chats": {
+      "label": "Conversations",
+      "description": "What visitors ask and what the AI assistant answers."
+    },
+    "integrations": {
+      "label": "Integrations",
+      "description": "Bring projects and articles from other sites into the AI assistant's answers."
+    },
+    "ai": {
+      "label": "AI settings",
+      "description": "Choose the model that answers visitors, set its limits and test it."
+    },
+    "personalization": {
+      "label": "Personalization",
+      "description": "Set how strongly answers follow your way of speaking."
+    },
+    "analytics": {
+      "label": "Analytics",
+      "description": "Chat volume, response time, conversions and AI costs."
+    },
+    "settings": {
+      "label": "Settings",
+      "description": "Password, sessions, language and appearance."
+    }
+  },
+  "error": {
+    "title": "This page could not be loaded",
+    "description": "The server may have a problem, or your session has ended. Saved data is not affected.",
+    "dashboard": "Go to the dashboard"
+  },
+  "notFound": {
+    "title": "Not found",
+    "description": "This may have been deleted, or its retention period has passed."
+  },
+  "save": {
+    "submit": "Save changes",
+    "discard": "Discard changes",
+    "saving": "Saving…",
+    "dirty": "There are unsaved changes.",
+    "clean": "All changes are saved.",
+    "leave": "Your changes are not saved. Leave this page?",
+    "backToList": "Back to the list"
+  },
+  "pages": {
+    "label": "Pages of {items}",
+    "range": "{first}–{last} of {total} {items}",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "exportCsv": "Download CSV",
+  "export": {
+    "unreachable": "Export failed: the server cannot be reached.",
+    "ended": "Your session has ended. Sign in and export again.",
+    "failed": "Export failed. Try again in a moment."
+  },
+  "table": {
+    "instructions": "Press space to pick up an item, the arrow keys to move it, space again to drop it, and Escape to cancel.",
+    "picked": "{name} picked up.",
+    "over": "{name} is over {target}.",
+    "dropped": "{name} was dropped at the position of {target}.",
+    "cancelled": "Moving {name} was cancelled.",
+    "actions": "Actions",
+    "drag": "Change the position of {name}",
+    "up": "Move {name} up",
+    "down": "Move {name} down",
+    "edit": "Edit {name}",
+    "delete": "Delete {name}"
+  },
+  "dashboard": {
+    "activeServices": "Active services",
+    "countOf": "{count} of {total}",
+    "editProfile": "Edit profile",
+    "fillProfile": "Fill in profile",
+    "noProfile": "The profile is empty. The site and the AI assistant need it.",
+    "name": "Name",
+    "jobTitle": "Job title",
+    "email": "Email",
+    "location": "Location",
+    "updated": "Updated",
+    "latestLeads": "Latest leads",
+    "allLeads": "All leads",
+    "noLeads": "No leads yet.",
+    "topServices": "Top services",
+    "manageServices": "Manage services",
+    "noServices": "No active services yet.",
+    "topProjects": "Top projects",
+    "manageProjects": "Manage projects",
+    "noProjects": "No projects yet.",
+    "noCategory": "No category"
+  },
+  "leads": {
+    "items": "leads",
+    "search": "Search leads",
+    "noMatch": "No matching leads",
+    "empty": "No leads yet",
+    "emptyHint": "Messages from the contact form on the public site will appear here.",
+    "noName": "No name",
+    "noEmail": "No email",
+    "thisSender": "this sender",
+    "delete": "Delete the lead from {name}",
+    "confirmDelete": "Delete the lead from {name}?",
+    "deleted": "Lead deleted.",
+    "deleteFailed": "The lead was not deleted."
+  },
+  "chats": {
+    "items": "conversations",
+    "search": "Search conversations",
+    "noMatch": "No matching conversations",
+    "empty": "No conversations yet",
+    "untitled": "Untitled",
+    "questions": {
+      "one": "{count} question",
+      "other": "{count} questions"
+    },
+    "all": "All conversations",
+    "visitor": "Visitor",
+    "assistant": "AI assistant",
+    "delete": "Delete conversation",
+    "deleting": "Deleting…",
+    "confirmDelete": "Delete this conversation and all its messages?",
+    "deleteFailed": "The conversation was not deleted."
+  },
+  "settings": {
+    "password": {
+      "title": "Change password",
+      "description": "All other devices are signed out when the password changes.",
+      "current": "Current password",
+      "new": "New password",
+      "hint": "At least 12 characters. A few random words are stronger and easier to remember.",
+      "repeat": "Repeat the new password",
+      "submit": "Change password",
+      "changed": "Password changed. Sessions on other devices have ended.",
+      "failed": "The password was not changed. Try again in a moment."
+    },
+    "sessions": {
+      "title": "Sessions",
+      "description": "Use this if you lost a device or forgot to sign out on another computer. You will have to sign in again everywhere.",
+      "confirm": "Sign out on all devices, including this one?",
+      "end": "Sign out on all devices",
+      "ending": "Signing out…",
+      "failed": "The sessions were not ended. Try again in a moment."
+    },
+    "theme": {
+      "title": "Theme",
+      "description": "Applies to the admin panel and the public site in this browser.",
+      "legend": "Theme preference",
+      "light": {
+        "label": "Light mode",
+        "description": "A light background for bright rooms."
+      },
+      "dark": {
+        "label": "Dark mode",
+        "description": "High contrast that is comfortable at night."
+      },
+      "system": {
+        "label": "Same as system",
+        "description": "Follows the setting of your device."
+      }
+    },
+    "language": {
+      "title": "Language",
+      "description": "The language of the admin panel in this browser. What you write is not translated."
+    }
+  }
+}

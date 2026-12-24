@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen } from "@/tests/helpers/render";
 import userEvent from "@testing-library/user-event";
 
 import { LeadForm } from "./LeadForm";
@@ -43,8 +43,8 @@ describe("LeadForm", () => {
     render(<LeadForm />);
     await userEvent.setup().click(screen.getByRole("button", { name: "Kirim pesan" }));
 
-    expect(await screen.findByText("Nama minimal 2 karakter")).toBeTruthy();
-    expect(screen.getByText("Email wajib diisi")).toBeTruthy();
+    expect(await screen.findByText("Minimal 2 karakter")).toBeTruthy();
+    expect(screen.getByText("Wajib diisi")).toBeTruthy();
     expect(screen.getByLabelText(/^Nama/)).toBe(document.activeElement);
     expect(fetchMock).not.toHaveBeenCalled();
   });

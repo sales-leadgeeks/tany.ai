@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@/tests/helpers/render";
 import { describe, expect, it } from "vitest";
 
 import { Markdown } from "./Markdown";

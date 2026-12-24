@@ -1,7 +1,14 @@
 import type { MetadataRoute } from "next";
 
-import { SITE_URL } from "@/lib/env";
+import { LOCALES } from "@/lib/i18n/config";
+import { languageAlternates } from "@/lib/seo";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [{ url: SITE_URL, changeFrequency: "weekly", priority: 1 }];
+  const languages = languageAlternates();
+  return LOCALES.map((locale) => ({
+    url: languages[locale],
+    changeFrequency: "weekly",
+    priority: 1,
+    alternates: { languages },
+  }));
 }

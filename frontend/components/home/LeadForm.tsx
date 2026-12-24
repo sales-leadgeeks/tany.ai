@@ -8,12 +8,14 @@ import { Input } from "@/components/admin/ui/input";
 import { StatusMessage, type Status } from "@/components/admin/ui/status-message";
 import { Textarea } from "@/components/admin/ui/textarea";
 import { apiFetch, isApiError } from "@/lib/api-client";
-import { describeError, translateFieldMessage } from "@/lib/api-messages";
+import { describeError, translateFieldErrors } from "@/lib/api-messages";
 import { createFieldErrors } from "@/lib/action-result";
+import { useI18n } from "@/lib/i18n/client";
 
 type FieldErrors = Record<string, string>;
 
 export function LeadForm() {
+  const { t } = useI18n();
   const [status, setStatus] = useState<Status>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [isSending, setIsSending] = useState(false);
@@ -37,7 +39,7 @@ export function LeadForm() {
         import("@/lib/validators"),
         import("@/lib/form-errors"),
       ]);
-      const parsed = leadSchema.safeParse(values);
+      const parsed = leadSchema(t).safeParse(values);
       if (!parsed.success) {
         showErrors(issuesToFieldErrors(parsed.error.issues));
         return;
@@ -50,17 +52,15 @@ export function LeadForm() {
         body: { ...parsed.data, website: values.website },
       });
       form.reset();
-      setStatus({ type: "success", message: "Terima kasih! Pesan Anda sudah kami terima dan akan segera dibalas." });
+      setStatus({ type: "success", message: t("site.contact.sent") });
     } catch (error) {
       const details = isApiError(error) ? createFieldErrors({ details: error.details }) : undefined;
       if (details) {
-        showErrors(
-          Object.fromEntries(Object.entries(details).map(([field, text]) => [field, translateFieldMessage(text)])),
-        );
+        showErrors(translateFieldErrors(t, details));
       }
       setStatus({
         type: "error",
-        message: describeError(error, "Pesan gagal terkirim. Periksa koneksi Anda, lalu coba lagi."),
+        message: describeError(t, error, "site.contact.failed"),
       });
     } finally {
       setIsSending(false);
@@ -70,14 +70,14 @@ export function LeadForm() {
   return (
     <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Nama" required error={errors.name}>
+        <Field label={t("site.contact.name")} required error={errors.name}>
           <Input name="name" autoComplete="name" required maxLength={120} />
         </Field>
-        <Field label="Email" required error={errors.email}>
+        <Field label={t("site.contact.email")} required error={errors.email}>
           <Input name="email" type="email" autoComplete="email" required maxLength={254} />
         </Field>
       </div>
-      <Field label="Pesan" required error={errors.message} hint="Ceritakan kebutuhan, target waktu, dan kisaran anggaran Anda.">
+      <Field label={t("site.contact.message")} required error={errors.message} hint={t("site.contact.messageHint")}>
         <Textarea name="message" rows={5} required maxLength={4000} />
       </Field>
       {/* Honeypot: people never see it, simple bots fill it in. */}
@@ -88,7 +88,7 @@ export function LeadForm() {
         </label>
       </div>
       <Button type="submit" disabled={isSending} className="w-full sm:w-auto">
-        {isSending ? "Mengirim…" : "Kirim pesan"}
+        {isSending ? t("site.contact.sending") : t("site.contact.send")}
       </Button>
       <StatusMessage status={status} />
     </form>

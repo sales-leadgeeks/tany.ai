@@ -9,6 +9,7 @@ import { initialsFromName } from "@/lib/format";
 import { applyFieldErrors } from "@/lib/form-errors";
 import type { Profile } from "@/lib/types/admin";
 import { profileSchema, type ProfileFormValues } from "@/lib/validators";
+import { useI18n } from "@/lib/i18n/client";
 
 import { ImageUploader } from "./ImageUploader";
 import { SaveBar } from "./SaveBar";
@@ -37,6 +38,7 @@ function toFormValues(profile: Profile | null): ProfileFormValues {
 }
 
 export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
+  const { t } = useI18n();
   const [status, setStatus] = useState<Status>(null);
   const [saving, startTransition] = useTransition();
   const {
@@ -46,7 +48,7 @@ export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
     control,
     reset,
     formState: { errors, isDirty },
-  } = useForm<ProfileFormValues>({ resolver: zodResolver(profileSchema), defaultValues: toFormValues(profile) });
+  } = useForm<ProfileFormValues>({ resolver: zodResolver(profileSchema(t)), defaultValues: toFormValues(profile) });
   const name = useWatch({ control, name: "name" });
   useUnsavedChanges(isDirty && !saving);
 
@@ -55,7 +57,7 @@ export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
       setStatus(null);
       const result = await onSubmit(values);
       if (result.success) {
-        setStatus({ type: "success", message: result.message ?? "Profil tersimpan." });
+        setStatus({ type: "success", message: result.message ?? t("content.profile.saved") });
         reset(values);
         return;
       }
@@ -70,30 +72,30 @@ export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
       <div className="grid gap-6 lg:grid-cols-[1fr_minmax(280px,340px)]">
         <Card>
           <div className="space-y-4">
-            <Field label="Nama" required error={errors.name?.message}>
+            <Field label={t("content.profile.name")} required error={errors.name?.message}>
               <Input autoComplete="name" {...register("name")} />
             </Field>
-            <Field label="Jabatan" required error={errors.title?.message}>
-              <Input placeholder="Contoh: Desainer produk" {...register("title")} />
+            <Field label={t("content.profile.jobTitle")} required error={errors.title?.message}>
+              <Input placeholder={t("content.profile.jobTitleExample")} {...register("title")} />
             </Field>
-            <Field label="Bio" hint="Asisten AI memakai bio ini untuk memperkenalkan Anda." error={errors.bio?.message}>
+            <Field label={t("content.profile.bio")} hint={t("content.profile.bioHint")} error={errors.bio?.message}>
               <Textarea {...register("bio")} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Email" hint="Tampil di situs publik." error={errors.email?.message}>
+              <Field label={t("content.profile.email")} hint={t("content.profile.emailHint")} error={errors.email?.message}>
                 <Input type="email" autoComplete="email" {...register("email")} />
               </Field>
-              <Field label="Telepon" hint="Dipakai untuk tombol WhatsApp." error={errors.phone?.message}>
+              <Field label={t("content.profile.phone")} hint={t("content.profile.phoneHint")} error={errors.phone?.message}>
                 <Input type="tel" autoComplete="tel" placeholder="+62" {...register("phone")} />
               </Field>
             </div>
-            <Field label="Lokasi" error={errors.location?.message}>
-              <Input placeholder="Kota, Negara" {...register("location")} />
+            <Field label={t("content.profile.location")} error={errors.location?.message}>
+              <Input placeholder={t("content.profile.locationExample")} {...register("location")} />
             </Field>
           </div>
         </Card>
         <Card>
-          <Field label="Foto profil" error={errors.avatar_url?.message}>
+          <Field label={t("content.profile.photo")} error={errors.avatar_url?.message}>
             <Controller
               name="avatar_url"
               control={control}

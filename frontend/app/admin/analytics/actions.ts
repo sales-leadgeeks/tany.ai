@@ -21,6 +21,6 @@ export async function fetchAnalyticsAction(filter: AnalyticsFilter): Promise<Act
       ]);
       return { summary, events, usage };
     },
-    { fallback: "Gagal memuat data analitik." },
+    { fallback: "insights.analytics.loadFailed" },
   );
 }

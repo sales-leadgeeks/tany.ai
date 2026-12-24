@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@/tests/helpers/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminHeader } from "../AdminHeader";

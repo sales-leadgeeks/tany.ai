@@ -1,6 +1,6 @@
 import { SkillsManager } from "@/components/admin/SkillsManager";
 import { fetchSkills } from "@/lib/admin-api";
-import { adminMetadata } from "@/lib/admin-nav";
+import { adminMetadata } from "@/lib/admin-metadata";
 
 import {
   createSkillAction,
@@ -9,7 +9,7 @@ import {
   updateSkillAction,
 } from "./actions";
 
-export const metadata = adminMetadata("/admin/skills");
+export const generateMetadata = adminMetadata("/admin/skills");
 
 export default async function SkillsPage() {
   return (

@@ -1,6 +1,7 @@
 import { ArrowUpRight, Sparkles } from "lucide-react";
 import { clsx } from "clsx";
 
+import { getI18n } from "@/lib/i18n/server";
 import type { KnowledgeProject } from "@/lib/knowledge";
 
 import { Tags } from "./Tags";
@@ -17,7 +18,8 @@ export function PortfolioShowcase({ projects }: { projects: KnowledgeProject[] }
   );
 }
 
-function ProjectCard({ project }: { project: KnowledgeProject }) {
+async function ProjectCard({ project }: { project: KnowledgeProject }) {
+  const { t } = await getI18n();
   return (
     <article
       data-pointer-effect="tilt"
@@ -25,7 +27,7 @@ function ProjectCard({ project }: { project: KnowledgeProject }) {
     >
       {project.isFeatured ? (
         <p className="inline-flex items-center gap-2 text-sm font-semibold text-link">
-          <Sparkles className="h-4 w-4" aria-hidden="true" /> Unggulan
+          <Sparkles className="h-4 w-4" aria-hidden="true" /> {t("site.portfolio.featured")}
         </p>
       ) : null}
       <h3 className="font-display text-2xl leading-tight">{project.title}</h3>
@@ -33,14 +35,14 @@ function ProjectCard({ project }: { project: KnowledgeProject }) {
       <Tags
         items={[
           project.category,
-          project.durationLabel && `Durasi ${project.durationLabel}`,
+          project.durationLabel && t("site.duration", { duration: project.durationLabel }),
           project.priceLabel,
           project.budgetLabel,
         ]}
       />
       {project.techStack.length ? (
         <p className="text-sm text-muted-foreground">
-          <span className="sr-only">Teknologi: </span>
+          <span className="sr-only">{t("site.portfolio.technology")} </span>
           {project.techStack.join(" · ")}
         </p>
       ) : null}
@@ -51,9 +53,9 @@ function ProjectCard({ project }: { project: KnowledgeProject }) {
           rel="noopener noreferrer"
           className="mt-auto inline-flex min-h-11 w-fit items-center gap-2 text-sm font-semibold text-link underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          Lihat proyek
+          {t("site.portfolio.view")}
           <span className="sr-only">
-            {project.title} (membuka tab baru)
+            {project.title} {t("common.newTab")}
           </span>
           <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
         </a>

@@ -28,6 +28,6 @@ export async function POST(request: NextRequest) {
         { status: error.status },
       );
     }
-    return NextResponse.json({ error: { message: "gagal terhubung ke server upload" } }, { status: 502 });
+    return NextResponse.json({ error: { message: "upload server is unreachable" } }, { status: 502 });
   }
 }

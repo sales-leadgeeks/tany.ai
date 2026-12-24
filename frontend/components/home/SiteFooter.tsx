@@ -1,4 +1,5 @@
 import { contactLinks } from "@/lib/contact";
+import { getI18n } from "@/lib/i18n/server";
 import type { KnowledgeProfile } from "@/lib/knowledge";
 
 import { SectionLinks, type SiteSection } from "./SiteHeader";
@@ -6,7 +7,8 @@ import { SectionLinks, type SiteSection } from "./SiteHeader";
 const linkClass =
   "font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-export function SiteFooter({ profile, sections }: { profile: KnowledgeProfile; sections: SiteSection[] }) {
+export async function SiteFooter({ profile, sections }: { profile: KnowledgeProfile; sections: SiteSection[] }) {
+  const { t } = await getI18n();
   const { email, whatsApp } = contactLinks(profile);
   return (
     <footer className="relative border-t border-border bg-card/80">
@@ -16,13 +18,13 @@ export function SiteFooter({ profile, sections }: { profile: KnowledgeProfile; s
           {profile.title ? <p className="text-muted-foreground">{profile.title}</p> : null}
           {profile.location ? <p className="text-muted-foreground">{profile.location}</p> : null}
         </div>
-        <nav aria-label="Navigasi footer" className="space-y-3">
-          <h2 className="font-semibold">Jelajahi</h2>
+        <nav aria-label={t("site.nav.footer")} className="space-y-3">
+          <h2 className="font-semibold">{t("site.footer.explore")}</h2>
           <SectionLinks sections={sections} className="space-y-2" />
         </nav>
         {email || whatsApp ? (
           <div className="space-y-3">
-            <h2 className="font-semibold">Hubungi</h2>
+            <h2 className="font-semibold">{t("site.footer.contact")}</h2>
             <ul className="space-y-2">
               {email ? (
                 <li>
@@ -35,7 +37,7 @@ export function SiteFooter({ profile, sections }: { profile: KnowledgeProfile; s
                 <li>
                   <a href={whatsApp} target="_blank" rel="noopener noreferrer" className={linkClass}>
                     {profile.phone}
-                    <span className="sr-only"> di WhatsApp (membuka tab baru)</span>
+                    <span className="sr-only"> {t("site.footer.whatsApp")}</span>
                   </a>
                 </li>
               ) : null}
@@ -44,7 +46,7 @@ export function SiteFooter({ profile, sections }: { profile: KnowledgeProfile; s
         ) : null}
       </div>
       <p className="border-t border-border px-6 py-4 text-center text-xs text-muted-foreground">
-        © {new Date().getFullYear()} {profile.name || "tany.ai"} · Asisten chat oleh tany.ai
+        © {new Date().getFullYear()} {profile.name || "tany.ai"} · {t("site.footer.credit")}
       </p>
     </footer>
   );

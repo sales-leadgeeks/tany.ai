@@ -22,6 +22,8 @@ import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "./ui/button";
 
+import { useI18n } from "@/lib/i18n/client";
+
 type Column<T> = {
   header: string;
   cell: (item: T) => ReactNode;
@@ -46,6 +48,7 @@ type OrderedTableProps<T> = {
 
 /** Table of ordered records on wide screens, cards on narrow ones. */
 export function OrderedTable<T extends { id: string }>(props: OrderedTableProps<T>) {
+  const { t } = useI18n();
   const { id, items, allItems, itemName, primaryHeader, columns = [], onMove, busy } = props;
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -71,13 +74,13 @@ export function OrderedTable<T extends { id: string }>(props: OrderedTableProps<
         onDragEnd={handleDragEnd}
         accessibility={{
           screenReaderInstructions: {
-            draggable: "Tekan spasi untuk mengambil item, panah untuk memindahkan, spasi lagi untuk meletakkan, Escape untuk batal.",
+            draggable: t("admin.table.instructions"),
           },
           announcements: {
-            onDragStart: ({ active }) => `${nameOf(active.id)} diambil.`,
-            onDragOver: ({ active, over }) => (over ? `${nameOf(active.id)} di atas ${nameOf(over.id)}.` : undefined),
-            onDragEnd: ({ active, over }) => (over ? `${nameOf(active.id)} diletakkan di posisi ${nameOf(over.id)}.` : undefined),
-            onDragCancel: ({ active }) => `Pemindahan ${nameOf(active.id)} dibatalkan.`,
+            onDragStart: ({ active }) => t("admin.table.picked", { name: nameOf(active.id) }),
+            onDragOver: ({ active, over }) => (over ? t("admin.table.over", { name: nameOf(active.id), target: nameOf(over.id) }) : undefined),
+            onDragEnd: ({ active, over }) => (over ? t("admin.table.dropped", { name: nameOf(active.id), target: nameOf(over.id) }) : undefined),
+            onDragCancel: ({ active }) => t("admin.table.cancelled", { name: nameOf(active.id) }),
           },
         }}
       >
@@ -93,7 +96,7 @@ export function OrderedTable<T extends { id: string }>(props: OrderedTableProps<
                 </th>
               ))}
               <th scope="col" className="w-52 px-4 py-3 text-right font-semibold">
-                Aksi
+                {t("admin.table.actions")}
               </th>
             </tr>
           </thead>
@@ -139,6 +142,7 @@ function OrderedRow<T extends { id: string }>({
   nextId,
   canDrag,
 }: OrderedRowProps<T>) {
+  const { t } = useI18n();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
     disabled: !canDrag,
@@ -159,7 +163,7 @@ function OrderedRow<T extends { id: string }>({
             {...attributes}
             {...listeners}
             disabled={!canDrag}
-            aria-label={`Ubah urutan ${name}`}
+            aria-label={t("admin.table.drag", { name })}
             className="inline-flex min-h-11 min-w-11 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 md:min-h-8 md:min-w-8"
           >
             <GripVertical aria-hidden="true" className="h-4 w-4" />
@@ -175,16 +179,16 @@ function OrderedRow<T extends { id: string }>({
       ))}
       <td className="block px-4 pb-3 pt-1 md:table-cell md:py-3">
         <div className="flex flex-wrap gap-1 md:justify-end">
-          <IconButton label={`Pindahkan ${name} ke atas`} disabled={busy || !previousId} onClick={() => previousId && onMove(item.id, previousId)}>
+          <IconButton label={t("admin.table.up", { name })} disabled={busy || !previousId} onClick={() => previousId && onMove(item.id, previousId)}>
             <ArrowUp aria-hidden="true" className="h-4 w-4" />
           </IconButton>
-          <IconButton label={`Pindahkan ${name} ke bawah`} disabled={busy || !nextId} onClick={() => nextId && onMove(item.id, nextId)}>
+          <IconButton label={t("admin.table.down", { name })} disabled={busy || !nextId} onClick={() => nextId && onMove(item.id, nextId)}>
             <ArrowDown aria-hidden="true" className="h-4 w-4" />
           </IconButton>
-          <IconButton label={`Edit ${name}`} disabled={busy} onClick={() => onEdit(item)}>
+          <IconButton label={t("admin.table.edit", { name })} disabled={busy} onClick={() => onEdit(item)}>
             <Pencil aria-hidden="true" className="h-4 w-4" />
           </IconButton>
-          <IconButton label={`Hapus ${name}`} disabled={busy} onClick={() => onDelete(item)} className="text-destructive">
+          <IconButton label={t("admin.table.delete", { name })} disabled={busy} onClick={() => onDelete(item)} className="text-destructive">
             <Trash2 aria-hidden="true" className="h-4 w-4" />
           </IconButton>
         </div>

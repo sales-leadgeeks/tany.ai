@@ -3,6 +3,8 @@
 import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
 
+import { useI18n } from "@/lib/i18n/client";
+
 import { Card } from "../ui/card";
 
 export const NO_DATA = "–";
@@ -24,12 +26,13 @@ export function Metric({ label, value, detail }: { label: string; value: string;
 }
 
 export function ChartCard({ title, empty, actions, children }: { title: string; empty: boolean; actions?: ReactNode; children: ReactNode }) {
+  const { t } = useI18n();
   return (
     <Card title={title} actions={actions}>
       <div className="h-52 w-full min-w-0">
         {empty ? (
           <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
-            Belum ada data untuk rentang ini
+            {t("insights.analytics.noData")}
           </div>
         ) : (
           children

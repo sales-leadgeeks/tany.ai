@@ -70,7 +70,7 @@ describe("askAssistantStream", () => {
     const deltas: string[] = [];
     const onComplete = vi.fn();
     const onError = vi.fn();
-    await askAssistantStream("Halo", chatId, { onDelta: (text) => deltas.push(text), onComplete, onError }, signal);
+    await askAssistantStream({ question: "Halo", chatId, locale: "en" }, { onDelta: (text) => deltas.push(text), onComplete, onError }, signal);
     return { deltas, onComplete, onError, fetchMock };
   }
 
@@ -84,7 +84,7 @@ describe("askAssistantStream", () => {
       `${PUBLIC_API_URL}/api/v1/chat/stream`,
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ question: "Halo", chatId: "c1" }),
+        body: JSON.stringify({ question: "Halo", chatId: "c1", locale: "en" }),
         headers: { "Content-Type": "application/json", "X-Visitor-Token": getVisitorToken() },
       }),
     );

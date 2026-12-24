@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 
@@ -50,7 +53,7 @@ export async function login(page: Page): Promise<void> {
   }
   await page.getByLabel("Email").fill(process.env.E2E_ADMIN_EMAIL!);
   await page.getByLabel("Password", { exact: true }).fill(process.env.E2E_ADMIN_PASSWORD!);
-  await page.getByRole("button", { name: "Masuk" }).click();
+  await page.getByRole("button", { name: /^(Masuk|Sign in)$/ }).click();
   await page.waitForURL(/\/admin/);
 }
 
@@ -69,4 +72,42 @@ export async function expectAccessible(page: Page): Promise<void> {
     .filter(({ impact }) => impact === "serious" || impact === "critical")
     .map(({ id, help, nodes }) => ({ id, help, targets: nodes.slice(0, 5).map((node) => `${node.target.join(" ")} ${node.failureSummary?.split("\n")[1] ?? ""}`) }));
   expect(problems, `accessibility problems on ${page.url()}`).toEqual([]);
+}
+
+type MessageTree = { [key: string]: string | MessageTree };
+
+function readMessages(locale: "id" | "en"): Map<string, string> {
+  const directory = path.join(__dirname, "../../messages", locale);
+  const texts = new Map<string, string>();
+  const visit = (node: MessageTree, prefix: string) => {
+    for (const [key, value] of Object.entries(node)) {
+      if (typeof value === "string") texts.set(prefix + key, value);
+      else visit(value, `${prefix}${key}.`);
+    }
+  };
+  for (const file of readdirSync(directory)) {
+    visit(JSON.parse(readFileSync(path.join(directory, file), "utf8")) as MessageTree, `${path.parse(file).name}.`);
+  }
+  return texts;
+}
+
+/** Asserts that the page is in English: no Indonesian message and no bare message key. */
+export async function expectEnglish(page: Page): Promise<void> {
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  const shown = await page.evaluate(() => {
+    const texts: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!["SCRIPT", "STYLE"].includes(node.parentElement?.tagName ?? "")) texts.push(node.textContent?.trim() ?? "");
+    }
+    for (const element of document.querySelectorAll("[aria-label], [placeholder], [alt], [aria-valuetext]")) {
+      for (const name of ["aria-label", "placeholder", "alt", "aria-valuetext"]) texts.push(element.getAttribute(name) ?? "");
+    }
+    return texts.filter(Boolean);
+  });
+  const english = new Set(readMessages("en").values());
+  const indonesian = new Set([...readMessages("id").values()].filter((text) => !english.has(text)));
+  expect(shown.filter((text) => indonesian.has(text)), `Indonesian texts on ${page.url()}`).toEqual([]);
+  const key = /^(admin|chat|common|content|errors|insights|login|site)(\.\w+)+$/;
+  expect(shown.filter((text) => key.test(text)), `message keys on ${page.url()}`).toEqual([]);
 }

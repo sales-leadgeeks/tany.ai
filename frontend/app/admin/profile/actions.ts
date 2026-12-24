@@ -7,10 +7,10 @@ import type { Profile } from "@/lib/types/admin";
 import { profileSchema, type ProfileFormValues } from "@/lib/validators";
 
 export async function updateProfileAction(values: ProfileFormValues): Promise<ActionResult<Profile>> {
-  return runValidatedAction(profileSchema, values, "Periksa kembali data yang diisi.", updateProfile, {
-    fallback: "Profil gagal disimpan.",
+  return runValidatedAction(profileSchema, values, updateProfile, {
+    fallback: "content.profile.saveFailed",
     changesKnowledge: true,
     revalidate: ["/admin/profile", "/admin"],
-    message: "Profil tersimpan.",
+    message: "content.profile.saved",
   });
 }

@@ -39,3 +39,7 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-24 | Reasoning effort and temperature are left to the model by default. | Low effort for speed. | Older and local models reject the parameters, and a wrong value makes every answer fail. |
 | 2026-12-24 | Remove `EMBEDDING_DIM` and `PERSONALIZATION_WEIGHT`. | Keep them for compatibility. | The first allowed one value only; the second was overwritten by the value from the first migration. |
 | 2026-12-24 | Existing embeddings are ignored until the next re-index. | Assume the default model computed them. | A wrong assumption gives random matches without any sign of it. |
+| 2026-12-24 | Our own small message layer for Indonesian and English. | next-intl. | See [ADR 017](ADR/017-internationalization.md). |
+| 2026-12-24 | No redirect to `/en` for visitors with an English browser. | Redirect on `Accept-Language`. | A shared link would open another page than the one that was shared; the switch is in the header. |
+| 2026-12-24 | The share image moves to `/card/<locale>`. | `opengraph-image.tsx`. | The file convention gives one image per route, and both languages share a route. |
+| 2026-12-24 | Validation messages no longer repeat the field name. | "Nama minimal 2 karakter" per field. | The message is already next to its field and is linked to it for screen readers. |

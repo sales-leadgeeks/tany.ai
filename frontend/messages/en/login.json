@@ -1,0 +1,14 @@
+{
+  "pageTitle": "Sign in · tany.ai admin",
+  "pageDescription": "Sign in to the tany.ai admin panel.",
+  "title": "Sign in to the admin panel",
+  "description": "Manage the profile, services, projects and data that the AI assistant uses.",
+  "signInFirst": "Please sign in to open that page.",
+  "back": "Back to the public site",
+  "email": "Email",
+  "password": "Password",
+  "submit": "Sign in",
+  "submitting": "Signing in…",
+  "emailRequired": "Enter your email",
+  "passwordRequired": "Enter your password"
+}

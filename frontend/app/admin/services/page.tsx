@@ -1,6 +1,6 @@
 import { ServicesManager } from "@/components/admin/ServicesManager";
 import { fetchServices } from "@/lib/admin-api";
-import { adminMetadata } from "@/lib/admin-nav";
+import { adminMetadata } from "@/lib/admin-metadata";
 
 import {
   createServiceAction,
@@ -10,7 +10,7 @@ import {
   toggleServiceAction,
 } from "./actions";
 
-export const metadata = adminMetadata("/admin/services");
+export const generateMetadata = adminMetadata("/admin/services");
 
 export default async function ServicesPage() {
   return (

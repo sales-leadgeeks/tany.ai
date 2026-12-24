@@ -8,7 +8,7 @@ import { runAction } from "@/lib/server-action";
 
 export async function deleteConversationAction(id: string): Promise<ActionResult<null>> {
   const result = await runAction(() => deleteConversation(id).then(() => null), {
-    fallback: "Percakapan gagal dihapus.",
+    fallback: "admin.chats.deleteFailed",
     revalidate: ["/admin/chats"],
   });
   // The page of a deleted conversation no longer exists.

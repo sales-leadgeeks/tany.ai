@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@/tests/helpers/render";
 import userEvent from "@testing-library/user-event";
 
 import * as chat from "@/lib/chat";
@@ -22,7 +22,7 @@ const getSessionMessages = vi.mocked(chat.getSessionMessages);
 const intro = { greeting: "Halo! Saya asisten AI Tanya.", suggestions: ["Berapa harga layanannya?"] };
 
 function answerWith(text: string, fallback = false) {
-  ask.mockImplementationOnce(async (_question, _chatId, { onDelta, onComplete }) => {
+  ask.mockImplementationOnce(async (_request, { onDelta, onComplete }) => {
     onDelta(text);
     onComplete({ chatId: "c1", model: "m", fallback });
   });
@@ -47,7 +47,7 @@ describe("ChatWindow", () => {
 
     await user.click(screen.getByRole("button", { name: intro.suggestions[0] }));
 
-    expect(ask).toHaveBeenCalledWith(intro.suggestions[0], null, expect.anything(), expect.any(AbortSignal));
+    expect(ask).toHaveBeenCalledWith({ question: intro.suggestions[0], chatId: null, locale: "id" }, expect.anything(), expect.any(AbortSignal));
     expect((await conversation().findByText("IDR 5.000.000")).tagName).toBe("STRONG");
     expect(screen.getByRole("status").textContent).toContain("Mulai");
     expect(localStorage.getItem("tany_last_session")).toBe("c1");
@@ -57,7 +57,7 @@ describe("ChatWindow", () => {
   it("shows a typing indicator until the first words arrive", async () => {
     let callbacks!: chat.StreamCallbacks;
     let finish!: () => void;
-    ask.mockImplementationOnce((_question, _chatId, given) => {
+    ask.mockImplementationOnce((_request, given) => {
       callbacks = given;
       return new Promise((resolve) => (finish = resolve));
     });
@@ -76,7 +76,7 @@ describe("ChatWindow", () => {
   });
 
   it("retries a failed question without repeating it", async () => {
-    ask.mockImplementationOnce(async (_question, _chatId, { onError }) => onError(new chat.ChatError(500)));
+    ask.mockImplementationOnce(async (_request, { onError }) => onError(new chat.ChatError(500)));
     const user = userEvent.setup();
     render(<ChatWindow intro={intro} />);
     await user.type(screen.getByRole("textbox"), "Halo{Enter}");
@@ -90,7 +90,7 @@ describe("ChatWindow", () => {
   });
 
   it("explains a rate limit", async () => {
-    ask.mockImplementationOnce(async (_question, _chatId, { onError }) => onError(new chat.ChatError(429)));
+    ask.mockImplementationOnce(async (_request, { onError }) => onError(new chat.ChatError(429)));
     const user = userEvent.setup();
     render(<ChatWindow intro={intro} />);
     await user.type(screen.getByRole("textbox"), "Halo{Enter}");

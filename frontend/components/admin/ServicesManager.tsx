@@ -5,7 +5,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import type { ActionResult } from "@/lib/action-result";
-import { formatPriceRange } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import { applyFieldErrors } from "@/lib/form-errors";
 import { matchesSearch } from "@/lib/search";
 import type { Service } from "@/lib/types/admin";
@@ -25,7 +25,7 @@ import { StatusMessage } from "./ui/status-message";
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
 import { useOrderedList } from "./useOrderedList";
-import { UNSAVED_CHANGES_MESSAGE, useUnsavedChanges } from "./useUnsavedChanges";
+import { useUnsavedChanges } from "./useUnsavedChanges";
 
 type ServicesManagerProps = {
   initialServices: Service[];
@@ -46,6 +46,7 @@ export function ServicesManager({
   reorderService,
   toggleService,
 }: ServicesManagerProps) {
+  const { t, format } = useI18n();
   const list = useOrderedList(initialServices, reorderService);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<VisibilityFilter>("all");
@@ -57,7 +58,7 @@ export function ServicesManager({
   );
 
   const handleDelete = (service: Service) => {
-    if (!window.confirm(`Hapus layanan "${service.name}"?`)) return;
+    if (!window.confirm(t("content.services.confirmDelete", { name: service.name }))) return;
     list.run(() => deleteService({ id: service.id }), () => list.remove(service.id));
   };
 
@@ -90,31 +91,31 @@ export function ServicesManager({
     <div className="space-y-6">
       <StatusMessage status={list.status} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <SearchInput label="Cari layanan" value={query} onChange={setQuery} />
+        <SearchInput label={t("content.services.search")} value={query} onChange={setQuery} />
         <Select
-          aria-label="Filter status"
+          aria-label={t("content.services.filter")}
           value={filter}
           onChange={(event) => setFilter(event.target.value as VisibilityFilter)}
           className="sm:max-w-44"
         >
-          <option value="all">Semua status</option>
-          <option value="active">Aktif</option>
-          <option value="inactive">Nonaktif</option>
+          <option value="all">{t("content.services.allStatuses")}</option>
+          <option value="active">{t("content.services.active")}</option>
+          <option value="inactive">{t("content.services.inactive")}</option>
         </Select>
         <Button className="sm:ml-auto" onClick={() => setEditor({})}>
-          Tambah layanan
+          {t("content.services.add")}
         </Button>
       </div>
 
       {visible.length === 0 ? (
-        <EmptyState title={list.items.length > 0 ? "Tidak ada layanan yang cocok" : "Belum ada layanan"} />
+        <EmptyState title={list.items.length > 0 ? t("content.services.noMatch") : t("content.services.empty")} />
       ) : (
         <OrderedTable
           id="services"
           items={visible}
           allItems={list.items}
           itemName={(service) => service.name}
-          primaryHeader="Layanan"
+          primaryHeader={t("content.services.header")}
           primary={(service) => (
             <div className="space-y-1">
               <p className="break-words font-semibold text-foreground">{service.name}</p>
@@ -124,15 +125,15 @@ export function ServicesManager({
           )}
           columns={[
             {
-              header: "Harga",
+              header: t("content.services.price"),
               cell: (service) => (
                 <span className="text-muted-foreground">
-                  {formatPriceRange({ min: service.price_min, max: service.price_max, currency: service.currency })}
+                  {format.priceRange({ min: service.price_min, max: service.price_max, currency: service.currency })}
                 </span>
               ),
             },
             {
-              header: "Status",
+              header: t("content.services.status"),
               cell: (service) => (
                 <span className="inline-flex items-center gap-2">
                   <Switch
@@ -141,9 +142,9 @@ export function ServicesManager({
                       list.run(() => toggleService({ id: service.id, is_active: !service.is_active }), list.replace)
                     }
                     disabled={list.busy}
-                    aria-label={`Tampilkan ${service.name} ke publik`}
+                    aria-label={t("content.services.show", { name: service.name })}
                   />
-                  <span className="text-xs text-muted-foreground">{service.is_active ? "Aktif" : "Nonaktif"}</span>
+                  <span className="text-xs text-muted-foreground">{service.is_active ? t("content.services.active") : t("content.services.inactive")}</span>
                 </span>
               ),
             },
@@ -166,6 +167,7 @@ type ServiceEditorProps = {
 };
 
 function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps) {
+  const { t } = useI18n();
   const defaultValues = {
     name: service?.name ?? "",
     description: service?.description ?? "",
@@ -181,39 +183,39 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
     control,
     setError,
     formState: { errors, isDirty },
-  } = useForm<ServiceFormInput, unknown, ServiceFormValues>({ resolver: zodResolver(serviceSchema), defaultValues });
+  } = useForm<ServiceFormInput, unknown, ServiceFormValues>({ resolver: zodResolver(serviceSchema(t)), defaultValues });
   useUnsavedChanges(isDirty && !busy);
 
   const close = () => {
-    if (!isDirty || window.confirm(UNSAVED_CHANGES_MESSAGE)) onClose();
+    if (!isDirty || window.confirm(t("admin.save.leave"))) onClose();
   };
 
   return (
     <form
       noValidate
-      aria-label={service ? "Edit layanan" : "Layanan baru"}
+      aria-label={service ? t("content.services.edit") : t("content.services.new")}
       onSubmit={handleSubmit((values) =>
         onSubmit(values, (fieldErrors) => applyFieldErrors(setError, Object.keys(defaultValues), fieldErrors)),
       )}
     >
-      <Card title={service ? "Edit layanan" : "Layanan baru"}>
+      <Card title={service ? t("content.services.edit") : t("content.services.new")}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nama" required error={errors.name?.message}>
-            <Input placeholder="Contoh: Pembuatan website" {...register("name")} />
+          <Field label={t("content.services.name")} required error={errors.name?.message}>
+            <Input placeholder={t("content.services.nameExample")} {...register("name")} />
           </Field>
-          <Field label="Durasi" error={errors.duration_label?.message}>
-            <Input placeholder="Contoh: 3-6 minggu" {...register("duration_label")} />
+          <Field label={t("content.services.duration")} error={errors.duration_label?.message}>
+            <Input placeholder={t("content.services.durationExample")} {...register("duration_label")} />
           </Field>
           <Field
-            label="Deskripsi"
-            hint="Dipakai asisten AI untuk menjelaskan layanan ini."
+            label={t("content.services.description")}
+            hint={t("content.services.descriptionHint")}
             error={errors.description?.message}
             className="sm:col-span-2"
           >
             <Textarea {...register("description")} />
           </Field>
           {(["price_min", "price_max"] as const).map((name) => (
-            <Field key={name} label={name === "price_min" ? "Harga minimum" : "Harga maksimum"} error={errors[name]?.message}>
+            <Field key={name} label={name === "price_min" ? t("content.services.minPrice") : t("content.services.maxPrice")} error={errors[name]?.message}>
               <Controller
                 name={name}
                 control={control}
@@ -232,10 +234,10 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
               />
             </Field>
           ))}
-          <Field label="Mata uang" hint="Kode tiga huruf, misalnya IDR." error={errors.currency?.message}>
+          <Field label={t("content.services.currency")} hint={t("content.services.currencyHint")} error={errors.currency?.message}>
             <Input maxLength={3} {...register("currency")} />
           </Field>
-          <Field label="Tampilkan ke publik" inline className="self-center" error={errors.is_active?.message}>
+          <Field label={t("content.services.public")} inline className="self-center" error={errors.is_active?.message}>
             <Controller
               name="is_active"
               control={control}
@@ -251,7 +253,7 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
           </Field>
         </div>
       </Card>
-      <SaveBar dirty={isDirty} saving={busy} submitLabel="Simpan layanan" onDiscard={close} discardLabel="Kembali ke daftar" />
+      <SaveBar dirty={isDirty} saving={busy} submitLabel={t("content.services.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
     </form>
   );
 }

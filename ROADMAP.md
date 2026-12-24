@@ -44,9 +44,9 @@ v2.0.0 is tracked item by item in
 
 ### v1.7.0 - Internationalization (i18n)
 *Focus: Broadening the platform's reach to global users.*
-- [ ] Integrate an i18n framework for all UI strings.
-- [ ] Support multi-language prompt templates.
-- [ ] Implement locale-aware date, time, and number formatting.
+- [x] Integrate an i18n framework for all UI strings.
+- [x] Support multi-language prompt templates.
+- [x] Implement locale-aware date, time, and number formatting.
 
 ### v2.0.0 - Multi-Tenant & Scale
 *Focus: Transitioning to a scalable SaaS architecture.*

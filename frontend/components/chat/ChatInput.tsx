@@ -3,26 +3,12 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { SendHorizontal } from "lucide-react";
 
+import { useI18n } from "@/lib/i18n/client";
+
 /** The API rejects longer questions. */
 const MAX_LENGTH = 2000;
 
-const SHORTCUTS = [
-  {
-    label: "/harga",
-    description: "Lihat struktur paket dan kisaran biaya",
-    value: "Bisakah jelaskan paket harga layanan Anda?",
-  },
-  {
-    label: "/konsultasi",
-    description: "Tanya proses konsultasi awal",
-    value: "Bagaimana proses konsultasi awal jika saya ingin mulai?",
-  },
-  {
-    label: "/durasi",
-    description: "Estimasi durasi pengerjaan proyek",
-    value: "Berapa estimasi durasi untuk proyek standar?",
-  },
-];
+const SHORTCUTS = ["price", "consultation", "duration"] as const;
 
 type ChatInputProps = {
   onSend: (message: string) => Promise<void> | void;
@@ -31,6 +17,7 @@ type ChatInputProps = {
 };
 
 export function ChatInput({ onSend, answering = false }: ChatInputProps) {
+  const { t } = useI18n();
   const [message, setMessage] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -111,21 +98,21 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           className="absolute inset-x-0 bottom-full z-30 mb-2 space-y-2 rounded-2xl border border-border bg-popover p-4 shadow-xl"
         >
           <p id="chat-shortcuts" className="text-xs font-semibold text-muted-foreground">
-            Perintah cepat
+            {t("chat.shortcuts.title")}
           </p>
           <ul ref={menuRef} aria-labelledby="chat-shortcuts" className="space-y-2">
             {SHORTCUTS.map((shortcut) => (
-              <li key={shortcut.label}>
+              <li key={shortcut}>
                 <button
                   type="button"
                   onClick={() => {
-                    setMessage(shortcut.value);
+                    setMessage(t(`chat.shortcuts.${shortcut}.question`));
                     closeShortcuts();
                   }}
                   className="flex w-full flex-col gap-0.5 rounded-xl border border-border px-4 py-2.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span className="text-sm font-semibold">{shortcut.label}</span>
-                  <span className="text-xs text-muted-foreground">{shortcut.description}</span>
+                  <span className="text-sm font-semibold">{t(`chat.shortcuts.${shortcut}.label`)}</span>
+                  <span className="text-xs text-muted-foreground">{t(`chat.shortcuts.${shortcut}.description`)}</span>
                 </button>
               </li>
             ))}
@@ -144,8 +131,8 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           onKeyDown={handleInputKeyDown}
-          aria-label="Pertanyaan Anda"
-          placeholder="Tanyakan layanan, harga, …"
+          aria-label={t("chat.input.label")}
+          placeholder={t("chat.input.placeholder")}
           rows={1}
           maxLength={MAX_LENGTH}
           enterKeyHint="send"
@@ -158,11 +145,11 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           className="btn-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
         >
           <SendHorizontal className="h-4 w-4" aria-hidden="true" />
-          {busy ? "Menjawab…" : "Kirim"}
+          {busy ? t("chat.input.answering") : t("chat.input.send")}
         </button>
       </form>
       <p className="mt-2 hidden px-4 text-xs text-muted-foreground sm:block">
-        Ketik / untuk perintah cepat, Shift+Enter untuk baris baru.
+        {t("chat.input.hint")}
       </p>
     </div>
   );

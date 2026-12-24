@@ -1,0 +1,73 @@
+{
+  "title": "tany.ai · A chat assistant for future clients",
+  "description": "An AI assistant that answers questions about services, prices and past work.",
+  "defaultBio": "Ask about services, prices and past projects. The AI assistant answers from data that the owner of this site maintains.",
+  "card": {
+    "alt": "Digital business card with an AI chat assistant",
+    "tagline": "Ask about services, prices and past work in the chat"
+  },
+  "nav": {
+    "main": "Main navigation",
+    "footer": "Footer navigation",
+    "chat": "Chat",
+    "services": "Services",
+    "portfolio": "Portfolio",
+    "contact": "Contact",
+    "contactButton": "Get in touch"
+  },
+  "hero": {
+    "photo": "Photo of {name}",
+    "startChat": "Start chatting",
+    "sendMessage": "Send a message",
+    "highlight": "Featured project"
+  },
+  "duration": "Duration: {duration}",
+  "chat": {
+    "eyebrow": "AI assistant",
+    "title": "Ask anything in the chat",
+    "description": "Ask about services, estimated prices or similar projects. The answers come from the data on this site.",
+    "notice": "Answers are written by AI and can be wrong; confirm prices and dates in person. Conversations are stored so you can continue them, and you can delete them from the history.",
+    "updated": "Profile updated {date}."
+  },
+  "services": {
+    "title": "How I can help",
+    "description": "Every service comes with an estimated duration and price, so they are easy to compare."
+  },
+  "portfolio": {
+    "title": "Projects I have worked on",
+    "description": "Some examples, with the technology behind them.",
+    "featured": "Featured",
+    "technology": "Technology:",
+    "view": "View project"
+  },
+  "contact": {
+    "title": "Tell me what you need",
+    "description": "Send a short message and you will get an email about the next steps.",
+    "direct": "Prefer to talk directly?",
+    "name": "Name",
+    "email": "Email",
+    "message": "Message",
+    "messageHint": "Describe what you need, by when, and your budget.",
+    "send": "Send message",
+    "sending": "Sending…",
+    "sent": "Thank you! Your message has arrived and will be answered soon.",
+    "failed": "The message was not sent. Check your connection, then try again."
+  },
+  "footer": {
+    "explore": "Explore",
+    "contact": "Contact",
+    "whatsApp": "on WhatsApp (opens in a new tab)",
+    "credit": "Chat assistant by tany.ai"
+  },
+  "intro": {
+    "greetingNamed": "Hello! I am the AI assistant of {name}.",
+    "greeting": "Hello! I am the AI assistant of this site.",
+    "topics": "Ask me anything about {topics}.",
+    "help": "How can I help?",
+    "project": "One of the projects: {title}.",
+    "askPrice": "What do the services cost?",
+    "askDuration": "How long does it take?",
+    "askProjects": "Which projects have you done?",
+    "askAbout": "Tell me about {name}"
+  }
+}

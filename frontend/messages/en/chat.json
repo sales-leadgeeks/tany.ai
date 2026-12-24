@@ -1,0 +1,53 @@
+{
+  "you": "You",
+  "assistant": "Assistant",
+  "typing": "The assistant is typing…",
+  "answered": "The assistant answered: {answer}",
+  "conversation": "Conversation",
+  "history": "Conversation history",
+  "historyShort": "History",
+  "closeHistory": "Close history",
+  "new": "New conversation",
+  "noHistory": "No conversations yet.",
+  "untitled": "Untitled conversation",
+  "delete": "Delete conversation {title}",
+  "confirmDelete": "Delete the conversation \"{title}\" and all its messages?",
+  "copy": "Copy",
+  "copied": "Copied",
+  "copyFailed": "Could not copy",
+  "copyWhat": "answer",
+  "input": {
+    "label": "Your question",
+    "placeholder": "Ask about services, prices, …",
+    "send": "Send",
+    "answering": "Answering…",
+    "hint": "Type / for quick questions, Shift+Enter for a new line."
+  },
+  "shortcuts": {
+    "title": "Quick questions",
+    "price": {
+      "label": "/price",
+      "description": "See the packages and what they cost",
+      "question": "Could you explain your packages and prices?"
+    },
+    "consultation": {
+      "label": "/consultation",
+      "description": "Ask how a first consultation works",
+      "question": "How does the first consultation work if I want to start?"
+    },
+    "duration": {
+      "label": "/duration",
+      "description": "Estimated duration of a project",
+      "question": "How long does a typical project take?"
+    }
+  },
+  "error": {
+    "tooMany": "Too many questions in a short time. Wait a moment, then try again.",
+    "busy": "The assistant is busy right now. Try again in a moment.",
+    "failed": "Sorry, something went wrong with your question.",
+    "offline": "The connection was lost before the answer was complete.",
+    "open": "That conversation cannot be opened. Try again later.",
+    "delete": "The conversation was not deleted. Try again later.",
+    "fallback": "The AI service has a problem, so this answer may be incomplete."
+  }
+}

@@ -10,27 +10,26 @@ import { aiSettingsSchema, aiTestSchema, type AISettingsFormInput, type AITestIn
 
 // The embedding model decides whether personalization needs new data.
 const revalidate = ["/admin/ai", "/admin/personalization"];
-const INVALID = "Periksa kembali data yang diisi.";
 
 export async function saveAISettingsAction(values: AISettingsFormInput): Promise<ActionResult<AIOverview>> {
-  return runValidatedAction(aiSettingsSchema, values, INVALID, updateAISettings, {
+  return runValidatedAction(aiSettingsSchema, values, updateAISettings, {
     revalidate,
-    fallback: "Pengaturan AI gagal disimpan.",
-    message: "Pengaturan AI tersimpan dan langsung berlaku.",
+    fallback: "insights.ai.saveFailed",
+    message: "insights.ai.saved",
   });
 }
 
 export async function resetAISettingsAction(): Promise<ActionResult<AIOverview>> {
   return runAction(resetAISettings, {
     revalidate,
-    fallback: "Pengaturan AI gagal dikembalikan.",
-    message: "Pengaturan dari server berlaku lagi.",
+    fallback: "insights.ai.restoreFailed",
+    message: "insights.ai.restored",
   });
 }
 
 export async function testAIModelAction(values: AITestInput): Promise<ActionResult<AITestResult>> {
-  return runValidatedAction(aiTestSchema, values, INVALID, ({ prompt, chat }) => testAIModel(prompt, chat), {
-    fallback: "Uji coba gagal.",
-    describe: (error) => (isApiError(error) && error.status === 502 ? describeProviderFailure(error.details) : null),
+  return runValidatedAction(aiTestSchema, values, ({ prompt, chat }) => testAIModel(prompt, chat), {
+    fallback: "insights.ai.testFailed",
+    describe: (t, error) => (isApiError(error) && error.status === 502 ? describeProviderFailure(t, error.details) : null),
   });
 }

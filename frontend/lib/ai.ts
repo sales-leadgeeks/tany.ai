@@ -1,63 +1,63 @@
+import type { MessageKey, Translate } from "./i18n/translator";
 import type { AIEffort } from "./types/admin";
 
-const PROVIDER_LABELS: Record<string, string> = {
+const PROVIDER_NAMES: Record<string, string> = {
   gemini: "Google Gemini",
   openai: "OpenAI",
   anthropic: "Anthropic",
   ollama: "Ollama",
   leapcell: "Leapcell",
-  mock: "Mock (jawaban contoh)",
 };
 
-export function providerLabel(name: string): string {
-  return PROVIDER_LABELS[name] ?? name;
+export function providerLabel(t: Translate, name: string): string {
+  return name === "mock" ? t("insights.ai.mock") : (PROVIDER_NAMES[name] ?? name);
 }
 
 /** Colours belong to a provider, so a filter never repaints the others. */
 export function providerColor(name: string): string {
-  const slot = Object.keys(PROVIDER_LABELS).indexOf(name);
+  const slot = Object.keys(PROVIDER_NAMES).indexOf(name);
   return `var(--chart-${slot === -1 || slot > 4 ? 5 : slot + 1})`;
 }
 
-export const EFFORT_LABELS: Record<AIEffort, string> = {
-  "": "Bawaan model",
-  none: "Tanpa penalaran",
-  low: "Rendah (lebih cepat)",
-  medium: "Sedang",
-  high: "Tinggi (lebih teliti)",
+export const EFFORT_LABELS: Record<AIEffort, MessageKey> = {
+  "": "insights.ai.effort.default",
+  none: "insights.ai.effort.none",
+  low: "insights.ai.effort.low",
+  medium: "insights.ai.effort.medium",
+  high: "insights.ai.effort.high",
 };
 
 /** What happens to the temperature depends on the provider. */
-export function temperatureHint(provider: string): string {
+export function temperatureHint(provider: string): MessageKey {
   switch (provider) {
     case "anthropic":
-      return "Tidak didukung Anthropic, jadi diabaikan.";
     case "openai":
-      return "OpenAI hanya memakainya kalau penalaran dimatikan.";
     case "gemini":
-      return "Kosongkan untuk bawaan. Model Gemini terbaru mengabaikannya.";
+      return `insights.ai.temperature.${provider}`;
     default:
-      return "0 paling konsisten, 2 paling bervariasi. Kosongkan untuk bawaan.";
+      return "insights.ai.temperature.default";
   }
 }
 
 type FailureDetails = { reason?: unknown; status?: unknown; message?: unknown };
 
 /** Explains why a test failed, from the details of the API's 502 response. */
-export function describeProviderFailure(details: unknown): string {
+export function describeProviderFailure(t: Translate, details: unknown): string {
   const { reason, status, message } = (details ?? {}) as FailureDetails;
-  const quote = typeof message === "string" && message ? ` Pesan penyedia: "${message}"` : "";
-  if (status === 401 || status === 403) return `API key ditolak.${quote}`;
-  if (status === 404) return `Model tidak ditemukan.${quote}`;
-  if (status === 429) return `Kuota habis atau terlalu banyak permintaan.${quote}`;
-  if (typeof status === "number" && status >= 500) return `Penyedia sedang bermasalah (HTTP ${status}).${quote}`;
-  if (typeof status === "number" && status > 0) return `Permintaan ditolak (HTTP ${status}).${quote}`;
-  if (quote) return `Penyedia melaporkan kesalahan.${quote}`;
-  if (typeof reason === "string") {
-    if (reason.includes("empty answer")) return "Model tidak menulis jawaban. Coba naikkan batas token.";
-    if (reason.includes("refused to answer")) return "Penyedia menolak menjawab pertanyaan ini.";
-    if (reason.includes("context window")) return "Pertanyaan terlalu panjang untuk model ini.";
-    if (reason.includes("deadline exceeded")) return "Penyedia tidak menjawab tepat waktu.";
-  }
-  return "Penyedia tidak bisa dihubungi. Periksa alamat dan koneksi server.";
+  const cause = typeof reason === "string" ? reason : "";
+  const values = { status: Number(status) };
+  const explain = (): string => {
+    if (status === 401 || status === 403) return t("insights.ai.failure.key");
+    if (status === 404) return t("insights.ai.failure.model");
+    if (status === 429) return t("insights.ai.failure.quota");
+    if (values.status >= 500) return t("insights.ai.failure.server", values);
+    if (values.status > 0) return t("insights.ai.failure.rejected", values);
+    if (message) return t("insights.ai.failure.reported");
+    if (cause.includes("empty answer")) return t("insights.ai.failure.empty");
+    if (cause.includes("refused to answer")) return t("insights.ai.failure.refused");
+    if (cause.includes("context window")) return t("insights.ai.failure.tooLong");
+    if (cause.includes("deadline exceeded")) return t("insights.ai.failure.timeout");
+    return t("insights.ai.failure.unreachable");
+  };
+  return typeof message === "string" && message ? `${explain()} ${t("insights.ai.failure.quote", { message })}` : explain();
 }

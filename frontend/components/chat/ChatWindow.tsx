@@ -16,6 +16,8 @@ import {
   toChatMessages,
 } from "@/lib/chat";
 import type { ChatIntro } from "@/lib/chat-intro";
+import { useI18n } from "@/lib/i18n/client";
+import type { MessageKey } from "@/lib/i18n/translator";
 import { hasVisitorToken } from "@/lib/visitor";
 import { STATUS_TONES } from "@/components/admin/ui/status-message";
 
@@ -51,20 +53,21 @@ function lastSession(): string | null {
   }
 }
 
-function describeFailure(error: Error): string {
+function describeFailure(error: Error): MessageKey {
   if (error instanceof ChatError && error.status === 429) {
-    return "Terlalu banyak pertanyaan dalam waktu singkat. Tunggu sebentar, lalu coba lagi.";
+    return "chat.error.tooMany";
   }
   if (error instanceof ChatError && error.status === 503) {
-    return "Asisten sedang melayani banyak pertanyaan. Coba lagi sebentar lagi.";
+    return "chat.error.busy";
   }
   if (error instanceof ChatError) {
-    return "Maaf, terjadi kendala saat memproses pertanyaan Anda.";
+    return "chat.error.failed";
   }
-  return "Koneksi terputus sebelum jawaban selesai.";
+  return "chat.error.offline";
 }
 
 export function ChatWindow({ intro }: { intro: ChatIntro }) {
+  const { t, locale } = useI18n();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isAnswering, setIsAnswering] = useState(false);
   const [chatId, setChatId] = useState<string | null>(null);
@@ -132,12 +135,11 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
     stickToBottomRef.current = true;
     setNotice(null);
     setIsAnswering(true);
-    setAnnouncement("Asisten sedang mengetik…");
+    setAnnouncement(t("chat.typing"));
     setMessages((current) => [...current.filter((item) => !replacedIds.includes(item.id)), asked, answer]);
 
     await askAssistantStream(
-      question,
-      chatId,
+      { question, chatId, locale },
       {
         onDelta: (text) => {
           content += text;
@@ -145,14 +147,14 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
         },
         onComplete: (result) => {
           updateAnswer({ streaming: false });
-          setAnnouncement(`Jawaban asisten: ${content}`);
+          setAnnouncement(t("chat.answered", { answer: content }));
           setChatId(result.chatId);
           rememberSession(result.chatId);
           refreshSessions();
           if (result.fallback) {
             setNotice({
               tone: "warning",
-              text: "Layanan AI sedang terganggu, jadi jawaban ini mungkin tidak lengkap.",
+              text: t("chat.error.fallback"),
               retry: { question, messageIds: [asked.id, answer.id] },
             });
           }
@@ -163,7 +165,7 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
           setAnnouncement("");
           setNotice({
             tone: "error",
-            text: describeFailure(error),
+            text: t(describeFailure(error)),
             retry: { question, messageIds: [asked.id, answer.id] },
           });
         },
@@ -203,19 +205,19 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
       setMessages(toChatMessages(history));
       rememberSession(id);
     } catch {
-      if (!signal.aborted) setNotice({ tone: "error", text: "Percakapan itu tidak dapat dibuka. Coba lagi nanti." });
+      if (!signal.aborted) setNotice({ tone: "error", text: t("chat.error.open") });
     }
   };
 
   const removeSession = async (session: ChatSession) => {
-    if (!window.confirm(`Hapus percakapan "${session.title}" beserta semua pesannya?`)) return;
+    if (!window.confirm(t("chat.confirmDelete", { title: session.title }))) return;
     try {
       await deleteSession(session.id);
       setSessions((current) => current.filter((item) => item.id !== session.id));
       if (session.id === chatId) startNewChat();
     } catch {
       drawerRef.current?.close();
-      setNotice({ tone: "error", text: "Percakapan gagal dihapus. Coba lagi nanti." });
+      setNotice({ tone: "error", text: t("chat.error.delete") });
     }
   };
 
@@ -232,13 +234,13 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
 
   return (
     <div className="flex h-full w-full min-w-0 gap-6">
-      <aside aria-label="Riwayat percakapan" className="hidden w-64 shrink-0 flex-col gap-3 md:flex">
+      <aside aria-label={t("chat.history")} className="hidden w-64 shrink-0 flex-col gap-3 md:flex">
         {sessionList}
       </aside>
 
       <dialog
         ref={drawerRef}
-        aria-label="Riwayat percakapan"
+        aria-label={t("chat.history")}
         onClick={(event) => {
           // A click on the backdrop targets the dialog itself.
           if (event.target === event.currentTarget) event.currentTarget.close();
@@ -247,11 +249,11 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
       >
         <div className="flex h-full flex-col gap-3 p-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold">Riwayat percakapan</p>
+            <p className="text-sm font-semibold">{t("chat.history")}</p>
             <button
               type="button"
               onClick={() => drawerRef.current?.close()}
-              aria-label="Tutup riwayat"
+              aria-label={t("chat.closeHistory")}
               className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <X className="h-5 w-5" aria-hidden="true" />
@@ -268,7 +270,7 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
           className="inline-flex min-h-11 items-center gap-2 self-start rounded-xl border border-border px-3 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
         >
           <History className="h-4 w-4" aria-hidden="true" />
-          Riwayat
+          {t("chat.historyShort")}
         </button>
 
         <div
@@ -278,7 +280,7 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
             stickToBottomRef.current = scrollHeight - scrollTop - clientHeight < STICKY_DISTANCE;
           }}
           role="region"
-          aria-label="Isi percakapan"
+          aria-label={t("chat.conversation")}
           tabIndex={0}
           className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain rounded-3xl border border-border bg-background/60 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
         >
@@ -320,7 +322,7 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
                   onClick={() => sendFromButton(retry.question, retry.messageIds)}
                   className="min-h-9 rounded-lg border border-current px-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
                 >
-                  Coba lagi
+                  {t("common.retry")}
                 </button>
               ) : null}
             </div>

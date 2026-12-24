@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 
 import { findNavItem } from "@/lib/admin-nav";
+import { useI18n } from "@/lib/i18n/client";
 
 import { ThemeToggle } from "../ThemeToggle";
 import { LogoutButton } from "./LogoutButton";
@@ -17,7 +18,8 @@ type AdminHeaderProps = {
 };
 
 export function AdminHeader({ email }: AdminHeaderProps) {
-  const { label, description } = findNavItem(usePathname());
+  const { t } = useI18n();
+  const { id } = findNavItem(usePathname());
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeMobileMenu = useCallback(() => setShowMobileMenu(false), []);
@@ -31,14 +33,14 @@ export function AdminHeader({ email }: AdminHeaderProps) {
           variant="ghost"
           size="sm"
           className="shrink-0 lg:hidden"
-          aria-label="Buka navigasi"
+          aria-label={t("admin.menu.open")}
           onClick={() => setShowMobileMenu(true)}
         >
           <Menu aria-hidden="true" className="h-5 w-5" />
         </Button>
         <div>
-          <h1 className="text-lg font-semibold text-foreground">{label}</h1>
-          <p className="text-sm text-muted-foreground">{description}</p>
+          <h1 className="text-lg font-semibold text-foreground">{t(`admin.nav.${id}.label`)}</h1>
+          <p className="text-sm text-muted-foreground">{t(`admin.nav.${id}.description`)}</p>
         </div>
       </div>
 
@@ -67,6 +69,7 @@ type MobileDrawerProps = {
 };
 
 function MobileDrawer({ email, triggerRef, onClose }: MobileDrawerProps) {
+  const { t } = useI18n();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -123,21 +126,21 @@ function MobileDrawer({ email, triggerRef, onClose }: MobileDrawerProps) {
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Navigasi admin"
+        aria-label={t("admin.menu.drawer")}
         onKeyDown={handleTrap}
         className="fixed inset-y-0 left-0 z-50 h-dvh w-72 max-w-[85vw] overflow-y-auto border-r border-border bg-card p-6 text-card-foreground shadow-xl lg:hidden"
       >
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs uppercase tracking-[0.25em] text-link">tany.ai</p>
-            <p className="font-semibold">Panel Admin</p>
+            <p className="font-semibold">{t("admin.panel")}</p>
           </div>
           <Button
             ref={closeRef}
             type="button"
             variant="ghost"
             size="sm"
-            aria-label="Tutup navigasi"
+            aria-label={t("admin.menu.close")}
             onClick={onClose}
           >
             <X aria-hidden="true" className="h-5 w-5" />

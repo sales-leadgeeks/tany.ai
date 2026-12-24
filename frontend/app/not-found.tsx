@@ -2,19 +2,22 @@ import type { Metadata } from "next";
 
 import { ButtonLink } from "@/components/admin/ui/button";
 import { StandalonePage } from "@/components/StandalonePage";
+import { homePath } from "@/lib/i18n/config";
+import { getI18n } from "@/lib/i18n/server";
 
-export const metadata: Metadata = {
-  title: "Halaman tidak ditemukan · tany.ai",
-  description: "Halaman yang Anda cari tidak ada atau sudah dipindahkan.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: `${t("common.notFound.title")} · tany.ai`, description: t("common.notFound.description") };
+}
 
-export default function NotFound() {
+export default async function NotFound() {
+  const { t, locale } = await getI18n();
   return (
     <StandalonePage
       code="404"
-      title="Halaman tidak ditemukan"
-      description="Halaman yang Anda cari tidak ada atau sudah dipindahkan. Periksa kembali alamatnya atau kembali ke beranda."
-      actions={<ButtonLink href="/">Kembali ke beranda</ButtonLink>}
+      title={t("common.notFound.title")}
+      description={t("common.notFound.description")}
+      actions={<ButtonLink href={homePath(locale)}>{t("common.home")}</ButtonLink>}
     />
   );
 }

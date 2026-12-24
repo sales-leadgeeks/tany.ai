@@ -6,6 +6,8 @@ import { Download } from "lucide-react";
 import { buttonClass } from "./ui/button";
 import { UrlSearchInput } from "./UrlSearchInput";
 
+import { useI18n } from "@/lib/i18n/client";
+
 type ListToolbarProps = {
   searchLabel: string;
   query: string;
@@ -16,6 +18,7 @@ type ListToolbarProps = {
 };
 
 export function ListToolbar({ searchLabel, query, onSearch, exportKind, children }: ListToolbarProps) {
+  const { t } = useI18n();
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
       <UrlSearchInput label={searchLabel} initialValue={query} onSearch={onSearch} />
@@ -27,7 +30,7 @@ export function ListToolbar({ searchLabel, query, onSearch, exportKind, children
           download
           className={buttonClass({ variant: "secondary", className: "sm:ml-auto" })}
         >
-          <Download aria-hidden="true" className="h-4 w-4" /> Unduh CSV
+          <Download aria-hidden="true" className="h-4 w-4" /> {t("admin.exportCsv")}
         </a>
       ) : null}
     </div>

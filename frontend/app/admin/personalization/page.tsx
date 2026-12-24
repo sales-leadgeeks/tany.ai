@@ -1,6 +1,6 @@
 import { PersonalizationPanel } from "@/components/admin/PersonalizationPanel";
 import { fetchPersonalizationSummary } from "@/lib/admin-api";
-import { adminMetadata } from "@/lib/admin-nav";
+import { adminMetadata } from "@/lib/admin-metadata";
 
 import { getJobStatusAction } from "../integrations/actions";
 import {
@@ -9,7 +9,7 @@ import {
   updatePersonalizationWeightAction,
 } from "./actions";
 
-export const metadata = adminMetadata("/admin/personalization");
+export const generateMetadata = adminMetadata("/admin/personalization");
 
 export default async function PersonalizationPage() {
   return (

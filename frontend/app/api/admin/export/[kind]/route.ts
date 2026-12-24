@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { adminRequest } from "@/lib/admin-client";
+import { getI18n } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ error: { message: "unknown export" } }, { status: 404 });
   }
 
+  const { t } = await getI18n();
   const query = request.nextUrl.searchParams.get("q");
   let upstream: Response;
   try {
@@ -23,11 +25,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       headers: { Accept: "text/csv" },
     });
   } catch {
-    return new NextResponse("Ekspor gagal: server tidak dapat dijangkau.", { status: 502 });
+    return new NextResponse(t("admin.export.unreachable"), { status: 502 });
   }
   if (!upstream.ok) {
     return new NextResponse(
-      upstream.status === 401 ? "Sesi berakhir. Masuk lagi, lalu ulangi ekspor." : "Ekspor gagal. Coba lagi sebentar lagi.",
+      upstream.status === 401 ? t("admin.export.ended") : t("admin.export.failed"),
       { status: upstream.status, headers: { "Content-Type": "text/plain; charset=utf-8" } },
     );
   }

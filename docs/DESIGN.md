@@ -74,7 +74,7 @@ A Server Component that loads the knowledge base. Only the chat, the contact for
 the theme button and the pointer effects ship JavaScript. Sections without data
 are left out.
 
-1. **Header** — name, links to the sections, theme button and a contact button.
+1. **Header** — name, links to the sections, language switch, theme button and a contact button.
 2. **Hero** — name, title, bio, location and the first featured project.
 3. **Chat** ([`ChatWindow`](../frontend/components/chat/ChatWindow.tsx)):
    - greeting and example questions built from the knowledge base;
@@ -84,6 +84,15 @@ are left out.
 4. **Services** and **portfolio** — cards with duration, price and technology.
 5. **Contact** — a form that creates a lead, plus email and WhatsApp buttons.
 6. **Footer** — the same links and contact details.
+
+### Languages
+
+Indonesian at `/`, English at `/en`, with a switch in the header. The login page
+and the admin panel remember the choice in a cookie. What the owner writes is
+shown as written. See [ADR-017](ADR/017-internationalization.md).
+
+- English text is often a third shorter or longer. Never fix a width to one language.
+- Do not build a sentence from parts; use one message with placeholders.
 
 ### Visual effects
 
@@ -192,7 +201,7 @@ Long-running operations (reindex, sync) return a `jobId`. The UI polls `GET /api
 ## 8. Accessibility
 
 The Playwright suite runs axe on every route in four variants (desktop and phone,
-light and dark) and fails on any serious or critical problem.
+light and dark), and in English in two of them. It fails on any serious or critical problem.
 
 | Area | Implementation |
 |---|---|

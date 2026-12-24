@@ -1,10 +1,10 @@
 import { AISettingsForm } from "@/components/admin/AISettingsForm";
 import { fetchAIOverview } from "@/lib/admin-api";
-import { adminMetadata } from "@/lib/admin-nav";
+import { adminMetadata } from "@/lib/admin-metadata";
 
 import { resetAISettingsAction, saveAISettingsAction, testAIModelAction } from "./actions";
 
-export const metadata = adminMetadata("/admin/ai");
+export const generateMetadata = adminMetadata("/admin/ai");
 
 export default async function AISettingsPage() {
   return (

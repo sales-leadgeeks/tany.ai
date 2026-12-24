@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 
 import { providerColor, providerLabel } from "@/lib/ai";
-import { formatDay, formatNumber, formatPercent, formatUsd } from "@/lib/format";
+import type { I18n } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n/client";
 import type { AIUsageSummary, AIUsageTotals } from "@/lib/types/admin";
 
 import { ButtonLink } from "../ui/button";
@@ -11,15 +12,15 @@ import { Card } from "../ui/card";
 import { CELL, ChartCard, HEAD, Metric, NO_DATA, TableFrame, TimeSeriesChart } from "./parts";
 import { buildCostSeries, type CostPoint } from "./utils";
 
-const TASK_LABELS = { chat: "Chat", embedding: "Personalisasi", test: "Uji coba" };
-
-function formatCost({ costUsd, unpriced, calls }: AIUsageTotals): string {
-  if (unpriced === calls && calls > 0) return "Harga tidak diketahui";
-  return unpriced > 0 ? `≥ ${formatUsd(costUsd)}` : formatUsd(costUsd);
+function formatCost({ t, format }: I18n, { costUsd, unpriced, calls }: AIUsageTotals): string {
+  if (unpriced === calls && calls > 0) return t("insights.usage.unknown");
+  return unpriced > 0 ? `≥ ${format.usd(costUsd)}` : format.usd(costUsd);
 }
 
 /** What the AI providers were used for and what it probably cost. */
 export function UsageSection({ usage, from, to }: { usage: AIUsageSummary; from: string; to: string }) {
+  const i18n = useI18n();
+  const { t, format } = i18n;
   const { totals, models } = usage;
   const { providers, points } = useMemo(() => buildCostSeries(usage, from, to), [usage, from, to]);
   // Free providers would only add an empty entry to the legend.
@@ -32,63 +33,62 @@ export function UsageSection({ usage, from, to }: { usage: AIUsageSummary; from:
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h2 id="ai-usage" className="text-lg font-semibold text-foreground">
-            Token dan biaya AI
+            {t("insights.usage.title")}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Perkiraan dari harga resmi tiap model, tanpa diskon dan kuota gratis. Tagihan dari penyedia yang berlaku. Tetap dicatat
-            walaupun analitik nonaktif.
+            {t("insights.usage.description")}
           </p>
         </div>
         <ButtonLink href="/admin/ai" variant="secondary" size="sm">
-          Ganti model
+          {t("insights.usage.change")}
         </ButtonLink>
       </div>
 
       <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric
-          label="Perkiraan biaya"
-          value={formatCost(totals)}
-          detail={totals.unpriced > 0 ? `${formatNumber(totals.unpriced)} panggilan tanpa harga yang diketahui` : undefined}
+          label={t("insights.usage.cost")}
+          value={formatCost(i18n, totals)}
+          detail={totals.unpriced > 0 ? t("insights.usage.unpriced", { count: totals.unpriced }) : undefined}
         />
         <Metric
-          label="Panggilan"
-          value={formatNumber(totals.calls)}
-          detail={totals.calls > 0 ? `${formatNumber(totals.failed)} gagal (${formatPercent(totals.failed / totals.calls)})` : undefined}
+          label={t("insights.usage.calls")}
+          value={format.number(totals.calls)}
+          detail={totals.calls > 0 ? t("insights.usage.failedShare", { count: format.number(totals.failed), share: format.percent(totals.failed / totals.calls) }) : undefined}
         />
         <Metric
-          label="Token masuk"
-          value={formatNumber(input)}
-          detail={input > 0 ? `${formatPercent(totals.cachedTokens / input)} dari cache penyedia` : undefined}
+          label={t("insights.usage.input")}
+          value={format.number(input)}
+          detail={input > 0 ? t("insights.usage.cached", { share: format.percent(totals.cachedTokens / input) }) : undefined}
         />
         <Metric
-          label="Token keluar"
-          value={formatNumber(output)}
-          detail={output > 0 ? `${formatPercent(totals.thoughtTokens / output)} untuk bernalar` : undefined}
+          label={t("insights.usage.output")}
+          value={format.number(output)}
+          detail={output > 0 ? t("insights.usage.reasoning", { share: format.percent(totals.thoughtTokens / output) }) : undefined}
         />
       </dl>
 
-      <ChartCard title="Perkiraan biaya per hari" empty={charged.length === 0}>
+      <ChartCard title={t("insights.usage.perDay")} empty={charged.length === 0}>
         <TimeSeriesChart
           data={points}
           series={charged.map((provider) => ({
             dataKey: `costs.${provider}`,
-            name: providerLabel(provider),
+            name: providerLabel(t, provider),
             color: providerColor(provider),
           }))}
           kind="bar"
-          formatValue={formatUsd}
+          formatValue={format.usd}
         />
       </ChartCard>
       <DailyCosts points={points} providers={providers} />
 
-      <Card title="Per model">
+      <Card title={t("insights.usage.perModel")}>
         {models.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Belum ada panggilan pada rentang ini.</p>
+          <p className="text-sm text-muted-foreground">{t("insights.usage.none")}</p>
         ) : (
-          <TableFrame label="Pemakaian per model">
+          <TableFrame label={t("insights.usage.perModelTable")}>
             <thead>
               <tr>
-                {["Model", "Untuk", "Panggilan", "Gagal", "Token masuk", "Token keluar", "Perkiraan biaya"].map((header) => (
+                {[t("insights.usage.model"), t("insights.usage.task"), t("insights.usage.calls"), t("insights.usage.failed"), t("insights.usage.input"), t("insights.usage.output"), t("insights.usage.cost")].map((header) => (
                   <th key={header} scope="col" className={HEAD}>
                     {header}
                   </th>
@@ -100,14 +100,14 @@ export function UsageSection({ usage, from, to }: { usage: AIUsageSummary; from:
                 <tr key={`${row.provider}/${row.model}/${row.task}`}>
                   <th scope="row" className={`${CELL} text-left font-medium`}>
                     {row.model}
-                    <span className="block text-xs font-normal text-muted-foreground">{providerLabel(row.provider)}</span>
+                    <span className="block text-xs font-normal text-muted-foreground">{providerLabel(t, row.provider)}</span>
                   </th>
-                  <td className={CELL}>{TASK_LABELS[row.task]}</td>
-                  <td className={CELL}>{formatNumber(row.calls)}</td>
-                  <td className={CELL}>{formatNumber(row.failed)}</td>
-                  <td className={CELL}>{formatNumber(row.promptTokens)}</td>
-                  <td className={CELL}>{formatNumber(row.completionTokens + row.thoughtTokens)}</td>
-                  <td className={`${CELL} whitespace-nowrap`}>{formatCost(row)}</td>
+                  <td className={CELL}>{t(`insights.usage.tasks.${row.task}`)}</td>
+                  <td className={CELL}>{format.number(row.calls)}</td>
+                  <td className={CELL}>{format.number(row.failed)}</td>
+                  <td className={CELL}>{format.number(row.promptTokens)}</td>
+                  <td className={CELL}>{format.number(row.completionTokens + row.thoughtTokens)}</td>
+                  <td className={`${CELL} whitespace-nowrap`}>{formatCost(i18n, row)}</td>
                 </tr>
               ))}
             </tbody>
@@ -120,15 +120,16 @@ export function UsageSection({ usage, from, to }: { usage: AIUsageSummary; from:
 
 /** The numbers behind the chart. */
 function DailyCosts({ points, providers }: { points: CostPoint[]; providers: string[] }) {
+  const { t, format } = useI18n();
   if (providers.length === 0) return null;
   return (
     <details className="rounded-2xl border border-border bg-card px-4 py-3 shadow-sm sm:px-6">
-      <summary className="cursor-pointer text-sm font-semibold text-foreground">Lihat biaya harian per penyedia</summary>
+      <summary className="cursor-pointer text-sm font-semibold text-foreground">{t("insights.usage.showDaily")}</summary>
       <div className="mt-3">
-        <TableFrame label="Biaya harian per penyedia">
+        <TableFrame label={t("insights.usage.daily")}>
           <thead>
             <tr>
-              {["Tanggal", "Panggilan", ...providers.map(providerLabel), "Total"].map((header) => (
+              {[t("insights.usage.date"), t("insights.usage.calls"), ...providers.map((provider) => providerLabel(t, provider)), t("insights.usage.total")].map((header) => (
                 <th key={header} scope="col" className={HEAD}>
                   {header}
                 </th>
@@ -139,15 +140,15 @@ function DailyCosts({ points, providers }: { points: CostPoint[]; providers: str
             {points.map((point) => (
               <tr key={point.date}>
                 <th scope="row" className={`${CELL} text-left font-normal`}>
-                  {formatDay(point.date)}
+                  {format.day(point.date)}
                 </th>
-                <td className={CELL}>{formatNumber(point.calls)}</td>
+                <td className={CELL}>{format.number(point.calls)}</td>
                 {providers.map((provider) => (
                   <td key={provider} className={CELL}>
-                    {point.costs[provider] > 0 ? formatUsd(point.costs[provider]) : NO_DATA}
+                    {point.costs[provider] > 0 ? format.usd(point.costs[provider]) : NO_DATA}
                   </td>
                 ))}
-                <td className={CELL}>{point.total > 0 ? formatUsd(point.total) : NO_DATA}</td>
+                <td className={CELL}>{point.total > 0 ? format.usd(point.total) : NO_DATA}</td>
               </tr>
             ))}
           </tbody>

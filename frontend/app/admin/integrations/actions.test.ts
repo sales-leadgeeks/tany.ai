@@ -33,7 +33,7 @@ describe("integrations actions", () => {
 
     expect(result).toMatchObject({
       success: false,
-      error: "Sinkronisasi atau reindex lain sedang berjalan. Coba lagi setelah selesai.",
+      error: "Sinkronisasi atau pembaruan data lain sedang berjalan. Coba lagi setelah selesai.",
     });
   });
 

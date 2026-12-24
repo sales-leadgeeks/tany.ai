@@ -93,3 +93,6 @@ a real model, name it and set its key; this costs money:
 ```bash
 OPENAI_API_KEY=... make eval EVAL_PROVIDER=openai EVAL_MODEL=gpt-6-luna
 ```
+
+With a real model it also checks that the answer is in the language of the
+question. The fake model cannot translate.

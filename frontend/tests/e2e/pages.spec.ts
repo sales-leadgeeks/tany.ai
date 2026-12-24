@@ -1,4 +1,4 @@
-import { expect, expectAccessible, expectNoHorizontalOverflow, test } from "./fixtures";
+import { expect, expectAccessible, expectEnglish, expectNoHorizontalOverflow, login, test } from "./fixtures";
 
 const PUBLIC_ROUTES = ["/", "/login", "/403"];
 const ADMIN_ROUTES = [
@@ -22,6 +22,9 @@ const VARIANTS = [
   { name: "mobile light", viewport: { width: 390, height: 844 }, colorScheme: "light" },
   { name: "mobile dark", viewport: { width: 390, height: 844 }, colorScheme: "dark" },
 ] as const;
+
+/** English texts have other lengths, so one wide and one narrow screen are checked too. */
+const ENGLISH_VARIANTS = ["desktop light", "mobile dark"];
 
 // Console errors (hydration, CSP, 404s) are asserted by the consoleErrors fixture.
 for (const variant of VARIANTS) {
@@ -61,6 +64,33 @@ for (const variant of VARIANTS) {
         await page.waitForLoadState("networkidle");
         await expectNoHorizontalOverflow(page);
         await expectAccessible(page);
+      }
+    });
+
+    if (!ENGLISH_VARIANTS.includes(variant.name)) return;
+
+    test("every page renders cleanly in English", async ({ page, consoleErrors }) => {
+      const check = async (route: string, status = 200) => {
+        const response = await page.goto(route);
+        expect(response?.status(), route).toBe(status);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+        await page.waitForLoadState("networkidle");
+        await expectEnglish(page);
+        await expectNoHorizontalOverflow(page);
+        await expectAccessible(page);
+      };
+      await check("/en");
+      await check("/en/does-not-exist", 404);
+      consoleErrors.splice(0);
+
+      await page.goto("/login");
+      await page.getByRole("button", { name: "English" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in to the admin panel");
+      await check("/login");
+      await check("/403");
+      await login(page);
+      for (const route of ADMIN_ROUTES) {
+        await check(route);
       }
     });
   });

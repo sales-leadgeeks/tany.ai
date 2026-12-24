@@ -7,7 +7,7 @@ test("a contact request reaches the admin and can be exported", async ({ page })
   await page.getByRole("banner").getByRole("link", { name: "Hubungi" }).click();
   const form = page.locator("#contact form");
   await form.getByRole("button", { name: "Kirim pesan" }).click();
-  await expect(form.getByText("Email wajib diisi")).toBeVisible();
+  await expect(form.getByText("Wajib diisi")).toBeVisible();
 
   await form.getByLabel("Nama").fill("Sari Pembeli");
   await form.getByLabel("Email").fill("sari@example.com");
@@ -34,6 +34,7 @@ test("search engines get metadata, structured data, a sitemap and a share image"
   await expect(page).toHaveTitle("Tanya Admin – Lead AI Consultant");
   await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /knowledge base/);
   await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
+  await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute("content", "id_ID");
   const jsonLd = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent()) ?? "");
   expect(jsonLd["@graph"].map((node: { "@type": string }) => node["@type"])).toEqual(["Person", "ProfessionalService"]);
 
@@ -43,7 +44,9 @@ test("search engines get metadata, structured data, a sitemap and a share image"
   expect(response.headers()["content-type"]).toBe("image/png");
 
   expect(await (await request.get("/robots.txt")).text()).toMatch(/Disallow: \/admin[\s\S]*Sitemap: http/);
-  expect(await (await request.get("/sitemap.xml")).text()).toContain("<loc>http");
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap.match(/<loc>http[^<]*<\/loc>/g)).toHaveLength(2);
+  expect(sitemap).toMatch(/hreflang="en" href="http[^"]*\/en"/);
 });
 
 test.describe("without JavaScript", () => {

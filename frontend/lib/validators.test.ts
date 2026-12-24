@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { i18nFor } from "@/tests/helpers/render";
+
 import { projectSchema, serviceSchema } from "./validators";
+
+const { t } = i18nFor();
 
 const project = {
   title: " Toko ",
@@ -17,20 +21,20 @@ const service = { name: "Audit", description: "", currency: "idr", price_min: 1,
 
 describe("projectSchema", () => {
   it.each(["javascript:alert(1)", "data:text/html,x", "ftp://example.com", "bukan url"])("rejects %s as a link", (url) => {
-    const result = projectSchema.safeParse({ ...project, project_url: url });
-    expect(result.error?.issues[0]).toMatchObject({ path: ["project_url"], message: "URL proyek tidak valid" });
+    const result = projectSchema(t).safeParse({ ...project, project_url: url });
+    expect(result.error?.issues[0]).toMatchObject({ path: ["project_url"], message: "URL tidak valid" });
   });
 
   it("trims and drops empty technologies", () => {
-    const { data } = projectSchema.safeParse({ ...project, project_url: "https://example.com" });
+    const { data } = projectSchema(t).safeParse({ ...project, project_url: "https://example.com" });
     expect(data).toMatchObject({ title: "Toko", tech_stack: ["Go"], project_url: "https://example.com" });
   });
 });
 
 describe("serviceSchema", () => {
   it("normalizes the currency and checks the price range", () => {
-    expect(serviceSchema.safeParse(service).data).toMatchObject({ currency: "IDR", price_min: 1, price_max: 2 });
-    const { error } = serviceSchema.safeParse({ ...service, price_min: 3 });
+    expect(serviceSchema(t).safeParse(service).data).toMatchObject({ currency: "IDR", price_min: 1, price_max: 2 });
+    const { error } = serviceSchema(t).safeParse({ ...service, price_min: 3 });
     expect(error?.issues[0].path).toEqual(["price_max"]);
   });
 });

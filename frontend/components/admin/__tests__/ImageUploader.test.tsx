@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@/tests/helpers/render";
 import { act, useState } from "react";
 import { vi, beforeEach, afterEach, describe, it, expect } from "vitest";
 

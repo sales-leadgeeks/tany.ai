@@ -8,6 +8,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { matchesSearch } from "@/lib/search";
 import type { Skill } from "@/lib/types/admin";
 import { skillSchema, type SkillFormValues } from "@/lib/validators";
+import { useI18n } from "@/lib/i18n/client";
 
 import { OrderedTable } from "./OrderedTable";
 import { Button } from "./ui/button";
@@ -28,22 +29,23 @@ type SkillsManagerProps = {
 };
 
 export function SkillsManager({ initialSkills, createSkill, updateSkill, deleteSkill, reorderSkill }: SkillsManagerProps) {
+  const { t } = useI18n();
   const list = useOrderedList(initialSkills, reorderSkill);
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const visible = list.items.filter((skill) => matchesSearch(query, skill.name));
 
   const handleDelete = (skill: Skill) => {
-    if (!window.confirm(`Hapus keahlian "${skill.name}"?`)) return;
+    if (!window.confirm(t("content.skills.confirmDelete", { name: skill.name }))) return;
     list.run(() => deleteSkill({ id: skill.id }), () => list.remove(skill.id));
   };
 
   return (
     <div className="space-y-6">
-      <Card title="Tambah keahlian">
+      <Card title={t("content.skills.add")}>
         <SkillForm
-          label="Nama keahlian"
-          submitLabel="Tambah"
+          label={t("content.skills.name")}
+          submitLabel={t("content.skills.submit")}
           busy={list.busy}
           onSubmit={(values, reset) =>
             list.run(() => createSkill(values), (created) => {
@@ -56,23 +58,23 @@ export function SkillsManager({ initialSkills, createSkill, updateSkill, deleteS
 
       <StatusMessage status={list.status} />
 
-      <SearchInput label="Cari keahlian" value={query} onChange={setQuery} />
+      <SearchInput label={t("content.skills.search")} value={query} onChange={setQuery} />
       {visible.length === 0 ? (
-        <EmptyState title={query ? "Tidak ada keahlian yang cocok" : "Belum ada keahlian"} />
+        <EmptyState title={query ? t("content.skills.noMatch") : t("content.skills.empty")} />
       ) : (
         <OrderedTable
           id="skills"
           items={visible}
           allItems={list.items}
           itemName={(skill) => skill.name}
-          primaryHeader="Keahlian"
+          primaryHeader={t("content.skills.header")}
           primary={(skill) =>
             editingId === skill.id ? (
               <SkillForm
-                label={`Nama baru untuk ${skill.name}`}
+                label={t("content.skills.rename", { name: skill.name })}
                 hideLabel
                 initialName={skill.name}
-                submitLabel="Simpan"
+                submitLabel={t("content.skills.save")}
                 busy={list.busy}
                 onCancel={() => setEditingId(null)}
                 onSubmit={(values) =>
@@ -107,13 +109,14 @@ type SkillFormProps = {
 };
 
 function SkillForm({ label, hideLabel = false, initialName = "", submitLabel, busy, onSubmit, onCancel }: SkillFormProps) {
+  const { t } = useI18n();
   const {
     register,
     handleSubmit,
     reset,
     formState: { errors },
-  } = useForm<SkillFormValues>({ resolver: zodResolver(skillSchema), defaultValues: { name: initialName } });
-  const input = <Input placeholder="Contoh: Prompt Engineering" {...register("name")} disabled={busy} />;
+  } = useForm<SkillFormValues>({ resolver: zodResolver(skillSchema(t)), defaultValues: { name: initialName } });
+  const input = <Input placeholder={t("content.skills.example")} {...register("name")} disabled={busy} />;
 
   return (
     <form
@@ -141,7 +144,7 @@ function SkillForm({ label, hideLabel = false, initialName = "", submitLabel, bu
         </Button>
         {onCancel ? (
           <Button variant="ghost" onClick={onCancel} disabled={busy}>
-            Batal
+            {t("content.skills.cancel")}
           </Button>
         ) : null}
       </div>

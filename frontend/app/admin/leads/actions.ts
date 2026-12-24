@@ -6,8 +6,8 @@ import { runAction } from "@/lib/server-action";
 
 export async function deleteLeadAction(id: string): Promise<ActionResult<null>> {
   return runAction(() => deleteLead(id).then(() => null), {
-    fallback: "Lead gagal dihapus.",
+    fallback: "admin.leads.deleteFailed",
     revalidate: ["/admin/leads"],
-    message: "Lead dihapus.",
+    message: "admin.leads.deleted",
   });
 }
