@@ -4,7 +4,11 @@ test("security headers, HTTPS redirect and auth redirect are in place", async ({
   const login = await page.goto("/login");
   expect(login?.status()).toBe(200);
   const headers = login?.headers() ?? {};
-  expect(headers["content-security-policy"] ?? "").toContain("default-src 'self'");
+  const csp = headers["content-security-policy"] ?? "";
+  expect(csp).toContain("default-src 'self'");
+  const scripts = csp.match(/script-src ([^;]+)/)?.[1] ?? "";
+  expect(scripts).toMatch(/'nonce-[^']+' 'strict-dynamic'/);
+  expect(scripts).not.toContain("unsafe");
   expect(headers["strict-transport-security"] ?? "").toContain("max-age=");
   expect(headers["x-frame-options"]).toBe("DENY");
 

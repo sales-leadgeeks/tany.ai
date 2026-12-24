@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
 
@@ -67,5 +68,36 @@ func TestGenerateRefreshToken(t *testing.T) {
 	}
 	if !expiresAt.After(time.Now().Add(30 * time.Minute)) {
 		t.Fatal("expected refresh token expiry in the future")
+	}
+}
+
+func TestValidateAccessTokenRejectsForgedTokens(t *testing.T) {
+	secret := strings.Repeat("k", 64)
+	svc, err := NewTokenService(secret, time.Minute, time.Hour)
+	if err != nil {
+		t.Fatalf("new token service: %v", err)
+	}
+	valid := jwt.MapClaims{"sub": uuid.NewString(), "roles": []string{"admin"}, "exp": time.Now().Add(time.Minute).Unix()}
+	noExpiry := jwt.MapClaims{"sub": uuid.NewString(), "roles": []string{"admin"}}
+	sign := func(method jwt.SigningMethod, claims jwt.MapClaims, key any) string {
+		token, err := jwt.NewWithClaims(method, claims).SignedString(key)
+		if err != nil {
+			t.Fatalf("sign: %v", err)
+		}
+		return token
+	}
+
+	if _, err := svc.ValidateAccessToken(sign(jwt.SigningMethodHS256, valid, []byte(secret))); err != nil {
+		t.Fatalf("a valid token must be accepted: %v", err)
+	}
+	for name, token := range map[string]string{
+		"unsigned":          sign(jwt.SigningMethodNone, valid, jwt.UnsafeAllowNoneSignatureType),
+		"another algorithm": sign(jwt.SigningMethodHS512, valid, []byte(secret)),
+		"another key":       sign(jwt.SigningMethodHS256, valid, []byte(strings.Repeat("x", 64))),
+		"without an expiry": sign(jwt.SigningMethodHS256, noExpiry, []byte(secret)),
+	} {
+		if _, err := svc.ValidateAccessToken(token); err == nil {
+			t.Errorf("%s token was accepted", name)
+		}
 	}
 }

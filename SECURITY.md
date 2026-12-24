@@ -7,6 +7,8 @@ GitHub repository (private vulnerability reporting). Include the affected
 version or commit, steps to reproduce and the impact you expect.
 
 Only the latest release on `main` receives security fixes.
+[`docs/SECURITY-REVIEW.md`](docs/SECURITY-REVIEW.md) lists what the last review
+checked, fixed and left open.
 
 ## Access rules
 

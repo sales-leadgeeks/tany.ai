@@ -55,6 +55,11 @@ type Normalizer interface {
 // BindJSON decodes the request body into target and validates it. On failure it
 // writes the error response and returns false.
 func BindJSON(c *gin.Context, target any) bool {
+	// Browsers send other types across origins without asking first.
+	if contentType := c.ContentType(); contentType != "" && contentType != binding.MIMEJSON {
+		RespondError(c, http.StatusUnsupportedMediaType, ErrorCodeValidation, "send the request as application/json", nil)
+		return false
+	}
 	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, MaxJSONBytes))
 	err := decoder.Decode(target)
 	if err == nil && decoder.More() {

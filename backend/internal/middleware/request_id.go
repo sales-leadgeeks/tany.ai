@@ -1,20 +1,22 @@
 package middleware
 
 import (
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tanydotai/tanyai/backend/internal/requestid"
 )
 
-const maxRequestIDLength = 128
+// requestIDPattern keeps client-supplied IDs harmless in logs, headers and the
+// tools that search them.
+var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
-// RequestID assigns a request identifier and propagates it to downstream
-// handlers and providers without accepting header-injection characters.
+// RequestID assigns a request identifier and passes it on to handlers and
+// providers. A client may supply its own.
 func RequestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id := strings.TrimSpace(c.GetHeader("X-Request-ID"))
-		if id == "" || len(id) > maxRequestIDLength || strings.ContainsAny(id, "\r\n") {
+		id := c.GetHeader("X-Request-ID")
+		if !requestIDPattern.MatchString(id) {
 			id = requestid.New()
 		}
 

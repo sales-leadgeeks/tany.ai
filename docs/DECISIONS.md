@@ -30,3 +30,5 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-24 | `middleware.ts` becomes `proxy.ts`. | Keep the old name. | Next.js 16 deprecates it; the behaviour is the same. |
 | 2026-12-24 | The analytics page links to the Lead page instead of listing lead events. | Keep both lists. | Lead events hold no contact details, so the table was of no use. |
 | 2026-12-24 | The sample profile and projects have no image URLs. | Host sample images. | The old URLs returned HTTP 400 on every fresh install. Initials are shown instead. |
+| 2026-12-24 | No second factor for admins in v2.0.0. | TOTP with recovery codes. | It needs an enrolment and a recovery process that the owner has to want and run. The [security review](SECURITY-REVIEW.md) lists it as open with its mitigations. |
+| 2026-12-24 | The API accepts only `application/json` bodies. | Ignore the header as before. | Other types can be sent across origins without a preflight request. |

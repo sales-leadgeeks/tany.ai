@@ -10,12 +10,12 @@ v2.0.0 is tracked item by item in
 
 ## Known gaps
 
-1. **Background jobs run per instance.** Re-indexing and syncing use an
-   in-memory lock without coordination between instances.
-2. **No API versioning policy** and no way to announce a deprecation.
-3. **Limited AI providers.** Embeddings need OpenAI; chat supports Gemini or Leapcell.
-4. **Indonesian only.** Interface and prompts are not translated.
-5. **One owner per installation.** There is a single admin and a single knowledge base.
+1. **No API versioning policy** and no way to announce a deprecation.
+2. **Limited AI providers.** Embeddings need OpenAI; chat supports Gemini or Leapcell.
+3. **Indonesian only.** Interface and prompts are not translated.
+4. **One owner per installation.** There is a single admin and a single knowledge base.
+5. **No second factor for admins**, and sessions cannot be viewed one by one. See the
+   [security review](docs/SECURITY-REVIEW.md).
 
 ---
 
@@ -33,7 +33,7 @@ v2.0.0 is tracked item by item in
 *Focus: Creating a more fluid and continuous user conversation experience.*
 - [x] Implement streaming chat responses via Server-Sent Events (SSE) or WebSockets.
 - [x] Add chat conversation persistence and build a history UI.
-- [ ] Support multiple concurrent chat sessions (stored, but not listed until sessions have an owner).
+- [x] Support multiple concurrent chat sessions, private to each visitor.
 - [ ] Improve prompt engineering and context window management.
 
 ### v1.6.0 - AI Provider Flexibility
@@ -52,9 +52,9 @@ v2.0.0 is tracked item by item in
 ### v2.0.0 - Multi-Tenant & Scale
 *Focus: Transitioning to a scalable SaaS architecture.*
 - [ ] Redesign architecture for multi-tenancy (support multiple portfolios per instance).
-- [ ] Implement distributed job coordination (via Redis or database-backed locks).
+- [x] Implement distributed job coordination (PostgreSQL advisory locks).
 - [ ] Ensure full support for horizontal scaling across multiple nodes.
-- [ ] Upgrade API rate limiting to utilize Redis for distributed tracking.
+- [x] Share API rate limits between instances (PostgreSQL).
 - [ ] Integrate a CDN for static asset delivery.
 
 ### Ongoing / Cross-Cutting Concerns

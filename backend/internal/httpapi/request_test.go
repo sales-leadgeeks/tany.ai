@@ -83,6 +83,22 @@ func TestBindJSONRejectsMalformedAndOversizedBodies(t *testing.T) {
 	require.Equal(t, http.StatusRequestEntityTooLarge, status)
 }
 
+func TestBindJSONRequiresJSON(t *testing.T) {
+	for contentType, want := range map[string]bool{
+		"": true, "application/json": true, "application/json; charset=utf-8": true,
+		"text/plain": false, "application/x-www-form-urlencoded": false, "multipart/form-data; boundary=x": false,
+	} {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"Budi"}`))
+		c.Request.Header.Set("Content-Type", contentType)
+		require.Equal(t, want, httpapi.BindJSON(c, &payload{}), contentType)
+		if !want {
+			require.Equal(t, http.StatusUnsupportedMediaType, rec.Code)
+		}
+	}
+}
+
 func TestBindJSONValidatesListItems(t *testing.T) {
 	_, details := bind(t, func() any { return &[]payload{} }, `[{"name":"Budi"},{"name":"a"}]`)
 	require.Equal(t, map[string]string{"name": "must be at least 2 characters"}, details)

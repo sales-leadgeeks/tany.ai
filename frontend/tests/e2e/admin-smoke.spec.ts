@@ -151,7 +151,7 @@ test("the password can be changed, and other devices are signed out", async ({ a
   await change(process.env.E2E_ADMIN_PASSWORD!, "my-password-2026");
   await expect(page.getByText("Terlalu mudah ditebak")).toBeVisible();
   await change(process.env.E2E_ADMIN_PASSWORD!, "gajah payung menari");
-  await expect(page.getByText("Password diganti.")).toBeVisible();
+  await expect(page.getByText("Sesi di perangkat lain sudah diakhiri")).toBeVisible();
 
   // This device continues, the other one does not.
   await page.goto("/admin/skills");
