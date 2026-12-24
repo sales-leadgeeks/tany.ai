@@ -81,15 +81,15 @@ See the first unchecked item.
 
 ## Phase 4: AI platform
 
-- [ ] P4-01: Provider abstraction for chat — Gemini, OpenAI, Anthropic, Ollama, all streaming with the same `StreamChunk` semantics.
-- [ ] P4-02: Provider abstraction for embeddings — OpenAI, Gemini, Ollama.
-- [ ] P4-03: Fallback chain — next provider on failure or timeout; the answering provider is recorded.
-- [ ] P4-04: Admin "AI Settings" page — provider/model per task, temperature, max tokens, test prompt, configured-provider status.
-- [ ] P4-05: Usage and cost tracking — tokens per call, cost from a config price table, shown per provider and day.
-- [ ] P4-06: Context-window management — token budget, history truncation, maximum-context guard.
-- [ ] P4-07: Embedding dimension policy — documented, with a per-provider re-index path.
-- [ ] P4-08: Offline evaluation harness in CI, optionally against real providers.
-- [ ] P4-09 **(found)**: Embedding similarity is computed correctly — `<#>` with `1 - x` never filters by score, and the index uses the wrong operator class.
+- [x] P4-01: Provider abstraction for chat — Gemini, OpenAI, Anthropic, Ollama, all streaming with the same `StreamChunk` semantics.
+- [x] P4-02: Provider abstraction for embeddings — OpenAI, Gemini, Ollama.
+- [x] P4-03: Fallback chain — next provider on failure or timeout; the answering provider is recorded.
+- [x] P4-04: Admin "AI Settings" page — provider/model per task, temperature, max tokens, test prompt, configured-provider status.
+- [x] P4-05: Usage and cost tracking — tokens per call, cost from a config price table, shown per provider and day.
+- [x] P4-06: Context-window management — token budget, history truncation, maximum-context guard.
+- [x] P4-07: Embedding dimension policy — documented, with a per-provider re-index path.
+- [x] P4-08: Offline evaluation harness in CI, optionally against real providers.
+- [x] P4-09 **(found)**: Embedding similarity is computed correctly — `<#>` with `1 - x` never filters by score, and the index uses the wrong operator class.
 
 ## Phase 5: Internationalization
 
@@ -193,3 +193,12 @@ One line per completed item: date, commit, how it was verified.
 - 2026-12-24 P3-15 (ee40f59): e2e: nonce and strict-dynamic on the login page, no unsafe source; every e2e page fails on CSP errors
 - 2026-12-24 P7-01 (7715695): same tests; ADR-014
 - 2026-12-24 P7-02 (029b52a): limiter tests on PostgreSQL with 50 parallel requests; ADR-011
+- 2026-12-24 P4-01 (a621f5b): one contract test suite for all four providers; real binary against fake servers
+- 2026-12-24 P4-02 (a621f5b): adapter tests; reindex with 768-dimension vectors on the real binary
+- 2026-12-24 P4-03 (a621f5b): chain tests with synctest; primary answering 503 was replaced without the visitor noticing
+- 2026-12-24 P4-04 (37366f1): e2e: test, save, reset; axe on /admin/ai in 4 variants; screenshots reviewed
+- 2026-12-24 P4-05 (37366f1): usage tests on PostgreSQL; e2e; screenshots reviewed (found and fixed an unusable cost axis)
+- 2026-12-24 P4-06 (a621f5b): budget tests down to a 4096-token window with 2000 CJK characters
+- 2026-12-24 P4-07 (a621f5b): ADR-016; switching the model asks for a reindex (e2e)
+- 2026-12-24 P4-08 (a621f5b): make eval 11/11 offline; negative tests catch invented prices and missing facts
+- 2026-12-24 P4-09 (a621f5b): repository tests on PostgreSQL with known angles
