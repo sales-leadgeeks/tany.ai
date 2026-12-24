@@ -9,14 +9,18 @@ import (
 
 // ProfileRequest defines the payload for creating or updating a profile.
 type ProfileRequest struct {
-	ID        *uuid.UUID `json:"id"`
-	Name      string     `json:"name" binding:"required,min=2,max=120"`
-	Title     string     `json:"title" binding:"required,min=2,max=160"`
-	Bio       string     `json:"bio" binding:"omitempty,max=2000"`
-	Email     string     `json:"email" binding:"omitempty,email"`
-	Phone     string     `json:"phone" binding:"omitempty,max=64"`
-	Location  string     `json:"location" binding:"omitempty,max=160"`
-	AvatarURL string     `json:"avatar_url" binding:"omitempty,url"`
+	Name      string `json:"name" binding:"required,min=2,max=120"`
+	Title     string `json:"title" binding:"required,min=2,max=160"`
+	Bio       string `json:"bio" binding:"omitempty,max=2000"`
+	Email     string `json:"email" binding:"omitempty,email,max=254"`
+	Phone     string `json:"phone" binding:"omitempty,max=64"`
+	Location  string `json:"location" binding:"omitempty,max=160"`
+	AvatarURL string `json:"avatar_url" binding:"omitempty,http_url,max=2048"`
+}
+
+// Normalize implements httpapi.Normalizer.
+func (r *ProfileRequest) Normalize() {
+	trim(&r.Name, &r.Title, &r.Bio, &r.Email, &r.Phone, &r.Location, &r.AvatarURL)
 }
 
 // ProfileResponse represents the response payload for profile endpoints.
@@ -33,14 +37,9 @@ type ProfileResponse struct {
 }
 
 // ToModel converts the request into a models.Profile instance.
-func (r ProfileRequest) ToModel(existingID uuid.UUID) models.Profile {
-	profileID := existingID
-	if r.ID != nil {
-		profileID = *r.ID
-	}
-
+func (r ProfileRequest) ToModel(id uuid.UUID) models.Profile {
 	return models.Profile{
-		ID:        profileID,
+		ID:        id,
 		Name:      r.Name,
 		Title:     r.Title,
 		Bio:       r.Bio,

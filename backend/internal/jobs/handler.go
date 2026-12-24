@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
 )
 
@@ -20,9 +19,8 @@ func NewHandler(manager *Manager) *Handler {
 
 // Get returns the status of a submitted job.
 func (h *Handler) Get(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid job id", nil)
+	id, ok := httpapi.PathID(c)
+	if !ok {
 		return
 	}
 	if h == nil || h.manager == nil {

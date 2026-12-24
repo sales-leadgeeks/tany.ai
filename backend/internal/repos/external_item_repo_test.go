@@ -58,7 +58,7 @@ func TestExternalItemRepositoryListWithFilters(t *testing.T) {
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT i.id, i.source_id, i.kind, i.title, i.url, i.summary, i.content, i.metadata, i.published_at, i.hash, i.visible, i.created_at, i.updated_at, s.name AS source_name, s.base_url AS source_base_url
 FROM external_items i
-JOIN external_sources s ON s.id = i.source_id WHERE i.source_id = $1 AND LOWER(i.kind) = LOWER($2) AND i.visible = $3 AND (i.title ILIKE $4 OR i.summary ILIKE $4 OR i.url ILIKE $4) ORDER BY i.published_at DESC LIMIT $5 OFFSET $6`)).
+JOIN external_sources s ON s.id = i.source_id WHERE i.source_id = $1 AND LOWER(i.kind) = LOWER($2) AND i.visible = $3 AND (i.title ILIKE $4 OR i.summary ILIKE $4 OR i.url ILIKE $4) ORDER BY i.published_at DESC, i.id LIMIT $5 OFFSET $6`)).
 		WithArgs(sourceID, "post", true, search, 20, 0).
 		WillReturnRows(rows)
 

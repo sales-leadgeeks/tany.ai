@@ -12,15 +12,23 @@ import (
 type ProjectRequest struct {
 	Title         string   `json:"title" binding:"required,min=2,max=160"`
 	Description   string   `json:"description" binding:"omitempty,max=4000"`
-	TechStack     []string `json:"tech_stack" binding:"omitempty,dive,max=32"`
-	ImageURL      string   `json:"image_url" binding:"omitempty,url"`
-	ProjectURL    string   `json:"project_url" binding:"omitempty,url"`
+	TechStack     []string `json:"tech_stack" binding:"omitempty,max=40,dive,min=1,max=32"`
+	ImageURL      string   `json:"image_url" binding:"omitempty,http_url,max=2048"`
+	ProjectURL    string   `json:"project_url" binding:"omitempty,http_url,max=2048"`
 	Category      string   `json:"category" binding:"omitempty,max=80"`
 	DurationLabel string   `json:"duration_label" binding:"omitempty,max=80"`
 	PriceLabel    string   `json:"price_label" binding:"omitempty,max=120"`
 	BudgetLabel   string   `json:"budget_label" binding:"omitempty,max=120"`
-	Order         *int     `json:"order" binding:"omitempty,min=0"`
+	Order         *int     `json:"order" binding:"omitempty,min=0,max=100000"`
 	IsFeatured    *bool    `json:"is_featured"`
+}
+
+// Normalize implements httpapi.Normalizer.
+func (r *ProjectRequest) Normalize() {
+	trim(&r.Title, &r.Description, &r.ImageURL, &r.ProjectURL, &r.Category, &r.DurationLabel, &r.PriceLabel, &r.BudgetLabel)
+	for i := range r.TechStack {
+		trim(&r.TechStack[i])
+	}
 }
 
 // ProjectResponse is returned by project endpoints.
@@ -39,12 +47,6 @@ type ProjectResponse struct {
 	IsFeatured    bool     `json:"is_featured"`
 }
 
-// ProjectReorderItem describes reorder payload.
-type ProjectReorderItem struct {
-	ID    uuid.UUID `json:"id" binding:"required"`
-	Order int       `json:"order" binding:"min=0"`
-}
-
 // ProjectFeatureRequest toggles featured flag.
 type ProjectFeatureRequest struct {
 	IsFeatured *bool `json:"is_featured" binding:"required"`
@@ -56,7 +58,8 @@ func (r ProjectRequest) ToModel(id uuid.UUID, existing models.Project) models.Pr
 	result.ID = id
 	result.Title = r.Title
 	result.Description = sql.NullString{String: r.Description, Valid: r.Description != ""}
-	if len(r.TechStack) > 0 {
+	// Without the field the list stays as it is; an empty list clears it.
+	if r.TechStack != nil {
 		result.TechStack = pq.StringArray(r.TechStack)
 	}
 	result.ImageURL = sql.NullString{String: r.ImageURL, Valid: r.ImageURL != ""}

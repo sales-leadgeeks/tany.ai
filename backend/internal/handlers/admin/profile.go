@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -8,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/tanydotai/tanyai/backend/internal/dto"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
@@ -23,7 +23,6 @@ type ProfileHandler struct {
 
 // NewProfileHandler constructs a ProfileHandler.
 func NewProfileHandler(repo repos.ProfileRepository, invalidate func(), allowedAvatarHosts ...string) *ProfileHandler {
-	ensureValidators()
 	if len(allowedAvatarHosts) == 0 {
 		allowedAvatarHosts = configuredAvatarHosts()
 	}
@@ -46,16 +45,24 @@ func (h *ProfileHandler) Get(c *gin.Context) {
 // Put creates or updates the profile.
 func (h *ProfileHandler) Put(c *gin.Context) {
 	var req dto.ProfileRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidationError(c, err)
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
-	if err := dto.ValidateAvatarURL(req.AvatarURL, h.allowedAvatarHosts); err != nil {
-		respondValidationError(c, err)
+	current, err := h.repo.Get(c.Request.Context())
+	if err != nil && !errors.Is(err, repos.ErrNotFound) {
+		handleRepoError(c, err)
 		return
+	}
+	// An avatar that is already in use stays valid when the allowlist changes.
+	// Otherwise nothing else in the profile could be edited anymore.
+	if req.AvatarURL != current.AvatarURL {
+		if err := dto.ValidateAvatarURL(req.AvatarURL, h.allowedAvatarHosts); err != nil {
+			httpapi.RespondInvalid(c, map[string]string{"avatar_url": err.Error()})
+			return
+		}
 	}
 
-	model := req.ToModel(uuid.Nil)
+	model := req.ToModel(current.ID)
 	profile, err := h.repo.Upsert(c.Request.Context(), model)
 	if err != nil {
 		handleRepoError(c, err)

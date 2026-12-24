@@ -22,10 +22,8 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 		httpapi.RespondError(c, http.StatusUnauthorized, httpapi.ErrorCodeUnauthorized, "authentication required", nil)
 		return
 	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBodyBytes)
 	var req changePasswordRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid payload", nil)
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -36,7 +34,7 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 		return
 	}
 	rejectField := func(field, message string) {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid request payload", map[string]string{field: message})
+		httpapi.RespondInvalid(c, map[string]string{field: message})
 	}
 	if !h.checkPassword(c, user.Email, user, req.CurrentPassword, func() { rejectField("currentPassword", "is incorrect") }) {
 		return

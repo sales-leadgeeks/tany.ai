@@ -130,7 +130,7 @@ JOIN external_sources s ON s.id = i.source_id`)
 
 	builder.WriteString(" ORDER BY ")
 	builder.WriteString(orderBy)
-	builder.WriteString(fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2))
+	builder.WriteString(fmt.Sprintf(", i.id LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2))
 	args = append(args, params.Limit, params.Offset())
 
 	query := builder.String()

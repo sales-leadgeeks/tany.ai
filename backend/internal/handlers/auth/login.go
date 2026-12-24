@@ -28,10 +28,8 @@ type loginRequest struct {
 
 // Login authenticates a user with email and password.
 func (h *Handler) Login(c *gin.Context) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBodyBytes)
 	var req loginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid payload", nil)
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))

@@ -31,7 +31,7 @@ func TestSkillRepositoryList(t *testing.T) {
 
 	countRows := sqlmock.NewRows([]string{"count"}).AddRow(2)
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, name, "order" FROM skills ORDER BY "order" ASC LIMIT $1 OFFSET $2`)).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, name, "order" FROM skills ORDER BY "order" ASC, id LIMIT $1 OFFSET $2`)).
 		WithArgs(10, 0).
 		WillReturnRows(rows)
 

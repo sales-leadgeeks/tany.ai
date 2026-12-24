@@ -25,7 +25,7 @@ func TestExternalSourceRepositoryList(t *testing.T) {
 	rows := sqlmock.NewRows([]string{"id", "name", "base_url", "source_type", "enabled", "etag", "last_modified", "last_synced_at", "created_at", "updated_at"}).
 		AddRow(uuid.New(), "noahis.me", "https://noahis.me", "auto", true, nil, now, now, now, now)
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, name, base_url, source_type, enabled, etag, last_modified, last_synced_at, created_at, updated_at FROM external_sources ORDER BY LOWER(name) ASC LIMIT $1 OFFSET $2`)).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, name, base_url, source_type, enabled, etag, last_modified, last_synced_at, created_at, updated_at FROM external_sources ORDER BY LOWER(name) ASC, id LIMIT $1 OFFSET $2`)).
 		WithArgs(10, 0).
 		WillReturnRows(rows)
 

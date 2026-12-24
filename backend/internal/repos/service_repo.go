@@ -70,7 +70,7 @@ func (r *serviceRepository) List(ctx context.Context, params ListParams) ([]mode
 		return nil, 0, err
 	}
 
-	query := baseQuery + " ORDER BY " + orderBy + " LIMIT $1 OFFSET $2"
+	query := baseQuery + " ORDER BY " + orderBy + ", id LIMIT $1 OFFSET $2"
 
 	var services []models.Service
 	if err := r.db.SelectContext(ctx, &services, query, params.Limit, params.Offset()); err != nil {

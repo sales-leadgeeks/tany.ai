@@ -45,7 +45,7 @@ func (r *externalSourceRepository) List(ctx context.Context, params ListParams) 
 		return nil, 0, err
 	}
 
-	query := baseQuery + " ORDER BY " + orderBy + " LIMIT $1 OFFSET $2"
+	query := baseQuery + " ORDER BY " + orderBy + ", id LIMIT $1 OFFSET $2"
 
 	var sources []models.ExternalSource
 	if err := r.db.SelectContext(ctx, &sources, query, params.Limit, params.Offset()); err != nil {

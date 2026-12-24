@@ -2,52 +2,22 @@ package admin
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
-	"github.com/go-playground/validator/v10"
+	"github.com/google/uuid"
+	"github.com/tanydotai/tanyai/backend/internal/dto"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
 )
 
-var registerOnce sync.Once
-
-// ensureValidators registers custom validation rules only once.
-func ensureValidators() {
-	registerOnce.Do(func() {
-		if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
-			_ = v.RegisterValidation("currency_code", validateCurrencyCode)
-		}
-	})
-}
-
-func validateCurrencyCode(fl validator.FieldLevel) bool {
-	value := fl.Field().String()
-	if value == "" {
-		return true
-	}
-	if len(value) != 3 {
-		return false
-	}
-	for _, r := range value {
-		if r < 'A' || r > 'Z' {
-			return false
-		}
-	}
-	return true
-}
+// maxReorderItems is well above any list an admin sorts by hand.
+const maxReorderItems = 1000
 
 func parseListParams(c *gin.Context) repos.ListParams {
-	page := parsePositiveInt(c.Query("page"), 1)
-	limit := parsePositiveInt(c.Query("limit"), 20)
-	if limit > 100 {
-		limit = 100
-	}
-
+	page, limit := httpapi.Page(c)
 	return repos.ListParams{
 		Page:      page,
 		Limit:     limit,
@@ -56,25 +26,29 @@ func parseListParams(c *gin.Context) repos.ListParams {
 	}
 }
 
-func parsePositiveInt(value string, fallback int) int {
-	if value == "" {
-		return fallback
+// bindReorder reads the new positions of a list. On failure it has already
+// written the error response.
+func bindReorder(c *gin.Context) (dto.ReorderRequest, bool) {
+	var items dto.ReorderRequest
+	if !httpapi.BindJSON(c, &items) {
+		return nil, false
 	}
-	parsed, err := strconv.Atoi(value)
-	if err != nil || parsed <= 0 {
-		return fallback
+	if len(items) == 0 || len(items) > maxReorderItems {
+		httpapi.RespondInvalid(c, map[string]string{"body": "must list between 1 and 1000 items"})
+		return nil, false
 	}
-	return parsed
-}
-
-func respondValidationError(c *gin.Context, err error) {
-	httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid request payload", validationDetails(err))
+	seen := make(map[uuid.UUID]bool, len(items))
+	for _, item := range items {
+		if seen[item.ID] {
+			httpapi.RespondInvalid(c, map[string]string{"id": "must not contain duplicates"})
+			return nil, false
+		}
+		seen[item.ID] = true
+	}
+	return items, true
 }
 
 func handleListError(c *gin.Context, err error) bool {
-	if err == nil {
-		return false
-	}
 	if errors.Is(err, repos.ErrInvalidSortField) {
 		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid sort field", map[string]string{"sort": "unsupported sort field"})
 		return true
@@ -94,28 +68,7 @@ func handleRepoError(c *gin.Context, err error) bool {
 		httpapi.RespondError(c, http.StatusNotFound, httpapi.ErrorCodeNotFound, "resource not found", nil)
 		return true
 	}
+	slog.Error("admin_request_failed", "method", c.Request.Method, "route", c.FullPath(), "request_id", c.GetString("request_id"), "error", err)
 	httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "internal server error", nil)
 	return true
-}
-
-func validationDetails(err error) interface{} {
-	if err == nil {
-		return nil
-	}
-
-	switch v := err.(type) {
-	case validator.ValidationErrors:
-		details := make(map[string]string, len(v))
-		for _, fieldErr := range v {
-			details[strings.ToLower(fieldErr.Field())] = fieldErr.Error()
-		}
-		return details
-	case interface {
-		Field() string
-		Error() string
-	}:
-		return map[string]string{strings.ToLower(v.Field()): v.Error()}
-	default:
-		return map[string]string{"message": err.Error()}
-	}
 }

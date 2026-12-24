@@ -45,6 +45,8 @@ tagged.
 - One PRD, one set of decision records and one deployment guide.
 
 ### Fixed
+- A service price and a project's list of technologies can be removed again.
+- Lists with equal sort positions no longer repeat or skip records between pages.
 - Base styles no longer override utility classes, which gave link buttons dark text
   on purple and hid the red outline of invalid fields.
 - A strict Content Security Policy now covers every page, including the login page.
@@ -62,6 +64,9 @@ tagged.
 - `npm ci` failed because the lockfile was out of sync.
 
 ### Security
+- The API validates every request body itself and names the fields that are
+  wrong. Links must be `http` or `https`, bodies are limited to 256 KiB, and a
+  client can no longer create a second profile by sending an ID.
 - Helpers that return the admin access token could be called from the browser as
   Server Actions, which defeated the HttpOnly cookie. They are server-only now.
 - Reusing an old refresh token ends the session, and a session lasts 30 days at

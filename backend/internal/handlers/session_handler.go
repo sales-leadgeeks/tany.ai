@@ -2,13 +2,11 @@ package handlers
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/tanydotai/tanyai/backend/internal/dto"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
 	"github.com/tanydotai/tanyai/backend/internal/models"
@@ -18,7 +16,6 @@ import (
 
 const (
 	maxSessionTitleRunes  = 120
-	maxSessionBodyBytes   = 4 << 10
 	maxListedSessions     = 50
 	maxReturnedChatTurns  = 50
 	autoSessionTitleRunes = 60
@@ -38,29 +35,18 @@ func NewSessionHandler(sessions repos.SessionRepository, history repos.ChatHisto
 
 // bindTitle reads {"title": "..."}. An empty body is accepted when optional.
 func bindTitle(c *gin.Context, optional bool) (string, bool) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxSessionBodyBytes)
 	var body struct {
-		Title string `json:"title"`
+		Title string `json:"title" binding:"omitempty,max=1000"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil && !(optional && errors.Is(err, io.EOF)) {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid request body", nil)
+	if !(optional && c.Request.ContentLength == 0) && !httpapi.BindJSON(c, &body) {
 		return "", false
 	}
 	title := strings.Join(strings.Fields(body.Title), " ")
 	if title == "" && !optional {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "title is required", map[string]string{"title": "required"})
+		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid request payload", map[string]string{"title": "is required"})
 		return "", false
 	}
 	return prompt.TruncateRunes(title, maxSessionTitleRunes), true
-}
-
-func sessionID(c *gin.Context) (uuid.UUID, bool) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid session ID", nil)
-		return uuid.Nil, false
-	}
-	return id, true
 }
 
 func respondSessionError(c *gin.Context, err error) {
@@ -101,7 +87,7 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 
 // GetMessages returns the most recent turns in chronological order.
 func (h *SessionHandler) GetMessages(c *gin.Context) {
-	id, ok := sessionID(c)
+	id, ok := httpapi.PathID(c)
 	if !ok {
 		return
 	}
@@ -123,7 +109,7 @@ func (h *SessionHandler) GetMessages(c *gin.Context) {
 
 // UpdateTitle renames a conversation.
 func (h *SessionHandler) UpdateTitle(c *gin.Context) {
-	id, ok := sessionID(c)
+	id, ok := httpapi.PathID(c)
 	if !ok {
 		return
 	}
@@ -141,7 +127,7 @@ func (h *SessionHandler) UpdateTitle(c *gin.Context) {
 
 // DeleteSession removes a conversation and its messages.
 func (h *SessionHandler) DeleteSession(c *gin.Context) {
-	id, ok := sessionID(c)
+	id, ok := httpapi.PathID(c)
 	if !ok {
 		return
 	}

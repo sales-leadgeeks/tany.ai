@@ -19,7 +19,6 @@ type ProjectHandler struct {
 
 // NewProjectHandler constructs a ProjectHandler.
 func NewProjectHandler(repo repos.ProjectRepository, invalidate func()) *ProjectHandler {
-	ensureValidators()
 	return &ProjectHandler{repo: repo, invalidate: invalidate}
 }
 
@@ -42,8 +41,7 @@ func (h *ProjectHandler) List(c *gin.Context) {
 // Create adds a new project entry.
 func (h *ProjectHandler) Create(c *gin.Context) {
 	var req dto.ProjectRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidationError(c, err)
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -74,20 +72,19 @@ func (h *ProjectHandler) Create(c *gin.Context) {
 
 // Update modifies a project entry.
 func (h *ProjectHandler) Update(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		respondValidationError(c, err)
+	id, ok := httpapi.PathID(c)
+	if !ok {
 		return
 	}
 
 	var req dto.ProjectRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidationError(c, err)
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	existing := models.Project{ID: id}
 	if lookup, ok := h.repo.(repos.ProjectLookupRepository); ok {
+		var err error
 		existing, err = lookup.Get(c.Request.Context(), id)
 		if err != nil {
 			handleRepoError(c, err)
@@ -110,9 +107,8 @@ func (h *ProjectHandler) Update(c *gin.Context) {
 
 // Delete removes a project entry.
 func (h *ProjectHandler) Delete(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		respondValidationError(c, err)
+	id, ok := httpapi.PathID(c)
+	if !ok {
 		return
 	}
 
@@ -130,9 +126,8 @@ func (h *ProjectHandler) Delete(c *gin.Context) {
 
 // Reorder updates ordering of projects.
 func (h *ProjectHandler) Reorder(c *gin.Context) {
-	var payload []dto.ProjectReorderItem
-	if err := c.ShouldBindJSON(&payload); err != nil {
-		respondValidationError(c, err)
+	payload, ok := bindReorder(c)
+	if !ok {
 		return
 	}
 
@@ -155,15 +150,13 @@ func (h *ProjectHandler) Reorder(c *gin.Context) {
 
 // Feature sets the featured status of a project.
 func (h *ProjectHandler) Feature(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		respondValidationError(c, err)
+	id, ok := httpapi.PathID(c)
+	if !ok {
 		return
 	}
 
 	var req dto.ProjectFeatureRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidationError(c, err)
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 

@@ -1,8 +1,8 @@
 package analytics
 
 import (
+	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -40,31 +40,38 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
+// bindRange reads the filters shared by every endpoint. On failure it has
+// already written the error response.
+func bindRange(c *gin.Context) (RangeFilter, bool) {
+	filter := RangeFilter{Source: c.Query("source"), Provider: c.Query("provider")}
+	for name, target := range map[string]*time.Time{"from": &filter.Start, "to": &filter.End} {
+		raw := c.Query(name)
+		if raw == "" {
+			continue
+		}
+		parsed, err := parseAnalyticsBoundary(raw, name == "to")
+		if err != nil {
+			httpapi.RespondInvalid(c, map[string]string{name: "must be a date or an RFC 3339 timestamp"})
+			return RangeFilter{}, false
+		}
+		*target = parsed
+	}
+	if !filter.Start.IsZero() && !filter.End.IsZero() && filter.End.Before(filter.Start) {
+		httpapi.RespondInvalid(c, map[string]string{"to": "must not be before from"})
+		return RangeFilter{}, false
+	}
+	return filter, true
+}
+
 // Summary returns aggregated analytics metrics for the selected period.
 func (h *Handler) Summary(c *gin.Context) {
-	filter := RangeFilter{}
-	if from := c.Query("from"); from != "" {
-		parsed, err := parseAnalyticsBoundary(from, false)
-		if err != nil {
-			httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid from timestamp", nil)
-			return
-		}
-		filter.Start = parsed
+	filter, ok := bindRange(c)
+	if !ok {
+		return
 	}
-	if to := c.Query("to"); to != "" {
-		parsed, err := parseAnalyticsBoundary(to, true)
-		if err != nil {
-			httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid to timestamp", nil)
-			return
-		}
-		filter.End = parsed
-	}
-	filter.Source = c.Query("source")
-	filter.Provider = c.Query("provider")
-
 	summary, err := h.service.Summary(c.Request.Context(), filter)
 	if err != nil {
-		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load analytics summary", nil)
+		h.fail(c, err)
 		return
 	}
 	httpapi.RespondData(c, http.StatusOK, summary)
@@ -72,85 +79,32 @@ func (h *Handler) Summary(c *gin.Context) {
 
 // Events returns paginated analytics events (chat and custom).
 func (h *Handler) Events(c *gin.Context) {
-	filter := EventFilter{}
-	if from := c.Query("from"); from != "" {
-		parsed, err := parseAnalyticsBoundary(from, false)
-		if err != nil {
-			httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid from timestamp", nil)
-			return
-		}
-		filter.Start = parsed
-	}
-	if to := c.Query("to"); to != "" {
-		parsed, err := parseAnalyticsBoundary(to, true)
-		if err != nil {
-			httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid to timestamp", nil)
-			return
-		}
-		filter.End = parsed
-	}
-	filter.Source = c.Query("source")
-	filter.Provider = c.Query("provider")
-	filter.Type = c.Query("type")
+	h.listEvents(c, c.Query("type"))
+}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
-	if limit <= 0 {
-		limit = 50
-	}
-	filter.Limit = limit
-	if page <= 1 {
-		filter.Offset = 0
-	} else {
-		filter.Offset = (page - 1) * limit
-	}
+// Leads returns analytics events filtered by lead type.
+func (h *Handler) Leads(c *gin.Context) {
+	h.listEvents(c, "lead")
+}
 
-	result, err := h.service.Events(c.Request.Context(), filter)
+func (h *Handler) listEvents(c *gin.Context, eventType string) {
+	period, ok := bindRange(c)
+	if !ok {
+		return
+	}
+	page, limit := httpapi.Page(c)
+	result, err := h.service.Events(c.Request.Context(), EventFilter{
+		Start: period.Start, End: period.End, Source: period.Source, Provider: period.Provider,
+		Type: eventType, Limit: limit, Offset: (page - 1) * limit,
+	})
 	if err != nil {
-		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load analytics events", nil)
+		h.fail(c, err)
 		return
 	}
 	httpapi.RespondList(c, http.StatusOK, result.Items, page, limit, result.Total)
 }
 
-// Leads returns analytics events filtered by lead type.
-func (h *Handler) Leads(c *gin.Context) {
-	filter := EventFilter{Type: "lead"}
-	if from := c.Query("from"); from != "" {
-		parsed, err := parseAnalyticsBoundary(from, false)
-		if err != nil {
-			httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid from timestamp", nil)
-			return
-		}
-		filter.Start = parsed
-	}
-	if to := c.Query("to"); to != "" {
-		parsed, err := parseAnalyticsBoundary(to, true)
-		if err != nil {
-			httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid to timestamp", nil)
-			return
-		}
-		filter.End = parsed
-	}
-	filter.Source = c.Query("source")
-	filter.Provider = c.Query("provider")
-
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
-	if limit <= 0 {
-		limit = 50
-	}
-	filter.Limit = limit
-	if page <= 1 {
-		filter.Offset = 0
-	} else {
-		filter.Offset = (page - 1) * limit
-	}
-
-	result, err := h.service.Events(c.Request.Context(), filter)
-	if err != nil {
-		httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load leads analytics", nil)
-		return
-	}
-	httpapi.RespondList(c, http.StatusOK, result.Items, page, limit, result.Total)
+func (h *Handler) fail(c *gin.Context, err error) {
+	slog.Error("analytics_failed", "route", c.FullPath(), "request_id", c.GetString("request_id"), "error", err)
+	httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "failed to load analytics", nil)
 }

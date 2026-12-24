@@ -19,7 +19,6 @@ type ServiceHandler struct {
 
 // NewServiceHandler creates a ServiceHandler.
 func NewServiceHandler(repo repos.ServiceRepository, invalidate func()) *ServiceHandler {
-	ensureValidators()
 	return &ServiceHandler{repo: repo, invalidate: invalidate}
 }
 
@@ -42,13 +41,11 @@ func (h *ServiceHandler) List(c *gin.Context) {
 // Create adds a new service entry.
 func (h *ServiceHandler) Create(c *gin.Context) {
 	var req dto.ServiceRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidationError(c, err)
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
-	if err := validateServicePrices(req); err != nil {
-		respondValidationError(c, err)
+	if !validPrices(c, req) {
 		return
 	}
 
@@ -83,25 +80,23 @@ func (h *ServiceHandler) Create(c *gin.Context) {
 
 // Update modifies an existing service.
 func (h *ServiceHandler) Update(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		respondValidationError(c, err)
+	id, ok := httpapi.PathID(c)
+	if !ok {
 		return
 	}
 
 	var req dto.ServiceRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidationError(c, err)
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
-	if err := validateServicePrices(req); err != nil {
-		respondValidationError(c, err)
+	if !validPrices(c, req) {
 		return
 	}
 
 	base := models.Service{ID: id, IsActive: true}
 	if lookup, ok := h.repo.(repos.ServiceLookupRepository); ok {
+		var err error
 		base, err = lookup.Get(c.Request.Context(), id)
 		if err != nil {
 			handleRepoError(c, err)
@@ -124,9 +119,8 @@ func (h *ServiceHandler) Update(c *gin.Context) {
 
 // Delete removes a service.
 func (h *ServiceHandler) Delete(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		respondValidationError(c, err)
+	id, ok := httpapi.PathID(c)
+	if !ok {
 		return
 	}
 
@@ -144,9 +138,8 @@ func (h *ServiceHandler) Delete(c *gin.Context) {
 
 // Reorder updates service ordering.
 func (h *ServiceHandler) Reorder(c *gin.Context) {
-	var payload []dto.ServiceReorderItem
-	if err := c.ShouldBindJSON(&payload); err != nil {
-		respondValidationError(c, err)
+	payload, ok := bindReorder(c)
+	if !ok {
 		return
 	}
 
@@ -169,17 +162,15 @@ func (h *ServiceHandler) Reorder(c *gin.Context) {
 
 // Toggle flips or sets service active state.
 func (h *ServiceHandler) Toggle(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		respondValidationError(c, err)
+	id, ok := httpapi.PathID(c)
+	if !ok {
 		return
 	}
 
 	var desired *bool
 	if c.Request.ContentLength > 0 {
 		var req dto.ServiceToggleRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			respondValidationError(c, err)
+		if !httpapi.BindJSON(c, &req) {
 			return
 		}
 		desired = req.IsActive
@@ -198,26 +189,10 @@ func (h *ServiceHandler) Toggle(c *gin.Context) {
 	httpapi.RespondData(c, http.StatusOK, dto.NewServiceResponse(service))
 }
 
-func validateServicePrices(req dto.ServiceRequest) error {
+func validPrices(c *gin.Context, req dto.ServiceRequest) bool {
 	if req.PriceMin != nil && req.PriceMax != nil && *req.PriceMax < *req.PriceMin {
-		return validatorErr("price_max", "must be greater than or equal to price_min")
+		httpapi.RespondInvalid(c, map[string]string{"price_max": "must be greater than or equal to price_min"})
+		return false
 	}
-	return nil
-}
-
-func validatorErr(field, message string) error {
-	return &fieldError{field: field, message: message}
-}
-
-type fieldError struct {
-	field   string
-	message string
-}
-
-func (e *fieldError) Error() string {
-	return e.message
-}
-
-func (e *fieldError) Field() string {
-	return e.field
+	return true
 }

@@ -119,10 +119,9 @@ func (h *Handler) UpdateWeight(c *gin.Context) {
 		return
 	}
 	var payload struct {
-		Weight *float64 `json:"weight" binding:"required"`
+		Weight *float64 `json:"weight" binding:"required,min=0,max=1"`
 	}
-	if err := c.ShouldBindJSON(&payload); err != nil {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "weight is required", nil)
+	if !httpapi.BindJSON(c, &payload) {
 		return
 	}
 	weight, err := h.service.SetWeight(c.Request.Context(), *payload.Weight)

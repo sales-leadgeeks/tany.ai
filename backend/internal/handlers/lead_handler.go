@@ -17,8 +17,7 @@ import (
 )
 
 const (
-	maxLeadBodyBytes = 32 << 10
-	leadSource       = "contact_form"
+	leadSource = "contact_form"
 )
 
 type leadStore interface {
@@ -68,10 +67,8 @@ func (r *leadRequest) validate() map[string]string {
 
 // Create stores a contact request.
 func (h *LeadHandler) Create(c *gin.Context) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxLeadBodyBytes)
 	var req leadRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid request body", nil)
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 	if req.Website != "" {

@@ -69,7 +69,7 @@ func (r *skillRepository) List(ctx context.Context, params ListParams) ([]models
 		return nil, 0, err
 	}
 
-	query := baseQuery + " ORDER BY " + orderBy + " LIMIT $1 OFFSET $2"
+	query := baseQuery + " ORDER BY " + orderBy + ", id LIMIT $1 OFFSET $2"
 
 	var skills []models.Skill
 	if err := r.db.SelectContext(ctx, &skills, query, params.Limit, params.Offset()); err != nil {

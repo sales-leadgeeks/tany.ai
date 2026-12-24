@@ -26,11 +26,11 @@ func NewExternalItemHandler(repo repos.ExternalItemRepository, invalidate func()
 // List returns paginated external items with optional filters.
 func (h *ExternalItemHandler) List(c *gin.Context) {
 	params := parseListParams(c)
-	filter := repos.ExternalItemListParams{ListParams: params, Kind: strings.TrimSpace(c.Query("kind")), Search: c.Query("q")}
+	filter := repos.ExternalItemListParams{ListParams: params, Kind: strings.TrimSpace(c.Query("kind")), Search: httpapi.Search(c)}
 	if source := strings.TrimSpace(c.Query("sourceId")); source != "" {
 		id, err := uuid.Parse(source)
 		if err != nil {
-			respondValidationError(c, err)
+			httpapi.RespondInvalid(c, map[string]string{"sourceId": "must be a valid UUID"})
 			return
 		}
 		filter.SourceID = &id
@@ -38,7 +38,7 @@ func (h *ExternalItemHandler) List(c *gin.Context) {
 	if visible := strings.TrimSpace(c.Query("visible")); visible != "" {
 		parsed, err := strconv.ParseBool(visible)
 		if err != nil {
-			respondValidationError(c, err)
+			httpapi.RespondInvalid(c, map[string]string{"visible": "must be true or false"})
 			return
 		}
 		filter.Visible = &parsed
@@ -59,21 +59,19 @@ func (h *ExternalItemHandler) List(c *gin.Context) {
 
 // ToggleVisibility updates item visibility status.
 func (h *ExternalItemHandler) ToggleVisibility(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		respondValidationError(c, err)
+	id, ok := httpapi.PathID(c)
+	if !ok {
 		return
 	}
 
 	var payload struct {
-		Visible bool `json:"visible"`
+		Visible *bool `json:"visible" binding:"required"`
 	}
-	if err := c.ShouldBindJSON(&payload); err != nil {
-		respondValidationError(c, err)
+	if !httpapi.BindJSON(c, &payload) {
 		return
 	}
 
-	item, err := h.repo.SetVisibility(c.Request.Context(), id, payload.Visible)
+	item, err := h.repo.SetVisibility(c.Request.Context(), id, *payload.Visible)
 	if err != nil {
 		handleRepoError(c, err)
 		return

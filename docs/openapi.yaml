@@ -1070,7 +1070,7 @@ paths:
             schema:
               type: array
               items:
-                $ref: '#/components/schemas/SkillReorderItem'
+                $ref: '#/components/schemas/ReorderItem'
       responses:
         '204':
           description: Skills reordered; response has no body.
@@ -1221,7 +1221,7 @@ paths:
             schema:
               type: array
               items:
-                $ref: '#/components/schemas/ServiceReorderItem'
+                $ref: '#/components/schemas/ReorderItem'
       responses:
         '204':
           description: Services reordered; response has no body.
@@ -1411,7 +1411,7 @@ paths:
             schema:
               type: array
               items:
-                $ref: '#/components/schemas/ProjectReorderItem'
+                $ref: '#/components/schemas/ReorderItem'
       responses:
         '204':
           description: Projects reordered; response has no body.
@@ -2016,10 +2016,11 @@ components:
       name: limit
       in: query
       required: false
-      description: Page size parsed by the handler; missing or non-positive values fall back to 50.
+      description: Page size, 100 at most.
       schema:
         type: integer
-        default: 50
+        default: 20
+        maximum: 100
     ExternalItemKind:
       name: kind
       in: query
@@ -2144,8 +2145,13 @@ components:
         message:
           type: string
         details:
-          description: Optional validation or diagnostic details; its JSON type varies by error.
-          nullable: true
+          type: object
+          description: For validation errors, what is wrong with each field.
+          additionalProperties:
+            type: string
+          example:
+            name: is required
+            price_max: must be greater than or equal to price_min
     ErrorResponse:
       type: object
       required: [error]
@@ -2527,10 +2533,6 @@ components:
       type: object
       required: [name, title]
       properties:
-        id:
-          type: string
-          format: uuid
-          nullable: true
         name:
           type: string
           minLength: 2
@@ -2579,6 +2581,18 @@ components:
         updated_at:
           type: string
           format: date-time
+    ReorderItem:
+      type: object
+      required: [id, order]
+      description: New position of one record. A request lists 1 to 1000 different records.
+      properties:
+        id:
+          type: string
+          format: uuid
+        order:
+          type: integer
+          minimum: 0
+          maximum: 100000
     SkillRequest:
       type: object
       required: [name]
@@ -2602,16 +2616,6 @@ components:
           type: string
         order:
           type: integer
-    SkillReorderItem:
-      type: object
-      required: [id, order]
-      properties:
-        id:
-          type: string
-          format: uuid
-        order:
-          type: integer
-          minimum: 0
     ServiceRequest:
       type: object
       required: [name]
@@ -2631,7 +2635,9 @@ components:
           type: number
           minimum: 0
           nullable: true
-          description: Must be greater than or equal to price_min when both are supplied.
+          description: |
+            Must be greater than or equal to price_min when both are supplied. A
+            missing or null price means the service has no such price.
         currency:
           type: string
           pattern: '^[A-Z]{3}$'
@@ -2677,16 +2683,6 @@ components:
         is_active:
           type: boolean
           nullable: true
-    ServiceReorderItem:
-      type: object
-      required: [id, order]
-      properties:
-        id:
-          type: string
-          format: uuid
-        order:
-          type: integer
-          minimum: 0
     ProjectRequest:
       type: object
       required: [title]
@@ -2700,8 +2696,11 @@ components:
           maxLength: 4000
         tech_stack:
           type: array
+          maxItems: 40
+          description: An empty list clears it; without the property it stays unchanged.
           items:
             type: string
+            minLength: 1
             maxLength: 32
         image_url:
           type: string
@@ -2759,16 +2758,6 @@ components:
           type: integer
         is_featured:
           type: boolean
-    ProjectReorderItem:
-      type: object
-      required: [id, order]
-      properties:
-        id:
-          type: string
-          format: uuid
-        order:
-          type: integer
-          minimum: 0
     ProjectFeatureRequest:
       type: object
       required: [is_featured]
@@ -2825,7 +2814,7 @@ components:
           additionalProperties: true
     ExternalItemVisibilityRequest:
       type: object
-      description: The current handler accepts an omitted `visible` property and treats it as false.
+      required: [visible]
       properties:
         visible:
           type: boolean

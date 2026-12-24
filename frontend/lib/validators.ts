@@ -23,6 +23,10 @@ const priceField = (message: string) =>
       message,
     );
 
+/** A link that is safe to render: other schemes, such as javascript:, can run code. */
+const webUrl = (message: string) =>
+  z.string().url({ protocol: /^https?$/, error: message }).max(2048, "URL terlalu panjang");
+
 export const loginSchema = z.object({
   email: z.string({ error: "Email wajib diisi" }).trim().min(1, "Email wajib diisi").email("Email tidak valid"),
   // No length rule: it would only tell a guesser what real passwords look like.
@@ -36,7 +40,7 @@ export const profileSchema = z.object({
   email: optionalString(z.string().email("Format email tidak valid")),
   phone: optionalString(z.string().max(64, "Telepon maksimal 64 karakter")),
   location: optionalString(z.string().max(160, "Lokasi maksimal 160 karakter")),
-  avatar_url: optionalString(z.string().url("URL avatar tidak valid")),
+  avatar_url: optionalString(webUrl("URL avatar tidak valid")),
 });
 
 export const skillSchema = z.object({
@@ -69,8 +73,8 @@ export const projectSchema = z.object({
   tech_stack: z
     .array(optionalString(z.string().max(32, "Teknologi maksimal 32 karakter")))
     .transform((items) => items.map((item) => item.trim()).filter((item) => item !== "")),
-  image_url: optionalString(z.string().url("URL gambar tidak valid")),
-  project_url: optionalString(z.string().url("URL proyek tidak valid")),
+  image_url: optionalString(webUrl("URL gambar tidak valid")),
+  project_url: optionalString(webUrl("URL proyek tidak valid")),
   category: optionalString(z.string().max(80, "Kategori maksimal 80 karakter")),
   duration_label: optionalString(z.string().max(80, "Durasi maksimal 80 karakter")),
   price_label: optionalString(z.string().max(120, "Label harga maksimal 120 karakter")),

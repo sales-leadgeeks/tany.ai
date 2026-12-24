@@ -130,7 +130,7 @@ func (r *repository) ListEvents(ctx context.Context, filter EventFilter) ([]mode
 		addFilter("event_type = $%d", filter.Type)
 	}
 
-	query := fmt.Sprintf("SELECT id, timestamp, event_type, source, provider, duration_ms, success, user_agent, metadata %s ORDER BY timestamp DESC", base.String())
+	query := fmt.Sprintf("SELECT id, timestamp, event_type, source, provider, duration_ms, success, user_agent, metadata %s ORDER BY timestamp DESC, id", base.String())
 
 	limit := 100
 	if filter.Limit > 0 {

@@ -12,12 +12,18 @@ import (
 type ServiceRequest struct {
 	Name          string   `json:"name" binding:"required,min=2,max=120"`
 	Description   string   `json:"description" binding:"omitempty,max=2000"`
-	PriceMin      *float64 `json:"price_min" binding:"omitempty,min=0"`
-	PriceMax      *float64 `json:"price_max" binding:"omitempty,min=0"`
+	PriceMin      *float64 `json:"price_min" binding:"omitempty,min=0,max=1000000000000"`
+	PriceMax      *float64 `json:"price_max" binding:"omitempty,min=0,max=1000000000000"`
 	Currency      string   `json:"currency" binding:"omitempty,currency_code"`
 	DurationLabel string   `json:"duration_label" binding:"omitempty,max=80"`
 	IsActive      *bool    `json:"is_active"`
-	Order         *int     `json:"order" binding:"omitempty,min=0"`
+	Order         *int     `json:"order" binding:"omitempty,min=0,max=100000"`
+}
+
+// Normalize implements httpapi.Normalizer.
+func (r *ServiceRequest) Normalize() {
+	trim(&r.Name, &r.Description, &r.Currency, &r.DurationLabel)
+	r.Currency = strings.ToUpper(r.Currency)
 }
 
 // ServiceResponse represents the JSON output of a service entity.
@@ -38,26 +44,17 @@ type ServiceToggleRequest struct {
 	IsActive *bool `json:"is_active" binding:"omitempty"`
 }
 
-// ServiceReorderItem describes reorder payload entries.
-type ServiceReorderItem struct {
-	ID    uuid.UUID `json:"id" binding:"required"`
-	Order int       `json:"order" binding:"min=0"`
-}
-
 // ToModel converts request to models.Service.
 func (r ServiceRequest) ToModel(id uuid.UUID, existing models.Service) models.Service {
 	result := existing
 	result.ID = id
 	result.Name = r.Name
 	result.Description = sql.NullString{String: r.Description, Valid: r.Description != ""}
-	if r.PriceMin != nil {
-		result.PriceMin = sql.NullFloat64{Float64: *r.PriceMin, Valid: true}
-	}
-	if r.PriceMax != nil {
-		result.PriceMax = sql.NullFloat64{Float64: *r.PriceMax, Valid: true}
-	}
+	// A missing price means "no price": there is no other way to remove one.
+	result.PriceMin = nullFloat64(r.PriceMin)
+	result.PriceMax = nullFloat64(r.PriceMax)
 	if r.Currency != "" {
-		result.Currency = sql.NullString{String: strings.ToUpper(r.Currency), Valid: true}
+		result.Currency = sql.NullString{String: r.Currency, Valid: true}
 	}
 	result.DurationLabel = sql.NullString{String: r.DurationLabel, Valid: r.DurationLabel != ""}
 	if r.IsActive != nil {
@@ -90,4 +87,11 @@ func nullFloat64Pointer(v sql.NullFloat64) *float64 {
 	}
 	value := v.Float64
 	return &value
+}
+
+func nullFloat64(value *float64) sql.NullFloat64 {
+	if value == nil {
+		return sql.NullFloat64{}
+	}
+	return sql.NullFloat64{Float64: *value, Valid: true}
 }

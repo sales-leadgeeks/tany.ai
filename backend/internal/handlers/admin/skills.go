@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/tanydotai/tanyai/backend/internal/dto"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
 	"github.com/tanydotai/tanyai/backend/internal/models"
@@ -19,7 +18,6 @@ type SkillHandler struct {
 
 // NewSkillHandler creates a new SkillHandler.
 func NewSkillHandler(repo repos.SkillRepository, invalidate func()) *SkillHandler {
-	ensureValidators()
 	return &SkillHandler{repo: repo, invalidate: invalidate}
 }
 
@@ -42,8 +40,7 @@ func (h *SkillHandler) List(c *gin.Context) {
 // Create adds a new skill entry.
 func (h *SkillHandler) Create(c *gin.Context) {
 	var req dto.SkillRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidationError(c, err)
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -74,20 +71,19 @@ func (h *SkillHandler) Create(c *gin.Context) {
 
 // Update modifies an existing skill.
 func (h *SkillHandler) Update(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		respondValidationError(c, err)
+	id, ok := httpapi.PathID(c)
+	if !ok {
 		return
 	}
 
 	var req dto.SkillRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondValidationError(c, err)
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	skill := models.Skill{ID: id, Name: req.Name}
 	if lookup, ok := h.repo.(repos.SkillLookupRepository); ok {
+		var err error
 		skill, err = lookup.Get(c.Request.Context(), id)
 		if err != nil {
 			handleRepoError(c, err)
@@ -114,9 +110,8 @@ func (h *SkillHandler) Update(c *gin.Context) {
 
 // Delete removes a skill.
 func (h *SkillHandler) Delete(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		respondValidationError(c, err)
+	id, ok := httpapi.PathID(c)
+	if !ok {
 		return
 	}
 
@@ -134,9 +129,8 @@ func (h *SkillHandler) Delete(c *gin.Context) {
 
 // Reorder updates ordering of skills.
 func (h *SkillHandler) Reorder(c *gin.Context) {
-	var payload []dto.SkillReorderItem
-	if err := c.ShouldBindJSON(&payload); err != nil {
-		respondValidationError(c, err)
+	payload, ok := bindReorder(c)
+	if !ok {
 		return
 	}
 

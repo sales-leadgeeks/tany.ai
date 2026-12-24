@@ -33,7 +33,6 @@ const (
 	// keeps as many of them as fit.
 	chatMemoryTurns = 6
 
-	maxChatBodyBytes int64 = 64 << 10
 	// recordTimeout bounds writes that must finish after the visitor has left.
 	recordTimeout = 5 * time.Second
 
@@ -79,9 +78,12 @@ func NewChatHandler(cfg ChatHandlerConfig) *ChatHandler {
 
 // ChatRequest represents the incoming chat payload.
 type ChatRequest struct {
-	Question string `json:"question" binding:"required"`
-	ChatID   string `json:"chatId"`
+	Question string `json:"question" binding:"required,max=2000"` // prompt.MaxQuestionRunes
+	ChatID   string `json:"chatId" binding:"omitempty,uuid"`
 }
+
+// Normalize implements httpapi.Normalizer.
+func (r *ChatRequest) Normalize() { r.Question = strings.TrimSpace(r.Question) }
 
 // ChatResponse contains the assistant reply and metadata returned to clients.
 type ChatResponse struct {
@@ -244,29 +246,13 @@ func (h *ChatHandler) stream(ctx context.Context, ex *exchange, emit func(string
 // failure it has already written the error response.
 func (h *ChatHandler) begin(c *gin.Context) (*exchange, bool) {
 	ctx := c.Request.Context()
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxChatBodyBytes)
 	var payload ChatRequest
-	if err := c.ShouldBindJSON(&payload); err != nil {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "invalid chat request", nil)
+	if !httpapi.BindJSON(c, &payload) {
 		return nil, false
 	}
-	ex := &exchange{question: strings.TrimSpace(payload.Question), started: time.Now()}
-	if ex.question == "" {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "question field is required", nil)
-		return nil, false
-	}
-	if utf8.RuneCountInString(ex.question) > prompt.MaxQuestionRunes {
-		httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "question is too long", nil)
-		return nil, false
-	}
-	var requested uuid.UUID
-	if payload.ChatID != "" {
-		var err error
-		if requested, err = uuid.Parse(payload.ChatID); err != nil {
-			httpapi.RespondError(c, http.StatusBadRequest, httpapi.ErrorCodeValidation, "chatId must be a valid UUID", nil)
-			return nil, false
-		}
-	}
+	ex := &exchange{question: payload.Question, started: time.Now()}
+	// Validated above; empty means a new conversation.
+	requested, _ := uuid.Parse(payload.ChatID)
 
 	var err error
 	if ex.base, _, ex.cacheHit, err = h.cfg.Knowledge.Get(ctx); err != nil {

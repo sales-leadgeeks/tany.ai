@@ -19,8 +19,6 @@ import (
 )
 
 const (
-	maxBodyBytes = 8 << 10
-
 	// refreshGrace covers the parallel requests of one page load.
 	refreshGrace = 30 * time.Second
 	// maxSessionAge forces a new sign-in however active a session is.

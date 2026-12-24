@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/tanydotai/tanyai/backend/internal/dto"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
 	"github.com/tanydotai/tanyai/backend/internal/jobs"
@@ -59,9 +58,8 @@ func (h *ExternalSourceHandler) List(c *gin.Context) {
 
 // Sync triggers ingestion for a specific source.
 func (h *ExternalSourceHandler) Sync(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		respondValidationError(c, err)
+	id, ok := httpapi.PathID(c)
+	if !ok {
 		return
 	}
 
@@ -77,7 +75,7 @@ func (h *ExternalSourceHandler) Sync(c *gin.Context) {
 
 	parsedURL, err := parseBaseURL(source.BaseURL)
 	if err != nil {
-		respondValidationError(c, err)
+		httpapi.RespondInvalid(c, map[string]string{"baseUrl": "must be a valid URL"})
 		return
 	}
 
