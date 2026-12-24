@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -20,10 +21,28 @@ import (
 )
 
 func main() {
-	slog.SetDefault(logging.New(os.Stdout, slog.LevelInfo))
-	if err := run(); err != nil {
-		slog.Error("api_failed", "error", err)
-		os.Exit(1)
+	command := ""
+	if len(os.Args) > 1 {
+		command = os.Args[1]
+	}
+	switch command {
+	case "":
+		slog.SetDefault(logging.New(os.Stdout, slog.LevelInfo))
+		if err := run(); err != nil {
+			slog.Error("api_failed", "error", err)
+			os.Exit(1)
+		}
+	case "healthcheck":
+		os.Exit(healthcheck())
+	case "reset-password":
+		if err := resetPassword(os.Args[2:], os.Stdin); err != nil {
+			fmt.Fprintln(os.Stderr, "reset-password:", err)
+			os.Exit(1)
+		}
+		fmt.Println("The password is changed and all sessions of the account have ended.")
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command %q; use healthcheck, reset-password or nothing\n", command)
+		os.Exit(2)
 	}
 }
 
@@ -72,6 +91,23 @@ func run() error {
 		return fmt.Errorf("init server: %w", err)
 	}
 	return srv.Run(ctx)
+}
+
+// healthcheck asks the server in the same container whether it is ready. The
+// image has no other program that could.
+func healthcheck() int {
+	client := http.Client{Timeout: 4 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + server.Port() + "/readyz")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, resp.Status)
+		return 1
+	}
+	return 0
 }
 
 func setupLog() (closeLog func(), err error) {

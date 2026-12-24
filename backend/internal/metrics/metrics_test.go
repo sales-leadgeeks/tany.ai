@@ -37,6 +37,11 @@ func TestMetricsAreForThoseWithTheToken(t *testing.T) {
 }
 
 func TestMetrics(t *testing.T) {
+	// The counters belong to the process, so an earlier run has to be undone.
+	for _, vector := range []interface{ Reset() }{requests, requestDuration, aiCalls, aiDuration, aiTokens, aiCost, chatAnswers, jobDuration, jobSuccess} {
+		vector.Reset()
+	}
+	chatsInProgress.Set(0)
 	cost := 0.25
 	Request("GET", "/api/v1/knowledge-base", 200, 20*time.Millisecond)
 	Request("PROPFIND", "unmatched", 404, time.Millisecond)

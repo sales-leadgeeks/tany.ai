@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  NODE_VERSION: "22"
+  NODE_VERSION: "24"
 
 jobs:
   docs:
@@ -23,6 +23,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: python3 scripts/check-doc-links.py
+      - run: shellcheck scripts/*.sh
+
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      # Builds both images and runs them as in production.
+      - run: scripts/stack-test.sh
 
   backend:
     runs-on: ubuntu-latest

@@ -26,7 +26,7 @@ function configuredImageHosts(): string[] {
     })
     .map((value) => value.toLowerCase().replace(/\.$/, ""))
     .filter(Boolean);
-  return Array.from(new Set(["gyyiuhgcbggxzozasfji.supabase.co", ...hosts]));
+  return Array.from(new Set(hosts));
 }
 
 const avatarImagePatterns = configuredImageHosts().map((hostname) => ({
@@ -47,6 +47,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The container image needs a self-contained server; `next start` cannot use one.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   images: {
     remotePatterns: avatarImagePatterns,
   },

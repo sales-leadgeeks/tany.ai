@@ -1,40 +1,27 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.27-alpine AS builder
+FROM golang:1.27-trixie AS build
 
 WORKDIR /src
-
 COPY go.mod go.sum ./
 RUN go mod download
-
 COPY . ./
+RUN mkdir /out && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ \
+    ./cmd/api ./cmd/migrate ./cmd/seed ./cmd/external-sync
 
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api \
-    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate
-
-FROM alpine:3.22 AS runner
-
-RUN apk add --no-cache ca-certificates wget \
-    && addgroup -S app -g 10001 \
-    && adduser -S app -u 10001 -G app
+# No shell and no package manager: only the programs, CA certificates and time
+# zones. Runs as user 65532.
+FROM gcr.io/distroless/static-debian13:nonroot
 
 WORKDIR /app
-
-COPY --from=builder /out/api ./api
-COPY --from=builder /out/migrate ./migrate
-COPY --from=builder /src/migrations ./migrations
-
-RUN chown -R app:app /app
-
-USER app
+COPY --from=build /out/ ./
+COPY migrations ./migrations
 
 ENV APP_ENV=production \
-    LOG_MODE=stdout \
     PORT=8080
-
 EXPOSE 8080
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=5 \
-    CMD wget -q -O - http://127.0.0.1:8080/healthz | grep -q '"status":"ok"'
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --start-interval=1s --retries=3 \
+    CMD ["/app/api", "healthcheck"]
 
 ENTRYPOINT ["/app/api"]

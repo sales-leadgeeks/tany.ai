@@ -307,7 +307,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	return &Server{
 		engine: engine,
 		httpServer: &http.Server{
-			Addr:              ":" + resolvePort(),
+			Addr:              ":" + Port(),
 			Handler:           engine,
 			ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout:       uploadTimeout,
@@ -392,7 +392,8 @@ func (s *Server) Engine() *gin.Engine {
 	return s.engine
 }
 
-func resolvePort() string {
+// Port is where the server listens.
+func Port() string {
 	port := os.Getenv("PORT")
 	if port == "" {
 		return defaultPort
