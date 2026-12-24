@@ -120,7 +120,7 @@ func TestProjectRepositorySetFeatured(t *testing.T) {
 	repo := NewProjectRepository(sqlx.NewDb(db, "sqlmock"))
 
 	id := uuid.New()
-	
+
 	rows := sqlmock.NewRows([]string{"id", "title", "description", "tech_stack", "image_url", "project_url", "category", "duration_label", "price_label", "budget_label", "order", "is_featured"}).
 		AddRow(id, "Tany.ai", "desc", pq.StringArray{"Go"}, "img", "url", "cat", "1mo", "1k", "2k", 1, true)
 

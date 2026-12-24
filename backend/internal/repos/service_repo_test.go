@@ -116,7 +116,7 @@ func TestServiceRepositoryToggle(t *testing.T) {
 	repo := NewServiceRepository(sqlx.NewDb(db, "sqlmock"))
 
 	id := uuid.New()
-	
+
 	rows := sqlmock.NewRows([]string{"id", "name", "description", "price_min", "price_max", "currency", "duration_label", "is_active", "order"}).
 		AddRow(id, "Web Dev", "desc", 10, 100, "USD", "1wk", false, 1)
 

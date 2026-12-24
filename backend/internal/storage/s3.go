@@ -37,8 +37,11 @@ func NewS3Storage(cfg config.S3Config) (*S3Storage, error) {
 	}
 
 	client := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
+		// S3-compatible services often reject the SDK's default trailing checksums.
+		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
+		o.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
 		if cfg.Endpoint != "" {
-			o.EndpointResolver = s3.EndpointResolverFromURL(cfg.Endpoint)
+			o.BaseEndpoint = aws.String(cfg.Endpoint)
 			o.UsePathStyle = true
 		} else if cfg.ForcePathStyle {
 			o.UsePathStyle = true
@@ -64,7 +67,7 @@ func (s *S3Storage) Put(ctx context.Context, key string, content []byte, content
 		Key:           aws.String(key),
 		Body:          bytes.NewReader(content),
 		ContentType:   aws.String(contentType),
-		ContentLength: int64(len(content)),
+		ContentLength: aws.Int64(int64(len(content))),
 		ACL:           types.ObjectCannedACLPublicRead,
 	})
 	if err != nil {

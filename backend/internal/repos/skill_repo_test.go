@@ -21,14 +21,14 @@ func TestSkillRepositoryList(t *testing.T) {
 	repo := NewSkillRepository(sqlx.NewDb(db, "sqlmock"))
 
 	params := ListParams{Limit: 10, Page: 1, SortField: "order", SortDir: "asc"}
-	
+
 	id1 := uuid.New()
 	id2 := uuid.New()
 
 	rows := sqlmock.NewRows([]string{"id", "name", "order"}).
 		AddRow(id1, "Go", 1).
 		AddRow(id2, "TS", 2)
-	
+
 	countRows := sqlmock.NewRows([]string{"count"}).AddRow(2)
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, name, "order" FROM skills ORDER BY "order" ASC LIMIT $1 OFFSET $2`)).
@@ -42,7 +42,7 @@ func TestSkillRepositoryList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	
+
 	if total != 2 {
 		t.Errorf("expected total 2, got %v", total)
 	}
