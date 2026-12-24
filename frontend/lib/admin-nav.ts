@@ -4,6 +4,7 @@ import {
   Brain,
   BriefcaseBusiness,
   FolderKanban,
+  Globe,
   Inbox,
   LayoutDashboard,
   MessagesSquare,
@@ -21,6 +22,8 @@ export type AdminNavItem = {
   /** Selects the label and the description in the messages under "admin.nav". */
   id: keyof Messages["admin"]["nav"];
   icon: LucideIcon;
+  /** Concerns the whole installation: hidden from the admin of a single site. */
+  installation?: "always" | "multi-tenant";
 };
 
 /** Single source for the admin menu, page headings and page titles. */
@@ -33,11 +36,20 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { href: "/admin/leads", id: "leads", icon: Inbox },
   { href: "/admin/chats", id: "chats", icon: MessagesSquare },
   { href: "/admin/integrations", id: "integrations", icon: Plug },
-  { href: "/admin/ai", id: "ai", icon: Bot },
+  { href: "/admin/ai", id: "ai", icon: Bot, installation: "always" },
   { href: "/admin/personalization", id: "personalization", icon: Brain },
   { href: "/admin/analytics", id: "analytics", icon: BarChart3 },
+  { href: "/admin/sites", id: "sites", icon: Globe, installation: "multi-tenant" },
   { href: "/admin/settings", id: "settings", icon: Settings },
 ];
+
+/** The pages that an account may use. */
+export function visibleNavItems(account: { runsInstallation: boolean; multiTenant: boolean }): AdminNavItem["id"][] {
+  return ADMIN_NAV_ITEMS.filter(
+    ({ installation }) =>
+      !installation || (account.runsInstallation && (installation === "always" || account.multiTenant)),
+  ).map(({ id }) => id);
+}
 
 export function isNavItemActive(pathname: string, href: string): boolean {
   if (href === "/admin") {

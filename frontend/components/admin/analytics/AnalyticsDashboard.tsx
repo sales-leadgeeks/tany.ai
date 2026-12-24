@@ -32,6 +32,8 @@ type AnalyticsDashboardProps = {
   initialFetchedAt: string;
   defaultRange: { from: string; to: string };
   fetchAnalytics: (filter: AnalyticsFilter) => Promise<ActionResult<AnalyticsData>>;
+  /** False for the admin of a single site, who cannot choose the AI model. */
+  canChangeModel?: boolean;
 };
 
 export function AnalyticsDashboard({
@@ -40,6 +42,7 @@ export function AnalyticsDashboard({
   initialFetchedAt,
   defaultRange,
   fetchAnalytics,
+  canChangeModel = true,
 }: AnalyticsDashboardProps) {
   const { t, format } = useI18n();
   const [filters, setFilters] = useState<FilterState>({ ...defaultRange, provider: "", source: "", page: 1 });
@@ -182,7 +185,7 @@ export function AnalyticsDashboard({
 
       <DailyTable points={daily} />
       <ProviderTable rows={providers} />
-      {data ? <UsageSection usage={data.usage} from={filters.from} to={filters.to} /> : null}
+      {data ? <UsageSection canChangeModel={canChangeModel} usage={data.usage} from={filters.from} to={filters.to} /> : null}
 
       <Card
         title={t("insights.analytics.log")}

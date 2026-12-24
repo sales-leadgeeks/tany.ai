@@ -25,7 +25,7 @@ func sampleDatabase(t *testing.T) *sqlx.DB {
 
 func get(t *testing.T, a *Aggregator) (KnowledgeBase, string, bool) {
 	t.Helper()
-	data, etag, hit, err := a.Get(t.Context())
+	data, etag, hit, err := a.Get(testdb.Context(t))
 	require.NoError(t, err)
 	return data, etag, hit
 }
@@ -54,7 +54,7 @@ func TestAChangeIsVisibleOnEveryInstanceAtOnce(t *testing.T) {
 	get(t, b)
 
 	db.MustExec(`UPDATE services SET price_min = 1500`)
-	require.NoError(t, a.Invalidate(t.Context()))
+	require.NoError(t, a.Invalidate(testdb.Context(t)))
 	for _, instance := range []*Aggregator{a, b} {
 		data, etag, hit := get(t, instance)
 		require.False(t, hit)
@@ -84,14 +84,14 @@ func TestParallelRequestsShareOneLoad(t *testing.T) {
 	}
 
 	// The first one starts the load and leaves; the others still get their answer.
-	impatient, leave := context.WithCancel(t.Context())
+	impatient, leave := context.WithCancel(testdb.Context(t))
 	gone := make(chan error, 1)
 	go func() { _, _, _, err := a.Get(impatient); gone <- err }()
 	<-started
 	var waiting sync.WaitGroup
 	for range 10 {
 		waiting.Go(func() {
-			data, _, _, err := a.Get(t.Context())
+			data, _, _, err := a.Get(testdb.Context(t))
 			if err != nil || data.Profile.Name != "Tanya" {
 				t.Errorf("got %q, %v", data.Profile.Name, err)
 			}
@@ -131,6 +131,6 @@ func TestTheLastVersionSurvivesADatabaseOutage(t *testing.T) {
 	data, _, hit := get(t, a)
 	require.True(t, hit)
 	require.Equal(t, "Tanya", data.Profile.Name)
-	_, _, _, err := empty.Get(t.Context())
+	_, _, _, err := empty.Get(testdb.Context(t))
 	require.Error(t, err)
 }

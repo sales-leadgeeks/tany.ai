@@ -101,7 +101,7 @@ func newTestServer(t *testing.T) (*server.Server, *appauth.TokenService, func())
 	dbx := sqlx.NewDb(db, "sqlmock")
 
 	// Reached only by requests with a valid signature.
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT session_version FROM users WHERE id = $1")).
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT session_version, tenant_id FROM users WHERE id = $1")).
 		WillReturnRows(sqlmock.NewRows([]string{"session_version"}).AddRow(0))
 
 	cfg := config.Config{

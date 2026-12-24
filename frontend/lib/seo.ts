@@ -1,9 +1,8 @@
-import { SITE_URL } from "./env";
 import { DEFAULT_LOCALE, homePath, LOCALES, type Locale } from "./i18n/config";
 
 /** The addresses of the public page per language, for hreflang. */
-export function languageAlternates(): Record<Locale | "x-default", string> {
-  const address = (locale: Locale) => new URL(homePath(locale), SITE_URL).toString();
+export function languageAlternates(origin: string): Record<Locale | "x-default", string> {
+  const address = (locale: Locale) => new URL(homePath(locale), origin).toString();
   return {
     ...(Object.fromEntries(LOCALES.map((locale) => [locale, address(locale)])) as Record<Locale, string>),
     "x-default": address(DEFAULT_LOCALE),

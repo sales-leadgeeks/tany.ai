@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { decodeJwt, type JwtPayload } from "./jwt";
 import { verifyAccessToken } from "./jwt-verify";
+import { canUseAdminPanel, runsInstallation } from "./roles";
 import { isThemeMode, THEME_COOKIE, type ThemeMode } from "./theme";
 
 export const ACCESS_TOKEN_COOKIE = "ta_access";
@@ -97,7 +98,7 @@ export async function ensureAdminUser(): Promise<CurrentUser> {
   if (!user) {
     throw new MissingAccessTokenError();
   }
-  if (!user.roles.map((role) => role.toLowerCase()).includes("admin")) {
+  if (!canUseAdminPanel(user.roles)) {
     throw new ForbiddenError();
   }
   return user;
@@ -108,7 +109,16 @@ export async function requireAdminOrRedirect(): Promise<CurrentUser> {
   if (!user) {
     redirect("/login");
   }
-  if (!user.roles.map((role) => role.toLowerCase()).includes("admin")) {
+  if (!canUseAdminPanel(user.roles)) {
+    redirect("/403");
+  }
+  return user;
+}
+
+/** For pages that concern the whole installation instead of one site. */
+export async function requireInstallationAdmin(): Promise<CurrentUser> {
+  const user = await requireAdminOrRedirect();
+  if (!runsInstallation(user.roles)) {
     redirect("/403");
   }
   return user;

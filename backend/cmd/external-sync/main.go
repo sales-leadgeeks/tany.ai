@@ -22,6 +22,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/services/externalsync"
 	"github.com/tanydotai/tanyai/backend/internal/services/ingest"
 	"github.com/tanydotai/tanyai/backend/internal/services/kb"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 func main() {
@@ -52,29 +53,38 @@ func run(ctx context.Context) error {
 		Sources: repos.NewExternalSourceRepository(database),
 		Items:   repos.NewExternalItemRepository(database),
 		Fetcher: ingest.NewService(external.HTTPTimeout, external.RateLimitRPM, external.DomainAllowlist),
-		Invalidate: func() {
+		Invalidate: func(ctx context.Context) {
 			if err := knowledge.Invalidate(context.WithoutCancel(ctx)); err != nil {
 				slog.WarnContext(ctx, "knowledge_invalidation_failed", "error", err)
 			}
 		},
 	}
-	if err := syncer.EnsureDefaults(ctx, external.SourcesDefault); err != nil {
+	if err := syncer.EnsureDefaults(tenant.With(ctx, tenant.Default), external.SourcesDefault); err != nil {
 		return fmt.Errorf("ensure default sources: %w", err)
 	}
-
-	manager := jobs.NewManager(database)
-	job, err := manager.Run(ctx, jobs.KindExternalSync, func(ctx context.Context) (any, error) {
-		reports, err := syncer.SyncAll(ctx)
-		// The reports are the output of this command, also when a source failed.
-		encoder := json.NewEncoder(os.Stdout)
-		encoder.SetIndent("", "  ")
-		return reports, errors.Join(err, encoder.Encode(reports))
-	})
+	tenants, err := repos.NewTenantRepository(database).List(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("list tenants: %w", err)
 	}
-	if job.Status != jobs.StatusSucceeded {
-		return errors.New(*job.Error)
+
+	// The reports are the output of this command, also when a source failed.
+	reports := []externalsync.Report{}
+	manager := jobs.NewManager(database)
+	var errs []error
+	for _, owner := range tenants {
+		job, err := manager.Run(tenant.With(ctx, owner.ID), jobs.KindExternalSync, func(ctx context.Context) (any, error) {
+			synced, err := syncer.SyncAll(ctx)
+			reports = append(reports, synced...)
+			return synced, err
+		})
+		if err == nil && job.Status != jobs.StatusSucceeded {
+			err = errors.New(*job.Error)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("tenant %s: %w", owner.ID, err))
+		}
 	}
-	return nil
+	encoder := json.NewEncoder(os.Stdout)
+	encoder.SetIndent("", "  ")
+	return errors.Join(append(errs, encoder.Encode(reports))...)
 }

@@ -9,6 +9,7 @@ import (
 // User represents an application user account.
 type User struct {
 	ID           uuid.UUID `db:"id"`
+	TenantID     uuid.UUID `db:"tenant_id"`
 	Email        string    `db:"email"`
 	PasswordHash string    `db:"password_hash"`
 	Name         *string   `db:"name"`

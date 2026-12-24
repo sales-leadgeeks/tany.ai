@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/tanydotai/tanyai/backend/internal/models"
 	"github.com/tanydotai/tanyai/backend/internal/services/kb"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 const (
@@ -209,7 +210,7 @@ func (s *Service) Personalize(ctx context.Context, question string) (Personaliza
 		return result, nil
 	}
 
-	key := cacheKey(model, *cfg.LastReindexedAt, question)
+	key := cacheKey(tenant.ID(ctx), model, *cfg.LastReindexedAt, question)
 	if snippets, ok := s.lookupCache(key); ok {
 		result.Snippets = snippets
 		return result, nil
@@ -237,8 +238,8 @@ func (s *Service) Personalize(ctx context.Context, question string) (Personaliza
 
 // cacheKey changes with the model and with every reindex, which makes outdated
 // entries unreachable on all API instances at once.
-func cacheKey(model Model, indexed time.Time, question string) [sha256.Size]byte {
-	return sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%d\n%s", model.Provider, model.Name, indexed.UnixNano(), strings.ToLower(question)))
+func cacheKey(owner uuid.UUID, model Model, indexed time.Time, question string) [sha256.Size]byte {
+	return sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%s\n%d\n%s", owner, model.Provider, model.Name, indexed.UnixNano(), strings.ToLower(question)))
 }
 
 func (s *Service) lookupCache(key [sha256.Size]byte) ([]Snippet, bool) {

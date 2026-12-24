@@ -23,11 +23,11 @@ func (f fetcher) Sync(_ context.Context, source ingest.Source) (ingest.Result, e
 
 func newSyncer(t *testing.T, fetch fetcher, names ...string) (*externalsync.Syncer, []models.ExternalSource, *int) {
 	t.Helper()
-	ctx, db := context.Background(), testdb.New(t)
+	ctx, db := testdb.Context(t), testdb.New(t)
 	invalidations := new(int)
 	syncer := &externalsync.Syncer{
 		Sources: repos.NewExternalSourceRepository(db), Items: repos.NewExternalItemRepository(db),
-		Fetcher: fetch, Invalidate: func() { *invalidations++ },
+		Fetcher: fetch, Invalidate: func(context.Context) { *invalidations++ },
 	}
 	var sources []models.ExternalSource
 	for _, name := range names {
@@ -43,7 +43,7 @@ func post(source ingest.Source, title string) models.ExternalItem {
 }
 
 func TestSyncIsRepeatableAndKeepsHiddenItemsHidden(t *testing.T) {
-	ctx := context.Background()
+	ctx := testdb.Context(t)
 	title, etag := "Halo", "v1"
 	syncer, sources, invalidations := newSyncer(t, func(source ingest.Source) (ingest.Result, error) {
 		return ingest.Result{Items: []models.ExternalItem{post(source, title)}, ETag: &etag, FetchedAt: time.Now()}, nil
@@ -77,7 +77,7 @@ func TestSyncIsRepeatableAndKeepsHiddenItemsHidden(t *testing.T) {
 }
 
 func TestSyncReadsEverythingAgainAfterAnIncompleteRun(t *testing.T) {
-	ctx := context.Background()
+	ctx := testdb.Context(t)
 	etag := "v1"
 	syncer, sources, _ := newSyncer(t, func(source ingest.Source) (ingest.Result, error) {
 		return ingest.Result{Items: []models.ExternalItem{post(source, "Halo")}, ETag: &etag, FailedPages: 2, FetchedAt: time.Now()}, nil
@@ -95,14 +95,14 @@ func TestSyncReportsUnchangedSources(t *testing.T) {
 	syncer, sources, invalidations := newSyncer(t, func(ingest.Source) (ingest.Result, error) {
 		return ingest.Result{}, ingest.ErrNotModified
 	}, "blog.example")
-	outcome, err := syncer.Sync(context.Background(), sources[0])
+	outcome, err := syncer.Sync(testdb.Context(t), sources[0])
 	require.NoError(t, err)
 	require.Equal(t, "no changes", outcome.Message)
 	require.Zero(t, *invalidations)
 }
 
 func TestSyncAllContinuesAfterAFailure(t *testing.T) {
-	ctx := context.Background()
+	ctx := testdb.Context(t)
 	syncer, sources, _ := newSyncer(t, func(source ingest.Source) (ingest.Result, error) {
 		if source.Name == "broken.example" {
 			return ingest.Result{}, errors.New("no sitemap")

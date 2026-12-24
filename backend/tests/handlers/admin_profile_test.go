@@ -75,7 +75,7 @@ func TestAdminProfilePutSuccess(t *testing.T) {
 		},
 	}
 	var invalidated bool
-	router := setupProfileRouter(repo, func() { invalidated = true }, "example.com")
+	router := setupProfileRouter(repo, func(context.Context) { invalidated = true }, "example.com")
 
 	payload := map[string]string{
 		"name":       "Jane Doe",
@@ -127,9 +127,9 @@ func TestAdminProfileGetNotFound(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, rec.Code)
 }
 
-func setupProfileRouter(repo repos.ProfileRepository, invalidate func(), allowedHosts ...string) *gin.Engine {
+func setupProfileRouter(repo repos.ProfileRepository, invalidate func(context.Context), allowedHosts ...string) *gin.Engine {
 	if invalidate == nil {
-		invalidate = func() {}
+		invalidate = func(context.Context) {}
 	}
 	handler := admin.NewProfileHandler(repo, invalidate, allowedHosts...)
 	router := gin.New()

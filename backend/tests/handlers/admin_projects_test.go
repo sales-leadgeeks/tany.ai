@@ -97,7 +97,7 @@ func TestAdminProjectsReorderAcceptsZeroOrder(t *testing.T) {
 }
 
 func setupProjectsRouter(repo repos.ProjectRepository) *gin.Engine {
-	handler := admin.NewProjectHandler(repo, func() {})
+	handler := admin.NewProjectHandler(repo, func(context.Context) {})
 	router := gin.New()
 	group := router.Group("/api/admin")
 	projects := group.Group("/projects")

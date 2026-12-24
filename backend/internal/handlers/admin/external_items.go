@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,11 +16,11 @@ import (
 // ExternalItemHandler exposes admin endpoints for external content.
 type ExternalItemHandler struct {
 	repo       repos.ExternalItemRepository
-	invalidate func()
+	invalidate func(context.Context)
 }
 
 // NewExternalItemHandler constructs a handler.
-func NewExternalItemHandler(repo repos.ExternalItemRepository, invalidate func()) *ExternalItemHandler {
+func NewExternalItemHandler(repo repos.ExternalItemRepository, invalidate func(context.Context)) *ExternalItemHandler {
 	return &ExternalItemHandler{repo: repo, invalidate: invalidate}
 }
 
@@ -78,7 +79,7 @@ func (h *ExternalItemHandler) ToggleVisibility(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	response := dto.NewExternalItemResponse(item)

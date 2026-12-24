@@ -51,8 +51,9 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
 - **Responses:** Standardized error and data responses via `httpapi.RespondError()` and `httpapi.RespondData()`.
 - **Logging:** `slog.InfoContext(ctx, "snake_case_event", ...)`. The context adds the request ID; a test rejects calls without one. Never log what a visitor typed.
 - **API changes:** `/api/v1` keeps its promises, see [ADR-018](docs/ADR/018-api-versioning.md). A route that goes away gets `middleware.Deprecated`.
-- **Middleware Stack:** RequestID → RequestLogger → RecoverWithLog → SecurityHeaders → CORS.
-- **Security:** Admin routes are guarded by `Authn` + `AuthzAdmin` middleware.
+- **Tenants:** An owner's data has a `tenant_id`, and every query on it uses `tenant.ID(ctx)`. Keep the context: background work needs `tenant.With`. Tests check every SQL statement and every admin route. See [ADR-019](docs/ADR/019-multi-tenancy.md).
+- **Middleware Stack:** RequestID → Observe → RecoverWithLog → SecurityHeaders → CORS.
+- **Security:** Admin routes are guarded by `Authn` + `AuthzAdmin`; what concerns the whole installation also by `AuthzInstallation`.
 
 ## 5. Frontend Patterns
 

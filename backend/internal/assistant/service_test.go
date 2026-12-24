@@ -89,6 +89,7 @@ func newFixture(t *testing.T, change func(*config.Config)) *fixture {
 	f := &fixture{db: db, cloud: cloud, service: NewService(repos.NewSettingsRepository(db), analytics.NewUsageStore(db), cfg)}
 	handler := NewHandler(f.service)
 	f.engine = gin.New()
+	f.engine.Use(testdb.Tenant())
 	f.engine.GET("/settings", handler.Get)
 	f.engine.PUT("/settings", handler.Put)
 	f.engine.DELETE("/settings", handler.Delete)
@@ -98,15 +99,15 @@ func newFixture(t *testing.T, change func(*config.Config)) *fixture {
 
 func TestCheckAsksTheSelectedProvider(t *testing.T) {
 	f := newFixture(t, nil)
-	require.NoError(t, f.service.Check(t.Context()))
+	require.NoError(t, f.service.Check(testdb.Context(t)))
 	require.Equal(t, []string{"openai"}, f.cloud.asked)
 	f.cloud.failing["openai"] = true
-	require.ErrorContains(t, f.service.Check(t.Context()), "429")
+	require.ErrorContains(t, f.service.Check(testdb.Context(t)), "429")
 
 	missing := newFixture(t, func(cfg *config.Config) { cfg.AI.ChatProvider = ai.ProviderGemini })
-	require.EqualError(t, missing.service.Check(t.Context()), "GOOGLE_GENAI_API_KEY is not set")
+	require.EqualError(t, missing.service.Check(testdb.Context(t)), "GOOGLE_GENAI_API_KEY is not set")
 	mock := newFixture(t, func(cfg *config.Config) { cfg.AI.ChatProvider = ai.ProviderMock })
-	require.NoError(t, mock.service.Check(t.Context()))
+	require.NoError(t, mock.service.Check(testdb.Context(t)))
 	require.Empty(t, mock.cloud.asked)
 }
 
@@ -121,12 +122,12 @@ func (f *fixture) call(t *testing.T, method, path, body string) (int, string) {
 
 func (f *fixture) answer(t *testing.T) (ai.Response, error) {
 	t.Helper()
-	return f.service.Plan(t.Context()).Provider.Generate(t.Context(), ai.UserRequest("Halo"))
+	return f.service.Plan(testdb.Context(t)).Provider.Generate(testdb.Context(t), ai.UserRequest("Halo"))
 }
 
 func TestPlanFollowsTheEnvironmentThenTheAdmin(t *testing.T) {
 	f := newFixture(t, nil)
-	plan := f.service.Plan(t.Context())
+	plan := f.service.Plan(testdb.Context(t))
 	require.Equal(t, ai.Source{Provider: "openai", Model: "gpt"}, plan.Primary)
 	require.Equal(t, 2000, plan.ContextTokens)
 	require.Equal(t, defaultMaxTokens, plan.MaxTokens)
@@ -137,7 +138,7 @@ func TestPlanFollowsTheEnvironmentThenTheAdmin(t *testing.T) {
 		"embeddings":{"provider":"ollama","model":"embeddinggemma"}}`)
 	require.Equal(t, http.StatusOK, code, body)
 
-	plan = f.service.Plan(t.Context())
+	plan = f.service.Plan(testdb.Context(t))
 	require.Equal(t, ai.Source{Provider: "anthropic", Model: "claude-new"}, plan.Primary)
 	require.Equal(t, 0.4, *plan.Temperature)
 	require.Equal(t, ai.EffortLow, plan.Effort)
@@ -149,7 +150,7 @@ func TestPlanFollowsTheEnvironmentThenTheAdmin(t *testing.T) {
 
 	code, _ = f.call(t, http.MethodDelete, "/settings", "")
 	require.Equal(t, http.StatusOK, code)
-	require.Equal(t, "openai", f.service.Plan(t.Context()).Primary.Provider)
+	require.Equal(t, "openai", f.service.Plan(testdb.Context(t)).Primary.Provider)
 }
 
 func TestTheNextConfiguredProviderTakesOver(t *testing.T) {
@@ -165,7 +166,7 @@ func TestTheNextConfiguredProviderTakesOver(t *testing.T) {
 	require.ErrorContains(t, err, "openai: openai request failed: status=429")
 	require.ErrorContains(t, err, "anthropic: anthropic request failed: status=429")
 
-	summary, err := analytics.NewUsageStore(f.db).Summary(t.Context(), analytics.RangeFilter{})
+	summary, err := analytics.NewUsageStore(f.db).Summary(testdb.Context(t), analytics.RangeFilter{})
 	require.NoError(t, err)
 	require.EqualValues(t, 4, summary.Totals.Calls)
 	require.EqualValues(t, 3, summary.Totals.Failed)
@@ -192,8 +193,8 @@ func TestWithoutAnyProviderNobodyAnswers(t *testing.T) {
 	})
 	_, err := f.answer(t)
 	require.ErrorIs(t, err, ai.ErrNoProvider)
-	require.Equal(t, "openai", f.service.Plan(t.Context()).Primary.Provider)
-	_, err = f.service.EmbeddingModel(t.Context())
+	require.Equal(t, "openai", f.service.Plan(testdb.Context(t)).Primary.Provider)
+	_, err = f.service.EmbeddingModel(testdb.Context(t))
 	require.ErrorIs(t, err, embedding.ErrProviderMissing)
 }
 
@@ -209,13 +210,13 @@ func TestCallsAreRecordedWithTheirCost(t *testing.T) {
 	f := newFixture(t, nil)
 	_, err := f.answer(t)
 	require.NoError(t, err)
-	model, err := f.service.EmbeddingModel(t.Context())
+	model, err := f.service.EmbeddingModel(testdb.Context(t))
 	require.NoError(t, err)
-	vector, err := model.Embed(t.Context(), "Halo")
+	vector, err := model.Embed(testdb.Context(t), "Halo")
 	require.NoError(t, err)
 	require.Len(t, vector, ai.EmbeddingDimensions)
 
-	summary, err := analytics.NewUsageStore(f.db).Summary(t.Context(), analytics.RangeFilter{})
+	summary, err := analytics.NewUsageStore(f.db).Summary(testdb.Context(t), analytics.RangeFilter{})
 	require.NoError(t, err)
 	require.Len(t, summary.Models, 2)
 	chat, embeddings := summary.Models[0], summary.Models[1]
@@ -230,7 +231,7 @@ func TestCallsAreRecordedWithTheirCost(t *testing.T) {
 func TestAVisitorWhoLeavesIsNotAFailure(t *testing.T) {
 	f := newFixture(t, nil)
 	observe := f.service.observe(analytics.TaskChat)
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := context.WithCancel(testdb.Context(t))
 	cancel()
 	observe(ctx, ai.Attempt{Source: ai.Source{Provider: "openai", Model: "gpt"}, Err: context.Canceled})
 	var status string
@@ -321,7 +322,7 @@ func (brokenSettings) Load(context.Context, string, any) (time.Time, error) {
 func TestPlanSurvivesUnreadableSettings(t *testing.T) {
 	f := newFixture(t, nil)
 	f.service.settings = brokenSettings{}
-	require.Equal(t, "openai", f.service.Plan(t.Context()).Primary.Provider)
+	require.Equal(t, "openai", f.service.Plan(testdb.Context(t)).Primary.Provider)
 	code, _ := f.call(t, http.MethodGet, "/settings", "")
 	require.Equal(t, http.StatusInternalServerError, code)
 }

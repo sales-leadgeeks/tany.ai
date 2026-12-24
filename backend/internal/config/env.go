@@ -91,6 +91,8 @@ type Config struct {
 	KnowledgeCacheTTL  time.Duration
 	AI                 AIConfig
 	External           ExternalConfig
+	// MultiTenant lets the installation serve several owners, each on their own site.
+	MultiTenant bool
 	// MetricsToken protects /metrics, which does not exist without one.
 	MetricsToken string
 	// Tracing is on when an OTLP endpoint is configured.
@@ -299,6 +301,7 @@ func Load() (Config, error) {
 	cfg.Limits.ChatVisitor = readLimit(env, "CHAT_VISITOR_RATE_LIMIT", "PER_5MIN", 5*time.Minute, defaultChatVisitorRatePer5Min, 0)
 	env.positiveInt("CHAT_MAX_CONCURRENT", &cfg.MaxConcurrentChats)
 
+	env.boolean("MULTI_TENANT", &cfg.MultiTenant)
 	env.boolean("ENABLE_ANALYTICS", &cfg.EnableAnalytics)
 	env.nonNegativeInt("ANALYTICS_RETENTION_DAYS", &cfg.AnalyticsRetentionDays)
 	env.nonNegativeInt("CHAT_RETENTION_DAYS", &cfg.ChatRetentionDays)

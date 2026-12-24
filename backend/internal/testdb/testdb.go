@@ -12,9 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/tanydotai/tanyai/backend/internal/db"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 // MigrationsDir is the absolute path of backend/migrations.
@@ -69,4 +71,17 @@ func New(t testing.TB) *sqlx.DB {
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	return database
+}
+
+// Context returns a context that acts for the default tenant.
+func Context(t testing.TB) context.Context {
+	return tenant.With(t.Context(), tenant.Default)
+}
+
+// Tenant makes requests in a test act for the default tenant, like the middleware
+// that a real server has in front of its handlers.
+func Tenant() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Request = c.Request.WithContext(tenant.With(c.Request.Context(), tenant.Default))
+	}
 }

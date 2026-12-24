@@ -15,6 +15,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"github.com/tanydotai/tanyai/backend/internal/auth"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 //go:embed data/*.json
@@ -229,10 +230,13 @@ func seedAll(ctx context.Context, db *sqlx.DB, payload seedPayload) error {
 		return err
 	}
 
-	if err := tx.Commit(); err != nil {
+	// The rows belong to the default tenant, which is what the columns default to.
+	// An API that is already running has to notice them.
+	if _, err := tx.ExecContext(ctx, `UPDATE tenants SET knowledge_version = knowledge_version + 1,
+	name = CASE WHEN name = 'Default' THEN $2 ELSE name END WHERE id = $1`, tenant.Default, payload.Profile.Name); err != nil {
 		return err
 	}
-	return nil
+	return tx.Commit()
 }
 
 func seedProfile(ctx context.Context, tx *sqlx.Tx, data profileSeed) error {

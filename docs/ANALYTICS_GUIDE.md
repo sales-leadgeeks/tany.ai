@@ -13,8 +13,7 @@ Modul analytics menyediakan observabilitas real-time untuk performa chat Tany.AI
     │   └─ Record event -> analytics service
     │
     ├─ analytics.Service
-    │   ├─ Simpan granular event ke `analytics_events`
-    │   └─ Upsert snapshot harian ke `analytics_summary`
+    │   └─ Simpan granular event ke `analytics_events`
     │
     └─ Admin dashboard (Next.js 16 + Recharts)
         ├─ /api/admin/analytics/summary
@@ -38,12 +37,10 @@ Modul analytics menyediakan observabilitas real-time untuk performa chat Tany.AI
 | `user_agent` | `text`      | User-Agent klien                              |
 | `metadata`   | `jsonb`     | Payload tambahan (cache hit, ID sesi, dsb). IP tidak disimpan |
 
-### `analytics_summary`
-
-Snapshot harian dengan breakdown provider. Kolom `provider_breakdown` berupa objek JSON `{ provider: { totalChats, avgResponseTime, successRate } }`.
-`unique_sessions` menghitung sesi chat berbeda, sedangkan `unique_users` hanya
-menghitung user ID terautentikasi yang diberikan oleh server. Chat anonim dapat
-memiliki session tetapi tidak menambah jumlah user teridentifikasi.
+Ringkasan dihitung dari tabel ini setiap kali dibuka. `uniqueSessions` menghitung sesi
+chat yang berbeda, sedangkan `uniqueUsers` hanya menghitung user ID terautentikasi yang
+diberikan oleh server. Chat anonim dapat memiliki sesi tetapi tidak menambah jumlah
+user teridentifikasi.
 
 ## Environment Variables
 

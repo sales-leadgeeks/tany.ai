@@ -18,6 +18,7 @@ import type {
   Profile,
   Project,
   Service,
+  Site,
   Skill,
 } from "./types/admin";
 
@@ -322,4 +323,20 @@ export async function resetAISettings(): Promise<AIOverview> {
 export async function testAIModel(prompt: string, chat: AIChatSettings): Promise<AITestResult> {
   const response = await adminFetch<{ data: AITestResult }>("/api/admin/ai/test", { method: "POST", body: { prompt, chat } });
   return response.data;
+}
+
+export async function fetchSites(): Promise<Site[]> {
+  return (await adminFetch<{ data: Site[] }>("/api/admin/tenants")).data;
+}
+
+export async function createSite(body: { name: string; domains: string[]; adminEmail: string; adminPassword: string }): Promise<Site> {
+  return (await adminFetch<{ data: Site }>("/api/admin/tenants", { method: "POST", body })).data;
+}
+
+export async function updateSite(id: string, body: { name: string; domains: string[] }): Promise<Site> {
+  return (await adminFetch<{ data: Site }>(`/api/admin/tenants/${id}`, { method: "PUT", body })).data;
+}
+
+export async function deleteSite(id: string): Promise<void> {
+  await adminFetch(`/api/admin/tenants/${id}`, { method: "DELETE" });
 }

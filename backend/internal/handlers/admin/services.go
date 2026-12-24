@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -14,11 +15,11 @@ import (
 // ServiceHandler manages admin service endpoints.
 type ServiceHandler struct {
 	repo       repos.ServiceRepository
-	invalidate func()
+	invalidate func(context.Context)
 }
 
 // NewServiceHandler creates a ServiceHandler.
-func NewServiceHandler(repo repos.ServiceRepository, invalidate func()) *ServiceHandler {
+func NewServiceHandler(repo repos.ServiceRepository, invalidate func(context.Context)) *ServiceHandler {
 	return &ServiceHandler{repo: repo, invalidate: invalidate}
 }
 
@@ -72,7 +73,7 @@ func (h *ServiceHandler) Create(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	httpapi.RespondData(c, http.StatusCreated, dto.NewServiceResponse(created))
@@ -111,7 +112,7 @@ func (h *ServiceHandler) Update(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	httpapi.RespondData(c, http.StatusOK, dto.NewServiceResponse(updated))
@@ -130,7 +131,7 @@ func (h *ServiceHandler) Delete(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	c.Status(http.StatusNoContent)
@@ -154,7 +155,7 @@ func (h *ServiceHandler) Reorder(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	c.Status(http.StatusNoContent)
@@ -183,7 +184,7 @@ func (h *ServiceHandler) Toggle(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	httpapi.RespondData(c, http.StatusOK, dto.NewServiceResponse(service))

@@ -54,3 +54,7 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-24 | The Deploy workflow builds images with plain `docker` commands. | Third-party actions. | Fewer parties that can touch the deployment secrets. |
 | 2026-12-24 | Remove the hard-coded Supabase host from `next.config.ts`. | Keep it as a default. | Every installation would fetch images from a project its owner does not control. The variables for it already exist. |
 | 2026-12-24 | `test-login.sh` becomes `scripts/smoke-test.sh`. | Fix it. | It had a live address as its default and printed session tokens. |
+| 2026-12-24 | One database with a `tenant_id` in every query, checked by three tests. | Row-level security; a schema per tenant. | See [ADR 019](ADR/019-multi-tenancy.md). |
+| 2026-12-24 | AI models and retention periods stay settings of the installation. | Per tenant. | Its operator holds the API keys, pays the bills and answers for the data. |
+| 2026-12-24 | Stop writing `analytics_summary`. | Add the tenant to it. | It was written after every chat with a query over the whole day and never read. |
+| 2026-12-24 | One generic table type for services, projects and skills. | Add the condition to three copies of the same code. | One place to get it right. |

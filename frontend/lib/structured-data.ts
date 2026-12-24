@@ -1,4 +1,3 @@
-import { SITE_URL } from "./env";
 import type { KnowledgeBase, KnowledgeService } from "./knowledge";
 
 function offer(service: KnowledgeService) {
@@ -21,7 +20,7 @@ function offer(service: KnowledgeService) {
 }
 
 /** schema.org description of the owner and their services, for search engines. */
-export function structuredData({ profile, skills, services }: KnowledgeBase) {
+export function structuredData({ profile, skills, services }: KnowledgeBase, origin: string) {
   const contact = {
     email: profile.email || undefined,
     telephone: profile.phone || undefined,
@@ -33,20 +32,20 @@ export function structuredData({ profile, skills, services }: KnowledgeBase) {
     "@graph": [
       {
         "@type": "Person",
-        "@id": `${SITE_URL}/#person`,
+        "@id": `${origin}/#person`,
         name: profile.name,
         jobTitle: profile.title || undefined,
         description: profile.bio || undefined,
-        url: SITE_URL,
+        url: origin,
         knowsAbout: skills.length ? skills.map((skill) => skill.name) : undefined,
         ...contact,
       },
       {
         "@type": "ProfessionalService",
-        "@id": `${SITE_URL}/#service`,
+        "@id": `${origin}/#service`,
         name: profile.name,
-        url: SITE_URL,
-        founder: { "@id": `${SITE_URL}/#person` },
+        url: origin,
+        founder: { "@id": `${origin}/#person` },
         makesOffer: services.length ? services.map(offer) : undefined,
         ...contact,
       },

@@ -111,16 +111,16 @@ Phase 6. Plan:
 
 ## Phase 6: Observability and operations
 
-- [ ] P6-01: Structured JSON logs, request IDs from server actions to backend, PII redacted.
-- [ ] P6-02: Prometheus `/metrics`, protected by config.
-- [ ] P6-03: OpenTelemetry tracing, off by default, OTLP from env.
-- [ ] P6-04: Readiness covers DB, storage and AI provider with caching.
-- [ ] P6-05: Hardened Dockerfiles — multi-stage, non-root, slim, healthcheck.
-- [ ] P6-06: Production compose and deployment manifests (Vercel, container host).
-- [ ] P6-07: Backup and restore scripts validated with a restore drill.
-- [ ] P6-08: `docs/RUNBOOKS.md` — incidents, key rotation, migration rollback.
-- [ ] P6-09: CD workflow after CI on `main`; skips cleanly without secrets.
-- [ ] P6-10 **(found)**: Forms never put their values into the address, and input typed before the scripts have loaded is not lost.
+- [x] P6-01: Structured JSON logs, request IDs from server actions to backend, PII redacted.
+- [x] P6-02: Prometheus `/metrics`, protected by config.
+- [x] P6-03: OpenTelemetry tracing, off by default, OTLP from env.
+- [x] P6-04: Readiness covers DB, storage and AI provider with caching.
+- [x] P6-05: Hardened Dockerfiles — multi-stage, non-root, slim, healthcheck.
+- [x] P6-06: Production compose and deployment manifests (Vercel, container host).
+- [x] P6-07: Backup and restore scripts validated with a restore drill.
+- [x] P6-08: `docs/RUNBOOKS.md` — incidents, key rotation, migration rollback.
+- [x] P6-09: CD workflow after CI on `main`; skips cleanly without secrets.
+- [x] P6-10 **(found)**: Forms never put their values into the address, and input typed before the scripts have loaded is not lost.
 
 ## Phase 7: Scale
 
@@ -218,3 +218,13 @@ One line per completed item: date, commit, how it was verified.
 - 2026-12-24 P5-02 (05bb6d9): format tests in both languages; screenshots
 - 2026-12-24 P5-03 (20a72f6): prompt, fallback and handler tests; 14 of 14 evaluation cases offline. The language check against a real model needs a key
 - 2026-12-24 P5-04 (05bb6d9): e2e for the switch, hreflang, canonical, sitemap and share image; axe in English
+- 2026-12-24 P6-01 (2e1be22): log handler, redaction and request-line tests; e2e follows one ID from the browser to the API
+- 2026-12-24 P6-02 (8600e3f): metrics test; scraped from the real binary
+- 2026-12-24 P6-03 (8600e3f): span tests; spans of a real chat request received by a local OTLP collector, without its question
+- 2026-12-24 P6-04 (cd991f5): synctest for caching and recovery; S3, Supabase and four AI dialects against fake servers
+- 2026-12-24 P6-05 (81df7f0): both images run read-only, without capabilities, as uid 65532, without a shell
+- 2026-12-24 P6-06 (754a2d5): stack-test.sh: TLS, smoke test, sign-in, two instances, 13 of 13 requests during an update
+- 2026-12-24 P6-07 (754a2d5): restore drill: 23 tables identical; it fails on purpose-made damage
+- 2026-12-24 P6-08 (754a2d5): every command run against the stack; alert rules checked with promtool
+- 2026-12-24 P6-09 (754a2d5): actionlint and shellcheck; ends without doing anything when secrets are missing (BLOCKERS 4)
+- 2026-12-24 P6-10 (793ac1b): slow-network.spec.ts holds the scripts back; forms.test.ts rejects forms without a method

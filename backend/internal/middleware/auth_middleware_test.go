@@ -22,12 +22,14 @@ func init() {
 // does not exist.
 type sessionVersion int
 
-func (v sessionVersion) SessionVersion(context.Context, uuid.UUID) (int, error) {
+func (v sessionVersion) SessionState(context.Context, uuid.UUID) (repos.SessionState, error) {
 	if v < 0 {
-		return 0, repos.ErrNotFound
+		return repos.SessionState{}, repos.ErrNotFound
 	}
-	return int(v), nil
+	return repos.SessionState{Version: int(v), TenantID: tenantOfUser}, nil
 }
+
+var tenantOfUser = uuid.New()
 
 func TestAuthnChecksSessionVersion(t *testing.T) {
 	tokenService, err := appauth.NewTokenService(strings.Repeat("v", 64), time.Minute, time.Hour)

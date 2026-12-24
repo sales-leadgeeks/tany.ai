@@ -52,7 +52,7 @@ func TestShutdownLetsAnswersAndJobsFinish(t *testing.T) {
 	defer response.Body.Close()
 	<-streaming
 	jobStarted := make(chan struct{})
-	job, err := server.jobs.Submit(context.Background(), jobs.KindReindex, func(context.Context) (any, error) {
+	job, err := server.jobs.Submit(testdb.Context(t), jobs.KindReindex, func(context.Context) (any, error) {
 		close(jobStarted)
 		<-finish
 		return "done", nil
@@ -79,7 +79,7 @@ func TestShutdownLetsAnswersAndJobsFinish(t *testing.T) {
 	}
 	require.Equal(t, []string{"first", "last"}, got)
 	require.NoError(t, <-stopped)
-	result, err := server.jobs.Get(context.Background(), job.ID)
+	result, err := server.jobs.Get(testdb.Context(t), job.ID)
 	require.NoError(t, err)
 	require.Equal(t, jobs.StatusSucceeded, result.Status)
 }

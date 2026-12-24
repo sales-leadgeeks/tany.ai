@@ -18,6 +18,7 @@
   "notAnImage": "This file is not a valid image.",
   "imageTooLarge": "The image has too many pixels. Make it smaller first.",
   "fileTooLarge": "The file is too large.",
+  "firstSite": "The first site cannot be deleted.",
   "field": {
     "required": "Required",
     "minCharacters": "At least {n} characters",
@@ -41,6 +42,8 @@
     "imageHost": "Images from this host are not allowed. Use the Upload button.",
     "notConfigured": "The server has no API key for this provider",
     "modelName": "Not a valid model name",
-    "temperature": "Enter a number from 0 to 2, or leave it empty"
+    "temperature": "Enter a number from 0 to 2, or leave it empty",
+    "taken": "Already in use",
+    "domain": "Enter a domain name such as example.com"
   }
 }

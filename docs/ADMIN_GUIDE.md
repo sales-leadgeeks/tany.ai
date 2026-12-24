@@ -36,6 +36,7 @@ Isi yang Anda tulis tampil apa adanya di kedua bahasa.
 | Integrasi | Konten yang diambil dari situs lain |
 | Personalisasi | Seberapa kuat gaya bicara Anda dipakai dalam jawaban |
 | Analitik | Jumlah chat, waktu respons, dan lead per hari |
+| Situs | Pemilik lain di instalasi ini. Hanya untuk admin instalasi, dan hanya kalau fiturnya aktif |
 | Pengaturan | Password, sesi, tema, dan bahasa |
 
 ## 3. Mengubah data
@@ -101,14 +102,25 @@ Perubahan langsung terlihat di situs dan dipakai dalam jawaban berikutnya.
   penyedia yang berlaku.
 - Penjelasan tiap pilihan ada di [`AI_PROVIDERS.md`](AI_PROVIDERS.md).
 
-## 8. Saran
+## 8. Situs
+
+Menu ini hanya ada kalau instalasi melayani beberapa pemilik, dan hanya untuk admin
+instalasi. Setiap situs punya domain, isi, pengunjung, dan admin sendiri; admin sebuah
+situs tidak bisa melihat situs lain maupun **Pengaturan AI**.
+
+- **Tambah situs** membutuhkan domain dan akun admin pertama. Berikan password
+  sementaranya lewat jalur yang aman, dan minta pemilik menggantinya di **Pengaturan**.
+- **Hapus** menghapus semua isi, pengunjung, dan akun situs itu untuk selamanya.
+  Unduh lead dan percakapan sebagai CSV dulu kalau masih dibutuhkan.
+
+## 9. Saran
 
 - Pastikan minimal satu layanan aktif.
 - Tulis deskripsi layanan dengan jelas: asisten AI menjawab hanya dari data ini.
 - Baca **Percakapan** secara berkala. Pertanyaan yang tidak terjawab menunjukkan
   data yang perlu ditambahkan.
 
-## 9. Kalau ada masalah
+## 10. Kalau ada masalah
 
 | Gejala | Penyebab | Solusi |
 | --- | --- | --- |

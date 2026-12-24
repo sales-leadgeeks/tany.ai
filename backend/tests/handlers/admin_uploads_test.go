@@ -21,6 +21,7 @@ import (
 	admin "github.com/tanydotai/tanyai/backend/internal/handlers/admin"
 	"github.com/tanydotai/tanyai/backend/internal/middleware"
 	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
+	"github.com/tanydotai/tanyai/backend/internal/repos"
 	"github.com/tanydotai/tanyai/backend/internal/storage"
 )
 
@@ -224,7 +225,9 @@ func TestAdminUploadsRateLimited(t *testing.T) {
 // anySession accepts the session version of every token.
 type anySession struct{}
 
-func (anySession) SessionVersion(context.Context, uuid.UUID) (int, error) { return 0, nil }
+func (anySession) SessionState(context.Context, uuid.UUID) (repos.SessionState, error) {
+	return repos.SessionState{}, nil
+}
 
 func setupUploadRouter(t *testing.T, store storage.ObjectStorage, policy config.UploadConfig, burst int) (*gin.Engine, *appauth.TokenService) {
 	t.Helper()

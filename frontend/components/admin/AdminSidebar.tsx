@@ -5,20 +5,20 @@ import { usePathname } from "next/navigation";
 import { clsx } from "clsx";
 
 import { LogoMark } from "@/components/LogoMark";
-import { ADMIN_NAV_ITEMS, isNavItemActive } from "@/lib/admin-nav";
+import { ADMIN_NAV_ITEMS, isNavItemActive, type AdminNavItem } from "@/lib/admin-nav";
 import { useI18n } from "@/lib/i18n/client";
 import { homePath } from "@/lib/i18n/config";
 
-type AdminNavProps = { onNavigate?: () => void };
+type AdminNavProps = { pages: AdminNavItem["id"][]; onNavigate?: () => void };
 
 /** The admin menu, shared by the sidebar and the mobile drawer. */
-export function AdminNav({ onNavigate }: AdminNavProps) {
+export function AdminNav({ pages, onNavigate }: AdminNavProps) {
   const { t } = useI18n();
   const pathname = usePathname();
   return (
     <nav aria-label={t("admin.menu.label")}>
       <ul className="space-y-1">
-        {ADMIN_NAV_ITEMS.map(({ href, id, icon: Icon }) => {
+        {ADMIN_NAV_ITEMS.filter(({ id }) => pages.includes(id)).map(({ href, id, icon: Icon }) => {
           const active = isNavItemActive(pathname, href);
           return (
             <li key={href}>
@@ -44,7 +44,7 @@ export function AdminNav({ onNavigate }: AdminNavProps) {
   );
 }
 
-export function AdminSidebar({ email }: { email: string }) {
+export function AdminSidebar({ email, pages }: { email: string; pages: AdminNavItem["id"][] }) {
   const { t, locale } = useI18n();
   return (
     <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-card px-4 py-6 lg:flex">
@@ -63,7 +63,7 @@ export function AdminSidebar({ email }: { email: string }) {
         <p className="mt-1 break-all">{email}</p>
       </div>
       <div className="mt-6 flex-1">
-        <AdminNav />
+        <AdminNav pages={pages} />
       </div>
       <Link
         href={homePath(locale)}

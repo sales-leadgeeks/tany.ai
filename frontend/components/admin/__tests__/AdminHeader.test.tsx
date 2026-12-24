@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 function open() {
-  render(<AdminHeader email="a@b.c" />);
+  render(<AdminHeader email="a@b.c" pages={["dashboard", "services"]} />);
   const trigger = screen.getByRole("button", { name: "Buka navigasi" });
   fireEvent.click(trigger);
   return trigger;

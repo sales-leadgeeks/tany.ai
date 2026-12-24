@@ -4,7 +4,7 @@ import { I18nProvider } from "@/lib/i18n/client";
 import { getI18n, getMessages } from "@/lib/i18n/server";
 import { ThemeProvider } from "@/components/theme-provider";
 import { getStoredTheme } from "@/lib/auth";
-import { SITE_URL } from "@/lib/env";
+import { siteOrigin } from "@/lib/site";
 import { headers } from "next/headers";
 import "./globals.css";
 
@@ -21,7 +21,7 @@ const body = Inter({
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
-  return { metadataBase: new URL(SITE_URL), title: t("site.title"), description: t("site.description") };
+  return { metadataBase: new URL(await siteOrigin()), title: t("site.title"), description: t("site.description") };
 }
 
 export default async function RootLayout({

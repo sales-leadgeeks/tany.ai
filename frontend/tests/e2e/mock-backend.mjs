@@ -4,7 +4,8 @@
 //
 // Test-only helpers (never present in the real API):
 //   POST /__test__/reset   restore the initial state
-//   POST /__test__/state   { chatMode: "ok" | "slow" | "fallback" | "limited" | "error", analyticsEnabled: boolean }
+//   POST /__test__/state   { chatMode: "ok" | "slow" | "fallback" | "limited" | "error", analyticsEnabled: boolean,
+//                          role: "admin" | "tenant_admin" }
 //   GET  /__test__/request-ids   the last X-Request-ID per "METHOD /path"
 import { createServer } from "node:http";
 import { createHash, createHmac, randomUUID } from "node:crypto";
@@ -21,6 +22,17 @@ function createState() {
   const now = Date.now();
   return {
     chatMode: "ok",
+    role: "admin",
+    sites: [
+      {
+        id: "00000000-0000-0000-0000-000000000001",
+        name: "Tanya Admin",
+        domains: [],
+        admins: ["admin@example.com"],
+        isDefault: true,
+        createdAt: new Date(now - 90 * DAY_MS).toISOString(),
+      },
+    ],
     requestIds: {},
     analyticsEnabled: true,
     password: ADMIN_PASSWORD,
@@ -211,7 +223,7 @@ function verifyToken(token) {
   const expected = createHmac("sha256", JWT_SECRET).update(`${header}.${body}`).digest("base64url");
   if (expected !== signature) return false;
   const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
-  return payload.exp > Date.now() / 1000 && payload.ver === state.sessionVersion && payload.roles?.includes("admin");
+  return payload.exp > Date.now() / 1000 && payload.ver === state.sessionVersion && payload.roles?.some((role) => role.endsWith("admin"));
 }
 
 function issueSession() {
@@ -219,7 +231,7 @@ function issueSession() {
   const accessToken = signToken({
     sub: "66666666-1111-1111-1111-111111111111",
     email: ADMIN_EMAIL,
-    roles: ["admin"],
+    roles: [state.role],
     ver: state.sessionVersion,
     iat: seconds,
     exp: seconds + 3600,
@@ -234,7 +246,7 @@ function issueSession() {
         id: "66666666-1111-1111-1111-111111111111",
         email: ADMIN_EMAIL,
         name: "Admin",
-        roles: ["admin"],
+        roles: [state.role],
       },
     },
     {
@@ -679,7 +691,11 @@ const routes = [
     "GET",
     "/api/v1/knowledge-base",
     ({ req }) => {
-      const body = knowledgeBase();
+      const host = req.headers.origin ? new URL(req.headers.origin).host : "";
+      const site = state.sites.find((candidate) => candidate.domains.includes(host));
+      if (host.includes("unknown")) throw notFound("unknown site");
+      // A new site has nothing but the name of its owner.
+      const body = site ? { profile: { name: site.name }, skills: [], services: [], projects: [], posts: [] } : knowledgeBase();
       const etag = `W/"${createHash("sha256").update(JSON.stringify(body)).digest("hex")}"`;
       const headers = { ETag: etag, "Cache-Control": "public, max-age=60" };
       return req.headers["if-none-match"] === etag ? json(304, undefined, headers) : json(200, body, headers);
@@ -973,6 +989,32 @@ const routes = [
     },
   ],
 
+  ["GET", "/api/admin/tenants", () => data(state.sites)],
+  [
+    "POST",
+    "/api/admin/tenants",
+    ({ body }) => {
+      if (state.sites.some((site) => site.domains.some((domain) => body.domains.includes(domain)))) {
+        throw new HttpError(409, "CONFLICT", "domain already in use", { domains: "is already in use" });
+      }
+      if (body.adminPassword.includes("password")) {
+        throw new HttpError(400, "VALIDATION_ERROR", "invalid request payload", { adminPassword: "is too easy to guess" });
+      }
+      const site = { id: randomUUID(), name: body.name, domains: body.domains, admins: [body.adminEmail], isDefault: false, createdAt: new Date().toISOString() };
+      state.sites.push(site);
+      return data(site, 201);
+    },
+  ],
+  [
+    "PUT",
+    "/api/admin/tenants/:id",
+    ({ params, body }) => {
+      const site = state.sites.find(({ id }) => id === params.id);
+      if (!site) throw notFound("resource not found");
+      return data(Object.assign(site, { name: body.name, domains: body.domains }));
+    },
+  ],
+  ["DELETE", "/api/admin/tenants/:id", ({ params }) => ((state.sites = state.sites.filter(({ id }) => id !== params.id)), noContent())],
   ["GET", "/api/admin/ai/settings", () => data(aiOverview())],
   [
     "PUT",

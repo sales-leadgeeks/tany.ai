@@ -42,6 +42,7 @@ func newChatAPI(t *testing.T) *chatAPI {
 	})
 	session := NewSessionHandler(sessions, history)
 	engine := gin.New()
+	engine.Use(testdb.Tenant())
 	engine.POST("/chat", chat.HandleChat)
 	engine.POST("/chat/stream", chat.HandleChatStream)
 	engine.POST("/chats", session.CreateSession)

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 
-import { findNavItem } from "@/lib/admin-nav";
+import { findNavItem, type AdminNavItem } from "@/lib/admin-nav";
 import { useI18n } from "@/lib/i18n/client";
 
 import { ThemeToggle } from "../ThemeToggle";
@@ -15,9 +15,10 @@ import { AdminNav } from "./AdminSidebar";
 
 type AdminHeaderProps = {
   email: string;
+  pages: AdminNavItem["id"][];
 };
 
-export function AdminHeader({ email }: AdminHeaderProps) {
+export function AdminHeader({ email, pages }: AdminHeaderProps) {
   const { t } = useI18n();
   const { id } = findNavItem(usePathname());
   const [showMobileMenu, setShowMobileMenu] = useState(false);
@@ -52,6 +53,7 @@ export function AdminHeader({ email }: AdminHeaderProps) {
       {showMobileMenu ? (
         <MobileDrawer
           email={email}
+          pages={pages}
           triggerRef={menuButtonRef}
           onClose={closeMobileMenu}
         />
@@ -64,11 +66,12 @@ const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1
 
 type MobileDrawerProps = {
   email: string;
+  pages: AdminNavItem["id"][];
   triggerRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 };
 
-function MobileDrawer({ email, triggerRef, onClose }: MobileDrawerProps) {
+function MobileDrawer({ email, pages, triggerRef, onClose }: MobileDrawerProps) {
   const { t } = useI18n();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -148,7 +151,7 @@ function MobileDrawer({ email, triggerRef, onClose }: MobileDrawerProps) {
         </div>
         <p className="mt-4 text-xs text-muted-foreground">{email}</p>
         <div className="mt-6">
-          <AdminNav onNavigate={onClose} />
+          <AdminNav pages={pages} onNavigate={onClose} />
         </div>
       </div>
     </>,

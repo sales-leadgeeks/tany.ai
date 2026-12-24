@@ -28,11 +28,13 @@ type RotationPolicy struct {
 	MaxSession time.Duration
 }
 
-// UserRepository exposes persistence operations for users and refresh tokens.
+// UserRepository exposes persistence operations for users and refresh tokens. An
+// email address belongs to one account in the whole installation, and the account
+// decides the tenant. That is why these queries do not have one.
 type UserRepository interface {
 	GetByEmail(ctx context.Context, email string) (models.User, []string, error)
 	GetByID(ctx context.Context, id uuid.UUID) (models.User, []string, error)
-	SessionVersion(ctx context.Context, id uuid.UUID) (int, error)
+	SessionState(ctx context.Context, id uuid.UUID) (SessionState, error)
 	CreateRefreshToken(ctx context.Context, token models.RefreshToken) error
 	RotateRefreshToken(ctx context.Context, hash string, next models.RefreshToken, policy RotationPolicy) (models.RefreshToken, error)
 	EndSession(ctx context.Context, hash string) error
@@ -49,7 +51,7 @@ type userRepository struct {
 	db *sqlx.DB
 }
 
-const userColumns = `id, email, password_hash, name, session_version, created_at, updated_at`
+const userColumns = `id, tenant_id, email, password_hash, name, session_version, created_at, updated_at`
 
 func (r *userRepository) GetByEmail(ctx context.Context, email string) (models.User, []string, error) {
 	return r.get(ctx, `SELECT `+userColumns+` FROM users WHERE LOWER(email) = LOWER($1)`, strings.TrimSpace(email))
@@ -71,11 +73,18 @@ func (r *userRepository) get(ctx context.Context, query string, arg any) (models
 	return user, roles, nil
 }
 
-// SessionVersion returns the version an access token must carry to be valid.
-func (r *userRepository) SessionVersion(ctx context.Context, id uuid.UUID) (int, error) {
-	var version int
-	err := r.db.GetContext(ctx, &version, `SELECT session_version FROM users WHERE id = $1`, id)
-	return version, notFoundOr(err)
+// SessionState is what a request with an access token has to be checked against.
+type SessionState struct {
+	// Version is what the token must carry to be valid.
+	Version int `db:"session_version"`
+	// TenantID is whose data the user works with.
+	TenantID uuid.UUID `db:"tenant_id"`
+}
+
+func (r *userRepository) SessionState(ctx context.Context, id uuid.UUID) (SessionState, error) {
+	var state SessionState
+	err := r.db.GetContext(ctx, &state, `SELECT session_version, tenant_id FROM users WHERE id = $1`, id)
+	return state, notFoundOr(err)
 }
 
 const insertRefreshToken = `INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, family_id, session_started_at)

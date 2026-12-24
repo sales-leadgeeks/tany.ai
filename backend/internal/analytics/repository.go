@@ -8,6 +8,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"github.com/tanydotai/tanyai/backend/internal/models"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 // EventFilter captures optional filters for listing analytics events.
@@ -74,7 +75,6 @@ type Repository interface {
 	AggregateRange(ctx context.Context, filter RangeFilter) (SummaryAggregate, error)
 	AggregateProviders(ctx context.Context, filter RangeFilter) ([]ProviderAggregate, error)
 	AggregateDaily(ctx context.Context, filter RangeFilter) ([]DailyAggregate, error)
-	UpsertSummary(ctx context.Context, date time.Time) error
 }
 
 // NewRepository constructs a SQL backed analytics repository.
@@ -87,8 +87,8 @@ type repository struct {
 }
 
 func (r *repository) InsertEvent(ctx context.Context, event models.AnalyticsEvent) (models.AnalyticsEvent, error) {
-	const query = `INSERT INTO analytics_events (timestamp, event_type, source, provider, duration_ms, success, user_agent, metadata)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	const query = `INSERT INTO analytics_events (tenant_id, timestamp, event_type, source, provider, duration_ms, success, user_agent, metadata)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING id, timestamp, event_type, source, provider, duration_ms, success, user_agent, metadata`
 
 	if event.Timestamp.IsZero() {
@@ -100,6 +100,7 @@ RETURNING id, timestamp, event_type, source, provider, duration_ms, success, use
 
 	var created models.AnalyticsEvent
 	if err := r.db.GetContext(ctx, &created, query,
+		tenant.ID(ctx),
 		event.Timestamp,
 		event.EventType,
 		event.Source,
@@ -116,8 +117,8 @@ RETURNING id, timestamp, event_type, source, provider, duration_ms, success, use
 
 func (r *repository) ListEvents(ctx context.Context, filter EventFilter) ([]models.AnalyticsEvent, int64, error) {
 	base := strings.Builder{}
-	base.WriteString("FROM analytics_events WHERE 1=1")
-	args := make([]interface{}, 0, 6)
+	base.WriteString("FROM analytics_events WHERE tenant_id = $1")
+	args := []any{tenant.ID(ctx)}
 
 	addFilter := func(clause string, value interface{}) {
 		args = append(args, value)
@@ -176,11 +177,11 @@ func (r *repository) AggregateRange(ctx context.Context, filter RangeFilter) (Su
     COALESCE(COUNT(DISTINCT COALESCE(NULLIF(metadata->>'session_id', ''), NULLIF(metadata->>'chat_id', ''))) FILTER (WHERE event_type = 'chat'), 0) AS unique_sessions,
     COUNT(*) FILTER (WHERE event_type = 'lead') AS conversions
 FROM analytics_events
-WHERE 1=1`
+WHERE tenant_id = $1`
 
 	query := strings.Builder{}
 	query.WriteString(base)
-	args := make([]interface{}, 0, 4)
+	args := []any{tenant.ID(ctx)}
 	add := func(clause string, value interface{}) {
 		args = append(args, value)
 		query.WriteString(" AND ")
@@ -214,11 +215,11 @@ func (r *repository) AggregateProviders(ctx context.Context, filter RangeFilter)
     COALESCE(AVG(duration_ms) FILTER (WHERE event_type = 'chat'), 0) AS avg_response_time,
     COALESCE(AVG(CASE WHEN success THEN 1 ELSE 0 END) FILTER (WHERE event_type = 'chat'), 0) AS success_rate
 FROM analytics_events
-WHERE event_type = 'chat'`
+WHERE tenant_id = $1 AND event_type = 'chat'`
 
 	query := strings.Builder{}
 	query.WriteString(base)
-	args := make([]interface{}, 0, 4)
+	args := []any{tenant.ID(ctx)}
 	add := func(clause string, value interface{}) {
 		args = append(args, value)
 		query.WriteString(" AND ")
@@ -253,11 +254,11 @@ func (r *repository) AggregateDaily(ctx context.Context, filter RangeFilter) ([]
     COALESCE(AVG(CASE WHEN success THEN 1 ELSE 0 END) FILTER (WHERE event_type = 'chat'), 0) AS success_rate,
     COUNT(*) FILTER (WHERE event_type = 'lead') AS conversions
 FROM analytics_events
-WHERE 1=1`
+WHERE tenant_id = $1`
 
 	query := strings.Builder{}
 	query.WriteString(base)
-	args := make([]interface{}, 0, 4)
+	args := []any{tenant.ID(ctx)}
 	add := func(clause string, value interface{}) {
 		args = append(args, value)
 		query.WriteString(" AND ")
@@ -282,60 +283,4 @@ WHERE 1=1`
 		return nil, err
 	}
 	return rows, nil
-}
-
-func (r *repository) UpsertSummary(ctx context.Context, date time.Time) error {
-	const query = `WITH provider_stats AS (
-    SELECT
-        provider,
-        COUNT(*) FILTER (WHERE event_type = 'chat') AS total_chats,
-        COALESCE(AVG(duration_ms) FILTER (WHERE event_type = 'chat'), 0) AS avg_response_time,
-        COALESCE(AVG(CASE WHEN success THEN 1 ELSE 0 END) FILTER (WHERE event_type = 'chat'), 0) AS success_rate
-    FROM analytics_events
-    WHERE DATE_TRUNC('day', timestamp)::date = $1::date
-      AND provider IS NOT NULL
-    GROUP BY provider
-), agg AS (
-    SELECT
-        DATE_TRUNC('day', timestamp)::date AS day,
-        COUNT(*) FILTER (WHERE event_type = 'chat') AS total_chats,
-        COALESCE(AVG(duration_ms) FILTER (WHERE event_type = 'chat'), 0) AS avg_response_time,
-        COALESCE(AVG(CASE WHEN success THEN 1 ELSE 0 END) FILTER (WHERE event_type = 'chat'), 0) AS success_rate,
-        COALESCE(COUNT(DISTINCT NULLIF(metadata->>'user_id', '')) FILTER (WHERE event_type = 'chat'), 0) AS unique_users,
-        COALESCE(COUNT(DISTINCT COALESCE(NULLIF(metadata->>'session_id', ''), NULLIF(metadata->>'chat_id', ''))) FILTER (WHERE event_type = 'chat'), 0) AS unique_sessions,
-        COUNT(*) FILTER (WHERE event_type = 'lead') AS conversions,
-        COALESCE(
-            (
-                SELECT jsonb_object_agg(provider, jsonb_build_object(
-                    'totalChats', total_chats,
-                    'avgResponseTime', avg_response_time,
-                    'successRate', success_rate
-                )) FROM provider_stats
-            ), '{}'::jsonb
-        ) AS provider_breakdown
-    FROM analytics_events
-    WHERE DATE_TRUNC('day', timestamp)::date = $1::date
-    GROUP BY day
-)
-INSERT INTO analytics_summary (date, total_chats, avg_response_time, success_rate, unique_users, unique_sessions, conversions, provider_breakdown)
-SELECT day, total_chats, avg_response_time, success_rate, unique_users, unique_sessions, conversions, provider_breakdown
-FROM agg
-ON CONFLICT (date)
-DO UPDATE SET
-    total_chats = EXCLUDED.total_chats,
-    avg_response_time = EXCLUDED.avg_response_time,
-    success_rate = EXCLUDED.success_rate,
-    unique_users = EXCLUDED.unique_users,
-    unique_sessions = EXCLUDED.unique_sessions,
-    conversions = EXCLUDED.conversions,
-    provider_breakdown = EXCLUDED.provider_breakdown,
-    updated_at = NOW();`
-
-	if date.IsZero() {
-		date = time.Now()
-	}
-	if _, err := r.db.ExecContext(ctx, query, date); err != nil {
-		return err
-	}
-	return nil
 }

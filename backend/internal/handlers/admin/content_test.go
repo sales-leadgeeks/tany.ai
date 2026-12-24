@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -26,7 +27,8 @@ type contentAPI struct {
 func newContentAPI(t *testing.T) *contentAPI {
 	gin.SetMode(gin.TestMode)
 	a := &contentAPI{t: t, db: testdb.New(t), engine: gin.New()}
-	invalidate := func() { a.invalidations++ }
+	invalidate := func(context.Context) { a.invalidations++ }
+	a.engine.Use(testdb.Tenant())
 
 	profile := NewProfileHandler(repos.NewProfileRepository(a.db), invalidate, "cdn.example.com")
 	a.engine.GET("/profile", profile.Get)

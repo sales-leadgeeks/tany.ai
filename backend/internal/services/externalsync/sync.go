@@ -29,7 +29,7 @@ type Syncer struct {
 	Items   repos.ExternalItemRepository
 	Fetcher Fetcher
 	// Invalidate is called after content changed. It may be nil.
-	Invalidate func()
+	Invalidate func(context.Context)
 }
 
 // EnsureDefaults adds the configured sources.
@@ -81,7 +81,7 @@ func (s *Syncer) Sync(ctx context.Context, source models.ExternalSource) (Outcom
 			return Outcome{}, err
 		}
 		if s.Invalidate != nil {
-			s.Invalidate()
+			s.Invalidate(ctx)
 		}
 	}
 	if result.FailedPages > 0 {

@@ -32,6 +32,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/services/ingest"
 	"github.com/tanydotai/tanyai/backend/internal/services/kb"
 	"github.com/tanydotai/tanyai/backend/internal/storage"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 const defaultPort = "8080"
@@ -65,6 +66,10 @@ const (
 
 // New constructs an HTTP server with all routes and middleware registered.
 func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
+	tenants := tenant.NewResolver(database, cfg.MultiTenant, cfg.FrontendOrigins)
+	// Work that no request asked for belongs to the default tenant.
+	installation := tenant.With(context.Background(), tenant.Default)
+
 	engine := gin.New()
 	engine.HandleMethodNotAllowed = true
 	engine.NoRoute(func(c *gin.Context) {
@@ -78,7 +83,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		return nil, err
 	}
 	engine.RemoteIPHeaders = []string{"X-Forwarded-For"}
-	engine.Use(middleware.RequestID(), middleware.Observe(), middleware.RecoverWithLog(), middleware.SecurityHeaders(), middleware.CORS(cfg.FrontendOrigins))
+	engine.Use(middleware.RequestID(), middleware.Observe(), middleware.RecoverWithLog(), middleware.SecurityHeaders(), middleware.CORS(cfg.FrontendOrigins, tenants))
 
 	var counters ratelimit.Store = ratelimit.NewMemory()
 	if cfg.RateLimitStore == config.RateLimitStorePostgres {
@@ -105,9 +110,11 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		CacheTTL:  cfg.EmbeddingCacheTTL,
 	})
 	jobManager := jobs.NewManager(database)
-	invalidateKnowledge := func() {
-		if err := aggregator.Invalidate(context.Background()); err != nil {
-			slog.Error("knowledge_invalidation_failed", "error", err)
+	invalidateKnowledge := func(ctx context.Context) {
+		// The change is committed, so it has to be announced even when the admin
+		// has closed the page.
+		if err := aggregator.Invalidate(context.WithoutCancel(ctx)); err != nil {
+			slog.ErrorContext(ctx, "knowledge_invalidation_failed", "error", err)
 		}
 	}
 	embeddingHandler := embedding.NewHandler(personalizer, aggregator, invalidateKnowledge, jobManager)
@@ -132,7 +139,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	ingestService := ingest.NewService(cfg.External.HTTPTimeout, cfg.External.RateLimitRPM, cfg.External.DomainAllowlist)
 
 	syncer := &externalsync.Syncer{Sources: externalSourceRepo, Items: externalItemRepo, Fetcher: ingestService, Invalidate: invalidateKnowledge}
-	if err := syncer.EnsureDefaults(context.Background(), cfg.External.SourcesDefault); err != nil {
+	if err := syncer.EnsureDefaults(installation, cfg.External.SourcesDefault); err != nil {
 		return nil, err
 	}
 
@@ -154,6 +161,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	externalSourceHandler := adminhandlers.NewExternalSourceHandler(externalSourceRepo, syncer, jobManager)
 	externalItemHandler := adminhandlers.NewExternalItemHandler(externalItemRepo, invalidateKnowledge)
 	jobHandler := jobs.NewHandler(jobManager)
+	tenantsHandler := adminhandlers.NewTenantsHandler(repos.NewTenantRepository(database), tenants)
 
 	objectStore, err := storage.New(cfg.Storage)
 	if err != nil {
@@ -191,7 +199,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 
 	short, long := middleware.Timeout(requestTimeout), middleware.Timeout(longTimeout)
 
-	api := engine.Group("/api/v1")
+	api := engine.Group("/api/v1", middleware.Tenant(tenants))
 	{
 		api.POST("/chat", perAddress(cfg.Limits.Chat), perVisitor, long, chatHandler.HandleChat)
 		api.POST("/chat/stream", perAddress(cfg.Limits.Chat), perVisitor, long, chatHandler.HandleChatStream)
@@ -228,7 +236,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		transfers.GET("/chats/export", visitorsHandler.ExportConversations)
 		transfers.POST("/uploads", perAddress(cfg.Limits.Upload), uploadsHandler.Create)
 		// Waits for an AI provider, and every call costs money.
-		transfers.POST("/ai/test", perAddress(ratelimit.Per("ai_test", 10, time.Minute, 10)), modelsHandler.Test)
+		transfers.POST("/ai/test", middleware.AuthzInstallation(), perAddress(ratelimit.Per("ai_test", 10, time.Minute, 10)), modelsHandler.Test)
 	}
 
 	adminGroup := engine.Group("/api/admin", short, authenticated, middleware.AuthzAdmin())
@@ -236,9 +244,17 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		adminGroup.GET("/profile", profileHandler.Get)
 		adminGroup.PUT("/profile", profileHandler.Put)
 
-		adminGroup.GET("/ai/settings", modelsHandler.Get)
-		adminGroup.PUT("/ai/settings", modelsHandler.Put)
-		adminGroup.DELETE("/ai/settings", modelsHandler.Delete)
+		// These concern every tenant.
+		installationGroup := adminGroup.Group("", middleware.AuthzInstallation())
+		{
+			installationGroup.GET("/ai/settings", modelsHandler.Get)
+			installationGroup.PUT("/ai/settings", modelsHandler.Put)
+			installationGroup.DELETE("/ai/settings", modelsHandler.Delete)
+			installationGroup.GET("/tenants", tenantsHandler.List)
+			installationGroup.POST("/tenants", tenantsHandler.Create)
+			installationGroup.PUT("/tenants/:id", tenantsHandler.Update)
+			installationGroup.DELETE("/tenants/:id", tenantsHandler.Delete)
+		}
 
 		analyticsGroup := adminGroup.Group("/analytics")
 		{
@@ -347,7 +363,7 @@ func (s *Server) serve(ctx context.Context, listener net.Listener) error {
 	defer stopRequests()
 	s.httpServer.BaseContext = func(net.Listener) context.Context { return requests }
 
-	background, stopBackground := context.WithCancel(context.Background())
+	background, stopBackground := context.WithCancel(tenant.With(context.Background(), tenant.Default))
 	defer stopBackground()
 	s.jobs.Every(background, retentionInterval, jobs.KindRetention, func(ctx context.Context) (any, error) {
 		return s.retention.Run(ctx)

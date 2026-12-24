@@ -35,7 +35,7 @@ type Service struct {
 	now   func() time.Time
 }
 
-// New constructs a retention service.
+// New constructs a retention service. It covers all tenants with one policy.
 func New(db *sqlx.DB, policy Policy) *Service {
 	return &Service{db: db, now: time.Now, rules: []rule{
 		{"chat", policy.ChatDays, []string{

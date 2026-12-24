@@ -1,5 +1,6 @@
 import { apiFetch } from "./api-client";
 import { KNOWLEDGE_TAG } from "./knowledge-tag";
+import { isMultiTenant, siteOrigin } from "./site";
 
 export type KnowledgeProfile = {
   name: string;
@@ -64,6 +65,8 @@ function cacheSeconds(): number {
 export async function fetchKnowledgeBase(): Promise<KnowledgeBase> {
   const seconds = cacheSeconds();
   return apiFetch<KnowledgeBase>("/api/v1/knowledge-base", {
+    // Tells the API whose content it is. Next.js caches one copy per set of headers.
+    ...(isMultiTenant() ? { headers: { Origin: await siteOrigin() } } : {}),
     ...(seconds > 0 ? { next: { revalidate: seconds, tags: [KNOWLEDGE_TAG] } } : { cache: "no-store" }),
   });
 }

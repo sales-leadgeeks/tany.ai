@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/tanydotai/tanyai/backend/internal/models"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 // ChatHistoryRepository persists chat interactions for auditing and analytics.
@@ -24,12 +25,13 @@ type chatHistoryRepository struct {
 }
 
 func (r *chatHistoryRepository) Create(ctx context.Context, history models.ChatHistory) (models.ChatHistory, error) {
-	const query = `INSERT INTO chat_history (chat_id, user_input, model, prompt, prompt_hash, prompt_length, response_text, latency_ms)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	const query = `INSERT INTO chat_history (tenant_id, chat_id, user_input, model, prompt, prompt_hash, prompt_length, response_text, latency_ms)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING id, chat_id, user_input, model, prompt, prompt_hash, prompt_length, response_text, latency_ms, created_at`
 
 	var created models.ChatHistory
 	if err := r.db.GetContext(ctx, &created, query,
+		tenant.ID(ctx),
 		history.ChatID,
 		history.UserInput,
 		history.Model,
@@ -49,9 +51,9 @@ func (r *chatHistoryRepository) ListRecentByChat(ctx context.Context, chatID uui
 		limit = 5
 	}
 	const query = `SELECT id, chat_id, user_input, model, prompt, prompt_hash, prompt_length, response_text, latency_ms, created_at
-FROM chat_history WHERE chat_id = $1 ORDER BY created_at DESC LIMIT $2`
+FROM chat_history WHERE chat_id = $1 AND tenant_id = $2 ORDER BY created_at DESC LIMIT $3`
 	var rows []models.ChatHistory
-	if err := r.db.SelectContext(ctx, &rows, query, chatID, limit); err != nil {
+	if err := r.db.SelectContext(ctx, &rows, query, chatID, tenant.ID(ctx), limit); err != nil {
 		return nil, err
 	}
 	return rows, nil

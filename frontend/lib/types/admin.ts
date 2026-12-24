@@ -16,6 +16,17 @@ export type Skill = {
   order: number;
 };
 
+/** An owner with their own domain in this installation. */
+export type Site = {
+  id: string;
+  name: string;
+  domains: string[];
+  /** Email addresses of the accounts that manage it. */
+  admins: string[];
+  isDefault: boolean;
+  createdAt: string;
+};
+
 export type Service = {
   id: string;
   name: string;

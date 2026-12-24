@@ -55,6 +55,10 @@
       "label": "Analytics",
       "description": "Chat volume, response time, conversions and AI costs."
     },
+    "sites": {
+      "label": "Sites",
+      "description": "Every site has its own content, visitors and admins."
+    },
     "settings": {
       "label": "Settings",
       "description": "Password, sessions, language and appearance."
@@ -198,5 +202,32 @@
       "title": "Language",
       "description": "The language of the admin panel in this browser. What you write is not translated."
     }
+  },
+  "sites": {
+    "add": "Add a site",
+    "edit": "Edit the site",
+    "name": "Owner name",
+    "nameHint": "Becomes the first name in the profile. The owner can change it later.",
+    "domains": "Domains",
+    "domain": "Domain",
+    "addDomain": "Add a domain",
+    "domainHint": "Point the DNS of this domain to the web server and add it to the TLS certificate.",
+    "adminEmail": "Admin email",
+    "adminPassword": "Temporary password",
+    "passwordHint": "At least 12 characters. Give it to the owner through a safe channel and ask them to change it soon.",
+    "create": "Create the site",
+    "save": "Save",
+    "cancel": "Cancel",
+    "change": "Edit",
+    "delete": "Delete",
+    "first": "First site",
+    "noDomain": "Uses the address from the server configuration",
+    "admins": "Admins: {emails}",
+    "since": "Created {date}",
+    "saveFailed": "The site could not be saved.",
+    "created": "Site created.",
+    "updated": "Site updated.",
+    "deleted": "Site deleted.",
+    "promptDelete": "All content, visitors and accounts of this site will be deleted for good. Type \"{name}\" to delete it."
   }
 }

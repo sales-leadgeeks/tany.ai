@@ -55,6 +55,10 @@
       "label": "Analitik",
       "description": "Volume chat, waktu respons, konversi, dan biaya AI."
     },
+    "sites": {
+      "label": "Situs",
+      "description": "Setiap situs punya isi, pengunjung, dan admin sendiri."
+    },
     "settings": {
       "label": "Pengaturan",
       "description": "Password, sesi, bahasa, dan tampilan."
@@ -197,5 +201,32 @@
       "title": "Bahasa",
       "description": "Bahasa panel admin di browser ini. Data yang Anda tulis tidak diterjemahkan."
     }
+  },
+  "sites": {
+    "add": "Tambah situs",
+    "edit": "Ubah situs",
+    "name": "Nama pemilik",
+    "nameHint": "Menjadi nama awal di profil. Pemilik bisa mengubahnya nanti.",
+    "domains": "Domain",
+    "domain": "Domain",
+    "addDomain": "Tambah domain",
+    "domainHint": "Arahkan DNS domain ini ke server frontend, dan tambahkan ke sertifikat TLS-nya.",
+    "adminEmail": "Email admin",
+    "adminPassword": "Password sementara",
+    "passwordHint": "Minimal 12 karakter. Berikan ke pemilik lewat jalur yang aman dan minta segera menggantinya.",
+    "create": "Buat situs",
+    "save": "Simpan",
+    "cancel": "Batal",
+    "change": "Ubah",
+    "delete": "Hapus",
+    "first": "Situs pertama",
+    "noDomain": "Memakai alamat dari konfigurasi server",
+    "admins": "Admin: {emails}",
+    "since": "Dibuat {date}",
+    "saveFailed": "Situs gagal disimpan.",
+    "created": "Situs dibuat.",
+    "updated": "Situs diperbarui.",
+    "deleted": "Situs dihapus.",
+    "promptDelete": "Semua isi, pengunjung, dan akun situs ini akan dihapus dan tidak bisa dikembalikan. Ketik \"{name}\" untuk menghapus."
   }
 }

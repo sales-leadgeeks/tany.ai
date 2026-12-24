@@ -20,6 +20,14 @@ const (
 // ClockSkew exposes the allowed clock skew for token validation.
 const ClockSkew = clockSkew
 
+// The roles of an account.
+const (
+	// RoleAdmin runs the installation: every tenant, and the AI models.
+	RoleAdmin = "admin"
+	// RoleTenantAdmin manages the content and the visitors of one tenant.
+	RoleTenantAdmin = "tenant_admin"
+)
+
 // ErrInvalidToken indicates a malformed or unverifiable token.
 var ErrInvalidToken = errors.New("invalid token")
 

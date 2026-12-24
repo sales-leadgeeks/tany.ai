@@ -124,10 +124,8 @@ func (s *Service) RecordChat(ctx context.Context, input RecordChatInput) error {
 		UserAgent: input.UserAgent,
 		Metadata:  metadata,
 	}
-	if _, err := s.repo.InsertEvent(ctx, event); err != nil {
-		return err
-	}
-	return s.repo.UpsertSummary(ctx, event.Timestamp)
+	_, err := s.repo.InsertEvent(ctx, event)
+	return err
 }
 
 // RecordEvent persists a custom analytics event.
@@ -150,10 +148,8 @@ func (s *Service) RecordEvent(ctx context.Context, input RecordEventInput) error
 		UserAgent: input.UserAgent,
 		Metadata:  payload,
 	}
-	if _, err := s.repo.InsertEvent(ctx, event); err != nil {
-		return err
-	}
-	return s.repo.UpsertSummary(ctx, event.Timestamp)
+	_, err := s.repo.InsertEvent(ctx, event)
+	return err
 }
 
 // Summary fetches aggregated metrics for the requested period.

@@ -12,6 +12,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/auth"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 const contextClaimsKey = "auth.claims"
@@ -21,15 +22,17 @@ type AccessTokenValidator interface {
 	ValidateAccessToken(token string) (*auth.Claims, error)
 }
 
-// SessionVersions tells which access tokens of a user are still accepted.
-type SessionVersions interface {
-	SessionVersion(ctx context.Context, userID uuid.UUID) (int, error)
+// Sessions tells which access tokens of a user are still accepted, and whose data
+// the user works with.
+type Sessions interface {
+	SessionState(ctx context.Context, userID uuid.UUID) (repos.SessionState, error)
 }
 
 // Authn enforces JWT-based authentication on protected routes. Besides the
 // signature it compares the token's session version with the database, so
-// "log out everywhere" and a password change take effect at once.
-func Authn(validator AccessTokenValidator, sessions SessionVersions) gin.HandlerFunc {
+// "log out everywhere" and a password change take effect at once. The rest of the
+// request then acts for the tenant of the account, whatever site it came from.
+func Authn(validator AccessTokenValidator, sessions Sessions) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if header == "" {
@@ -54,18 +57,19 @@ func Authn(validator AccessTokenValidator, sessions SessionVersions) gin.Handler
 			httpapi.RespondError(c, http.StatusUnauthorized, httpapi.ErrorCodeUnauthorized, "invalid or expired token", nil)
 			return
 		}
-		version, err := sessions.SessionVersion(c.Request.Context(), claims.UserID)
+		state, err := sessions.SessionState(c.Request.Context(), claims.UserID)
 		if err != nil && !errors.Is(err, repos.ErrNotFound) {
 			slog.ErrorContext(c.Request.Context(), "session_check_failed", "error", err)
 			httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "internal server error", nil)
 			return
 		}
-		if err != nil || version != claims.SessionVersion {
+		if err != nil || state.Version != claims.SessionVersion {
 			httpapi.RespondError(c, http.StatusUnauthorized, httpapi.ErrorCodeUnauthorized, "invalid or expired token", nil)
 			return
 		}
 
 		c.Set(contextClaimsKey, claims)
+		c.Request = c.Request.WithContext(tenant.With(c.Request.Context(), state.TenantID))
 		c.Next()
 	}
 }

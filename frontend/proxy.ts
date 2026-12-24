@@ -8,6 +8,7 @@ import { DEFAULT_LOCALE, homePath, LOCALE_HEADER, LOCALES } from "@/lib/i18n/con
 import { verifyAccessToken } from "@/lib/jwt-verify";
 import { logError } from "@/lib/log";
 import { REQUEST_ID_HEADER, requestIdOf } from "@/lib/request-id";
+import { canUseAdminPanel } from "@/lib/roles";
 import { safeAdminPath } from "@/lib/safe-path";
 
 const ADMIN_PREFIX = "/admin";
@@ -94,7 +95,12 @@ function publicHost(request: NextRequest): string {
  * healthcheck work without a TLS proxy in front.
  */
 function isLoopback(request: NextRequest): boolean {
-  return LOOPBACK_HOSTS.has(publicHost(request).replace(/:\d+$/, ""));
+  return isLoopbackHost(publicHost(request).replace(/:\d+$/, ""));
+}
+
+/** Every name under .localhost means this machine (RFC 6761). It stands for other sites in development. */
+function isLoopbackHost(host: string): boolean {
+  return LOOPBACK_HOSTS.has(host) || host.endsWith(".localhost");
 }
 
 function redirectToHttps(request: NextRequest): NextResponse | null {
@@ -126,10 +132,6 @@ function contentSecurityPolicy(nonce: string, upgradeRequests: boolean): string 
   ].join("; ");
 }
 
-function isAdmin(payload: { roles?: unknown } | null): boolean {
-  return Array.isArray(payload?.roles) && payload.roles.some((role) => String(role).toLowerCase() === "admin");
-}
-
 async function handleAdminRoute(request: NextRequest, headers: Headers, token: string): Promise<NextResponse> {
   const payload = token ? await verifyAccessToken(token) : null;
   if (!payload) {
@@ -140,7 +142,7 @@ async function handleAdminRoute(request: NextRequest, headers: Headers, token: s
     response.cookies.delete(ACCESS_TOKEN_COOKIE);
     return response;
   }
-  if (!isAdmin(payload)) {
+  if (!canUseAdminPanel(payload.roles)) {
     return NextResponse.rewrite(new URL("/403", request.url), { status: 403, request: { headers } });
   }
   return NextResponse.next({ request: { headers } });
@@ -151,7 +153,7 @@ async function handleLoginRoute(request: NextRequest, headers: Headers, token: s
   // on another device. Sending the visitor back to /admin would loop.
   const ended = request.nextUrl.searchParams.has("ended");
   const payload = token && !ended ? await verifyAccessToken(token) : null;
-  if (isAdmin(payload)) {
+  if (canUseAdminPanel(payload?.roles)) {
     return NextResponse.redirect(new URL(safeAdminPath(request.nextUrl.searchParams.get("next")), request.url));
   }
   const response = NextResponse.next({ request: { headers } });

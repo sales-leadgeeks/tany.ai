@@ -21,7 +21,7 @@ import (
 func instance(t *testing.T, db *sqlx.DB) *Manager {
 	manager := NewManager(db)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(testdb.Context(t), time.Second)
 		defer cancel()
 		manager.Close(ctx)
 	})
@@ -49,14 +49,14 @@ func finished(t *testing.T, manager *Manager, id uuid.UUID) Job {
 	var job Job
 	require.Eventually(t, func() bool {
 		var err error
-		job, err = manager.Get(context.Background(), id)
+		job, err = manager.Get(testdb.Context(t), id)
 		return err == nil && job.Status != StatusRunning
 	}, 5*time.Second, 10*time.Millisecond)
 	return job
 }
 
 func TestOneJobAtATimeAcrossInstances(t *testing.T) {
-	ctx, db := context.Background(), testdb.New(t)
+	ctx, db := testdb.Context(t), testdb.New(t)
 	a, b := instance(t, db), instance(t, db)
 	work, started, release := blocking()
 
@@ -85,7 +85,7 @@ func TestOneJobAtATimeAcrossInstances(t *testing.T) {
 }
 
 func TestFailuresAndPanicsAreRecorded(t *testing.T) {
-	ctx := context.Background()
+	ctx := testdb.Context(t)
 	manager := instance(t, testdb.New(t))
 	for want, work := range map[string]Work{
 		"provider unavailable": func(context.Context) (any, error) { return nil, errors.New("provider unavailable") },
@@ -105,7 +105,7 @@ func TestFailuresAndPanicsAreRecorded(t *testing.T) {
 }
 
 func TestAJobOfACrashedInstanceIsReportedAsInterrupted(t *testing.T) {
-	ctx, db := context.Background(), testdb.New(t)
+	ctx, db := testdb.Context(t), testdb.New(t)
 	survivor := instance(t, db)
 	// A crash leaves the row but not the lock.
 	left := func(kind Kind) uuid.UUID {
@@ -136,7 +136,7 @@ func TestAJobOfACrashedInstanceIsReportedAsInterrupted(t *testing.T) {
 
 func TestEveryRunsOncePerIntervalAcrossInstances(t *testing.T) {
 	db := testdb.New(t)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(testdb.Context(t))
 	defer cancel()
 	var runs atomic.Int32
 	work := func(context.Context) (any, error) { runs.Add(1); return nil, nil }
@@ -161,7 +161,7 @@ func TestEveryRunsOncePerIntervalAcrossInstances(t *testing.T) {
 }
 
 func TestRunWaitsForTheResult(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(testdb.Context(t))
 	defer cancel()
 	manager := instance(t, testdb.New(t))
 	job, err := manager.Run(ctx, KindExternalSync, func(context.Context) (any, error) { return []string{"a"}, nil })
@@ -183,26 +183,26 @@ func TestCloseWaitsThenCancels(t *testing.T) {
 
 	patient := NewManager(db)
 	work, started, release := blocking()
-	job, err := patient.Submit(context.Background(), KindReindex, work)
+	job, err := patient.Submit(testdb.Context(t), KindReindex, work)
 	require.NoError(t, err)
 	<-started
 	time.AfterFunc(100*time.Millisecond, func() { close(release) })
-	patient.Close(context.Background())
-	done, err := patient.Get(context.Background(), job.ID)
+	patient.Close(testdb.Context(t))
+	done, err := patient.Get(testdb.Context(t), job.ID)
 	require.NoError(t, err)
 	require.Equal(t, StatusSucceeded, done.Status)
-	_, err = patient.Submit(context.Background(), KindReindex, noop)
+	_, err = patient.Submit(testdb.Context(t), KindReindex, noop)
 	require.ErrorIs(t, err, errClosed)
 
 	impatient := NewManager(db)
 	work, started, _ = blocking()
-	job, err = impatient.Submit(context.Background(), KindReindex, work)
+	job, err = impatient.Submit(testdb.Context(t), KindReindex, work)
 	require.NoError(t, err)
 	<-started
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	ctx, cancel := context.WithTimeout(testdb.Context(t), 50*time.Millisecond)
 	defer cancel()
 	impatient.Close(ctx)
-	done, err = impatient.Get(context.Background(), job.ID)
+	done, err = impatient.Get(testdb.Context(t), job.ID)
 	require.NoError(t, err)
 	require.Equal(t, StatusFailed, done.Status)
 	require.Contains(t, *done.Error, "shutting down")
@@ -212,6 +212,7 @@ func TestHandlerReturnsJobStatus(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	manager := instance(t, testdb.New(t))
 	router := gin.New()
+	router.Use(testdb.Tenant())
 	router.GET("/jobs/:id", NewHandler(manager).Get)
 	get := func(id string) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
@@ -219,7 +220,7 @@ func TestHandlerReturnsJobStatus(t *testing.T) {
 		return recorder
 	}
 
-	job, err := manager.Submit(context.Background(), KindReindex, noop)
+	job, err := manager.Submit(testdb.Context(t), KindReindex, noop)
 	require.NoError(t, err)
 	found := get(job.ID.String())
 	require.Equal(t, http.StatusOK, found.Code)
@@ -230,7 +231,7 @@ func TestHandlerReturnsJobStatus(t *testing.T) {
 
 func TestAJobKeepsTheIDOfTheRequestThatStartedIt(t *testing.T) {
 	manager := instance(t, testdb.New(t))
-	ctx, cancel := context.WithCancel(requestid.WithContext(t.Context(), "req-9"))
+	ctx, cancel := context.WithCancel(requestid.WithContext(testdb.Context(t), "req-9"))
 	seen := make(chan string, 1)
 	job, err := manager.Submit(ctx, KindReindex, func(ctx context.Context) (any, error) {
 		seen <- requestid.FromContext(ctx)

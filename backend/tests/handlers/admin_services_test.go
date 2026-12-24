@@ -80,7 +80,7 @@ func TestAdminServicesReorderAcceptsZeroOrder(t *testing.T) {
 }
 
 func setupServicesRouter(repo repos.ServiceRepository) *gin.Engine {
-	handler := admin.NewServiceHandler(repo, func() {})
+	handler := admin.NewServiceHandler(repo, func(context.Context) {})
 	router := gin.New()
 	group := router.Group("/api/admin")
 	services := group.Group("/services")

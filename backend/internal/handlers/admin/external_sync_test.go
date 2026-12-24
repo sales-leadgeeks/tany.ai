@@ -214,7 +214,7 @@ func TestExternalItemHandlerList(t *testing.T) {
 		},
 	}
 
-	handler := NewExternalItemHandler(repo, func() {})
+	handler := NewExternalItemHandler(repo, func(context.Context) {})
 
 	engine := gin.New()
 	engine.GET("/items", handler.List)
@@ -254,7 +254,7 @@ func TestExternalItemHandlerToggleVisibility(t *testing.T) {
 	}
 
 	invalidated := false
-	handler := NewExternalItemHandler(repo, func() { invalidated = true })
+	handler := NewExternalItemHandler(repo, func(context.Context) { invalidated = true })
 
 	engine := gin.New()
 	engine.PATCH("/items/:id/visibility", handler.ToggleVisibility)

@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.PORT ?? 3000);
+/** The same build again, for an installation with several sites. */
+const SITES_PORT = PORT + 1;
 const API_PORT = Number(process.env.MOCK_API_PORT ?? 4000);
 
 // Shared by the app, the mock backend and the specs. Playwright re-evaluates
@@ -16,6 +18,15 @@ const sharedEnv = {
   ...(process.env as Record<string, string>),
   MOCK_API_PORT: String(API_PORT),
 };
+
+const appEnv = {
+  ...sharedEnv,
+  NEXT_PUBLIC_API_URL: `http://127.0.0.1:${API_PORT}`,
+  NODE_ENV: "production",
+  ALLOW_INSECURE_AUTH_COOKIE: "true",
+  // Tests reset the mock API directly, which cannot expire the web server's copy.
+  KNOWLEDGE_CACHE_SECONDS: "0",
+} as const;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -41,15 +52,14 @@ export default defineConfig({
       port: PORT,
       timeout: 240_000,
       reuseExistingServer: false,
-      env: {
-        ...sharedEnv,
-        NEXT_PUBLIC_API_URL: `http://127.0.0.1:${API_PORT}`,
-        PORT: String(PORT),
-        NODE_ENV: "production",
-        ALLOW_INSECURE_AUTH_COOKIE: "true",
-        // Tests reset the mock API directly, which cannot expire the web server's copy.
-        KNOWLEDGE_CACHE_SECONDS: "0",
-      },
+      env: { ...appEnv, PORT: String(PORT) },
+    },
+    {
+      // Playwright starts one server after the other, so the build is there.
+      command: "npm run start",
+      port: SITES_PORT,
+      reuseExistingServer: false,
+      env: { ...appEnv, PORT: String(SITES_PORT), MULTI_TENANT: "true" },
     },
     {
       command: "node ./tests/e2e/mock-backend.mjs",

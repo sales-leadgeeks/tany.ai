@@ -18,7 +18,9 @@ function formatCost({ t, format }: I18n, { costUsd, unpriced, calls }: AIUsageTo
 }
 
 /** What the AI providers were used for and what it probably cost. */
-export function UsageSection({ usage, from, to }: { usage: AIUsageSummary; from: string; to: string }) {
+type UsageSectionProps = { usage: AIUsageSummary; from: string; to: string; canChangeModel: boolean };
+
+export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionProps) {
   const i18n = useI18n();
   const { t, format } = i18n;
   const { totals, models } = usage;
@@ -39,9 +41,11 @@ export function UsageSection({ usage, from, to }: { usage: AIUsageSummary; from:
             {t("insights.usage.description")}
           </p>
         </div>
-        <ButtonLink href="/admin/ai" variant="secondary" size="sm">
-          {t("insights.usage.change")}
-        </ButtonLink>
+        {canChangeModel ? (
+          <ButtonLink href="/admin/ai" variant="secondary" size="sm">
+            {t("insights.usage.change")}
+          </ButtonLink>
+        ) : null}
       </div>
 
       <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

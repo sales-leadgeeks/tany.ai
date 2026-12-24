@@ -7,13 +7,14 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 func corsRequest(t *testing.T, method, origin string) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.Use(SecurityHeaders(), CORS([]string{"https://example.com"}))
+	router.Use(SecurityHeaders(), CORS([]string{"https://example.com"}, tenant.NewResolver(nil, false, nil)))
 	router.GET("/resource", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	request := httptest.NewRequest(method, "/resource", nil)
 	if origin != "" {

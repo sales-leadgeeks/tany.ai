@@ -11,14 +11,14 @@ import (
 	"github.com/jmoiron/sqlx"
 	pgvector "github.com/pgvector/pgvector-go"
 	"github.com/tanydotai/tanyai/backend/internal/models"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 const (
-	personalizationConfigKey = "personalization"
-	defaultWeight            = 0.65
+	defaultWeight = 0.65
 )
 
-// Repository stores vectors and the personalization settings.
+// Repository stores the vectors and the personalization settings of a tenant.
 type Repository interface {
 	// ReplaceAll swaps the whole index for the output of one model. The previous
 	// index stays in use until the new one is complete.
@@ -49,7 +49,7 @@ func (r *sqlRepository) ReplaceAll(ctx context.Context, model Model, embeddings 
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM embeddings`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM embeddings WHERE tenant_id = $1`, tenant.ID(ctx)); err != nil {
 		return err
 	}
 	for _, embedding := range embeddings {
@@ -57,9 +57,9 @@ func (r *sqlRepository) ReplaceAll(ctx context.Context, model Model, embeddings 
 			embedding.Metadata = models.JSONB{}
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO embeddings (id, provider, model, kind, ref_id, content, vector, metadata)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			uuid.New(), model.Provider, model.Name, embedding.Kind, embedding.RefID, embedding.Content,
+			INSERT INTO embeddings (tenant_id, id, provider, model, kind, ref_id, content, vector, metadata)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			tenant.ID(ctx), uuid.New(), model.Provider, model.Name, embedding.Kind, embedding.RefID, embedding.Content,
 			pgvector.NewVector(embedding.Vector), embedding.Metadata); err != nil {
 			return fmt.Errorf("store embedding of %s: %w", embedding.Kind, err)
 		}
@@ -68,13 +68,13 @@ func (r *sqlRepository) ReplaceAll(ctx context.Context, model Model, embeddings 
 }
 
 func (r *sqlRepository) DeleteAll(ctx context.Context) error {
-	_, err := r.db.ExecContext(ctx, `DELETE FROM embeddings`)
+	_, err := r.db.ExecContext(ctx, `DELETE FROM embeddings WHERE tenant_id = $1`, tenant.ID(ctx))
 	return err
 }
 
 func (r *sqlRepository) Count(ctx context.Context, model Model) (int64, error) {
 	var total int64
-	err := r.db.GetContext(ctx, &total, `SELECT COUNT(*) FROM embeddings WHERE provider = $1 AND model = $2`, model.Provider, model.Name)
+	err := r.db.GetContext(ctx, &total, `SELECT COUNT(*) FROM embeddings WHERE tenant_id = $1 AND provider = $2 AND model = $3`, tenant.ID(ctx), model.Provider, model.Name)
 	return total, err
 }
 
@@ -86,19 +86,19 @@ func (r *sqlRepository) Similar(ctx context.Context, model Model, vector []float
 		FROM (
 			SELECT *, 1 - (vector <=> $1) AS score
 			FROM embeddings
-			WHERE provider = $2 AND model = $3
+			WHERE provider = $2 AND model = $3 AND tenant_id = $6
 		) AS scored
 		WHERE score >= $4
 		ORDER BY score DESC, kind, id
 		LIMIT $5`,
-		pgvector.NewVector(vector), model.Provider, model.Name, minScore, limit)
+		pgvector.NewVector(vector), model.Provider, model.Name, minScore, limit, tenant.ID(ctx))
 	return rows, err
 }
 
 func (r *sqlRepository) LoadConfig(ctx context.Context) (models.EmbeddingConfig, error) {
 	cfg := models.EmbeddingConfig{Weight: defaultWeight}
 	var value []byte
-	err := r.db.GetContext(ctx, &value, `SELECT value FROM embedding_config WHERE key = $1`, personalizationConfigKey)
+	err := r.db.GetContext(ctx, &value, `SELECT personalization FROM tenants WHERE id = $1`, tenant.ID(ctx))
 	if errors.Is(err, sql.ErrNoRows) {
 		return cfg, nil
 	}
@@ -113,10 +113,7 @@ func (r *sqlRepository) LoadConfig(ctx context.Context) (models.EmbeddingConfig,
 
 func (r *sqlRepository) UpdateConfig(ctx context.Context, changes map[string]any) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO embedding_config (key, value, updated_at)
-		VALUES ($1, $2, now())
-		ON CONFLICT (key) DO UPDATE
-		SET value = embedding_config.value || EXCLUDED.value, updated_at = now()`,
-		personalizationConfigKey, models.JSONB(changes))
+		UPDATE tenants SET personalization = personalization || $2, updated_at = now() WHERE id = $1`,
+		tenant.ID(ctx), models.JSONB(changes))
 	return err
 }

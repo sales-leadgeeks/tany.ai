@@ -58,6 +58,25 @@ export const profileSchema = (t: Translate) =>
 
 export const skillSchema = (t: Translate) => z.object({ name: text(t, 2, 80) });
 
+const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(:\d{1,5})?$/;
+
+export const siteSchema = (t: Translate) =>
+  z.object({
+    name: text(t, 1, 120),
+    domains: z
+      .array(z.string().trim().toLowerCase())
+      .transform((domains) => domains.filter(Boolean))
+      .pipe(z.array(z.string().regex(DOMAIN, t("errors.field.domain"))).max(20, t("errors.field.maxItems", { n: 20 }))),
+  });
+
+export const newSiteSchema = (t: Translate) =>
+  siteSchema(t)
+    .extend({
+      adminEmail: z.string().trim().min(1, t("errors.field.required")).email(t("errors.field.email")),
+      adminPassword: z.string().min(12, t("errors.field.minCharacters", { n: 12 })),
+    })
+    .refine(({ domains }) => domains.length > 0, { path: ["domains"], message: t("errors.field.required") });
+
 export const serviceSchema = (t: Translate) =>
   z
     .object({
@@ -158,6 +177,8 @@ export type ChangePasswordValues = Output<typeof changePasswordSchema>;
 export type LeadFormValues = Output<typeof leadSchema>;
 export type ProfileFormValues = Output<typeof profileSchema>;
 export type SkillFormValues = Output<typeof skillSchema>;
+export type SiteFormValues = Output<typeof siteSchema>;
+export type NewSiteFormValues = Output<typeof newSiteSchema>;
 export type ServiceFormValues = Output<typeof serviceSchema>;
 export type ServiceFormInput = Input<typeof serviceSchema>;
 export type ProjectFormValues = Output<typeof projectSchema>;

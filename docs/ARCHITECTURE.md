@@ -67,12 +67,15 @@ The `internal/` directory encapsulates all application logic:
 - `handlers/`: HTTP request handlers mapped to specific domains (`auth/`, `admin/`, chat, health).
 - `services/`: Business logic.
   - `kb/`: Knowledge Base aggregation with single-flight caching, ETag, and distributed invalidation.
-  - `prompt/`: Grounded prompt construction (Indonesian) with a rune limit on the question and on the whole prompt.
+  - `prompt/`: Grounded prompt construction in Indonesian and English with a rune limit on the question and on the whole prompt.
   - `prompt/personalization.go`: Persona augmentation via vector search.
   - `ingest/`: External site crawling (sitemap, HTML) with SSRF protection, robots.txt compliance, and content hashing.
 - `embedding/`: Vector embedding service and pgvector repository.
-- `analytics/`: Event tracking and daily summaries.
+- `analytics/`: Visitor events, and tokens and costs of AI calls.
 - `retention/`: Daily deletion of expired chats, leads, analytics and refresh tokens.
+- `tenant/`: Which owner a request acts for, see [ADR-019](ADR/019-multi-tenancy.md).
+- `health/`: Probes, and background checks of storage and the AI provider.
+- `logging/`, `metrics/`, `tracing/`: Telemetry without personal data.
 - `testdb/`: Throwaway migrated databases for integration tests.
 - `auth/`: JWT token lifecycle and bcrypt password hashing.
 - `middleware/`: Common HTTP middleware (RequestID, CORS, Logging, Recovery, Rate Limiting, Auth).

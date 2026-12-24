@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"log/slog"
 	"runtime/debug"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"github.com/lib/pq"
 	"github.com/tanydotai/tanyai/backend/internal/metrics"
 	"github.com/tanydotai/tanyai/backend/internal/requestid"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 	"github.com/tanydotai/tanyai/backend/internal/tracing"
 )
 
@@ -46,11 +48,23 @@ const lockClass = 0x74616e79 // "tany"
 
 // lock returns the lock of a kind. Sync and reindex share one, because a
 // reindex reads what a sync writes.
-func (k Kind) lock() int {
+func (k Kind) lock() int32 {
 	if k == KindRetention {
 		return 2
 	}
 	return 1
+}
+
+// lockKey keeps the jobs of tenants from waiting for each other. The default
+// tenant uses the plain lock, as every version before tenants did. Two tenants can
+// end up with the same key; then one of them has to try again.
+func lockKey(owner uuid.UUID, kind Kind) int32 {
+	if owner == tenant.Default {
+		return kind.lock()
+	}
+	hash := fnv.New32a()
+	_, _ = hash.Write(owner[:])
+	return int32(hash.Sum32()&^3) | kind.lock()
 }
 
 // lockMates returns the kinds that share the lock of a kind.
@@ -119,7 +133,8 @@ func NewManager(db *sqlx.DB) *Manager {
 	return &Manager{db: db, ctx: ctx, cancel: cancel}
 }
 
-// Submit starts a job in the background and returns its initial state.
+// Submit starts a job of the context's tenant in the background and returns its
+// initial state.
 func (m *Manager) Submit(ctx context.Context, kind Kind, work Work) (Job, error) {
 	job, run, err := m.begin(ctx, kind, work, 0)
 	if err != nil {
@@ -190,7 +205,7 @@ func (m *Manager) begin(ctx context.Context, kind Kind, work Work, notWithin tim
 	}
 	defer func() {
 		if err != nil {
-			m.unlock(conn, kind)
+			m.unlock(conn, tenant.ID(ctx), kind)
 		}
 	}()
 
@@ -198,7 +213,7 @@ func (m *Manager) begin(ctx context.Context, kind Kind, work Work, notWithin tim
 		var recent bool
 		// A little tolerance keeps the time of day from drifting.
 		if err := m.db.GetContext(ctx, &recent, `SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = $1 AND status = 'succeeded'
-			AND finished_at > NOW() - make_interval(secs => $2))`, kind, (notWithin * 95 / 100).Seconds()); err != nil {
+			AND finished_at > NOW() - make_interval(secs => $2) AND tenant_id = $3)`, kind, (notWithin * 95 / 100).Seconds(), tenant.ID(ctx)); err != nil {
 			return Job{}, nil, err
 		}
 		if recent {
@@ -207,20 +222,21 @@ func (m *Manager) begin(ctx context.Context, kind Kind, work Work, notWithin tim
 	}
 	// Whoever holds the lock is the only one running, so other unfinished jobs
 	// under the same lock were cut off.
-	if _, err := m.db.ExecContext(ctx, `UPDATE jobs SET status = 'failed', error = $2, finished_at = NOW() WHERE status = 'running' AND kind = ANY($1)`,
-		pq.Array(kind.lockMates()), interrupted); err != nil {
+	if _, err := m.db.ExecContext(ctx, `UPDATE jobs SET status = 'failed', error = $2, finished_at = NOW() WHERE status = 'running' AND kind = ANY($1) AND tenant_id = $3`,
+		pq.Array(kind.lockMates()), interrupted, tenant.ID(ctx)); err != nil {
 		return Job{}, nil, err
 	}
 	job := Job{ID: uuid.New(), Kind: kind, Status: StatusRunning, CreatedAt: time.Now().UTC()}
-	if _, err := m.db.ExecContext(ctx, `INSERT INTO jobs (id, kind, status, created_at) VALUES ($1, $2, $3, $4)`, job.ID, job.Kind, job.Status, job.CreatedAt); err != nil {
+	if _, err := m.db.ExecContext(ctx, `INSERT INTO jobs (tenant_id, id, kind, status, created_at) VALUES ($1, $2, $3, $4, $5)`, tenant.ID(ctx), job.ID, job.Kind, job.Status, job.CreatedAt); err != nil {
 		return Job{}, nil, err
 	}
 
 	m.running.Add(1)
 	return job, func() {
 		defer m.running.Done()
-		defer m.unlock(conn, kind)
-		m.execute(requestid.WithContext(m.ctx, requestid.FromContext(ctx)), conn, job, work)
+		defer m.unlock(conn, tenant.ID(ctx), kind)
+		detached := tenant.With(requestid.WithContext(m.ctx, requestid.FromContext(ctx)), tenant.ID(ctx))
+		m.execute(detached, conn, job, work)
 	}, nil
 }
 
@@ -268,8 +284,8 @@ func (m *Manager) record(ctx context.Context, job Job, result any, err error) {
 
 	ctx, cancel := context.WithTimeout(ctx, recordTimeout)
 	defer cancel()
-	if _, err := m.db.ExecContext(ctx, `UPDATE jobs SET status = $2, result = $3, error = $4, finished_at = NOW() WHERE id = $1`,
-		job.ID, status, encoded, message); err != nil {
+	if _, err := m.db.ExecContext(ctx, `UPDATE jobs SET status = $2, result = $3, error = $4, finished_at = NOW() WHERE id = $1 AND tenant_id = $5`,
+		job.ID, status, encoded, message, tenant.ID(ctx)); err != nil {
 		log.ErrorContext(ctx, "job_record_failed", "error", err)
 	}
 }
@@ -278,9 +294,9 @@ func (m *Manager) record(ctx context.Context, job Job, result any, err error) {
 func (m *Manager) Get(ctx context.Context, id uuid.UUID) (Job, error) {
 	// A job finishes before its lock is released. If the lock is free and the job
 	// still says "running", its instance is gone.
-	const find = `SELECT id, kind, status, created_at, finished_at, result, error FROM jobs WHERE id = $1`
+	const find = `SELECT id, kind, status, created_at, finished_at, result, error FROM jobs WHERE id = $1 AND tenant_id = $2`
 	var job Job
-	if err := m.db.GetContext(ctx, &job, find, id); err != nil {
+	if err := m.db.GetContext(ctx, &job, find, id, tenant.ID(ctx)); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Job{}, ErrNotFound
 		}
@@ -290,13 +306,13 @@ func (m *Manager) Get(ctx context.Context, id uuid.UUID) (Job, error) {
 		return job, nil
 	}
 	if _, err := m.db.ExecContext(ctx, `UPDATE jobs SET status = 'failed', error = $4, finished_at = NOW()
-		WHERE id = $1 AND status = 'running' AND NOT EXISTS (
+		WHERE id = $1 AND tenant_id = $5 AND status = 'running' AND NOT EXISTS (
 			SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND classid = $2 AND objid = $3
 			AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))`,
-		id, lockClass, job.Kind.lock(), interrupted); err != nil {
+		id, lockClass, uint32(lockKey(tenant.ID(ctx), job.Kind)), interrupted, tenant.ID(ctx)); err != nil {
 		return Job{}, err
 	}
-	err := m.db.GetContext(ctx, &job, find, id)
+	err := m.db.GetContext(ctx, &job, find, id, tenant.ID(ctx))
 	return job, err
 }
 
@@ -336,7 +352,7 @@ func (m *Manager) lock(ctx context.Context, kind Kind) (*sqlx.Conn, error) {
 	// The keepalives let the server notice a vanished machine within a minute.
 	if _, err = conn.ExecContext(ctx, `SELECT set_config('tcp_keepalives_idle', '30', false),
 		set_config('tcp_keepalives_interval', '10', false), set_config('tcp_keepalives_count', '3', false)`); err == nil {
-		err = conn.GetContext(ctx, &acquired, `SELECT pg_try_advisory_lock($1, $2)`, lockClass, kind.lock())
+		err = conn.GetContext(ctx, &acquired, `SELECT pg_try_advisory_lock($1, $2)`, lockClass, lockKey(tenant.ID(ctx), kind))
 	}
 	if err != nil {
 		discard(conn) // it may hold the lock
@@ -349,11 +365,11 @@ func (m *Manager) lock(ctx context.Context, kind Kind) (*sqlx.Conn, error) {
 	return conn, nil
 }
 
-func (m *Manager) unlock(conn *sqlx.Conn, kind Kind) {
+func (m *Manager) unlock(conn *sqlx.Conn, owner uuid.UUID, kind Kind) {
 	ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
 	defer cancel()
 	var released bool
-	if err := conn.GetContext(ctx, &released, `SELECT pg_advisory_unlock($1, $2)`, lockClass, kind.lock()); err != nil || !released {
+	if err := conn.GetContext(ctx, &released, `SELECT pg_advisory_unlock($1, $2)`, lockClass, lockKey(owner, kind)); err != nil || !released {
 		discard(conn)
 		return
 	}

@@ -10,11 +10,12 @@ v2.0.0 is tracked item by item in
 
 ## Known gaps
 
-1. **No API versioning policy** and no way to announce a deprecation.
-2. **Indonesian only.** Interface and prompts are not translated.
-3. **One owner per installation.** There is a single admin and a single knowledge base.
-4. **No second factor for admins**, and sessions cannot be viewed one by one. See the
+1. **No second factor for admins**, and sessions cannot be viewed one by one. See the
    [security review](docs/SECURITY-REVIEW.md).
+2. **Sites are partly set up by hand.** Domains, certificates and further admins of a
+   site need the operator. See [ADR-019](docs/ADR/019-multi-tenancy.md).
+3. **The owner's content exists in one language.** The interface and the assistant speak
+   two; descriptions are shown as written.
 
 ---
 
@@ -50,11 +51,11 @@ v2.0.0 is tracked item by item in
 
 ### v2.0.0 - Multi-Tenant & Scale
 *Focus: Transitioning to a scalable SaaS architecture.*
-- [ ] Redesign architecture for multi-tenancy (support multiple portfolios per instance).
+- [x] Redesign architecture for multi-tenancy (support multiple portfolios per instance).
 - [x] Implement distributed job coordination (PostgreSQL advisory locks).
-- [ ] Ensure full support for horizontal scaling across multiple nodes.
+- [x] Ensure full support for horizontal scaling across multiple nodes.
 - [x] Share API rate limits between instances (PostgreSQL).
-- [ ] Integrate a CDN for static asset delivery.
+- [x] Integrate a CDN for static asset delivery.
 
 ### Ongoing / Cross-Cutting Concerns
 - Increase overall test coverage (target: 80%+).

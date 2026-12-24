@@ -324,6 +324,23 @@ hanya di instance yang melayani admin; yang lain menyusul setelah waktunya habis
 `KNOWLEDGE_CACHE_SECONDS=0` kalau itu terlalu lama. Di Vercel, salinannya dipakai
 bersama dan masalah ini tidak ada.
 
+### Beberapa pemilik di satu instalasi
+
+Secara bawaan satu instalasi melayani satu pemilik. Untuk melayani beberapa, masing-masing
+dengan domain, isi, pengunjung, dan admin sendiri:
+
+1. Set `MULTI_TENANT=true` di API **dan** frontend, lalu restart keduanya.
+2. Masuk sebagai admin instalasi dan buka **Situs → Tambah situs**. Pemilik baru
+   mendapat akun yang hanya bisa mengelola situsnya sendiri.
+3. Arahkan DNS domainnya ke server frontend dan tambahkan ke sertifikat TLS. Di
+   `deploy/.env`: `SITE_DOMAIN="example.com, budi.com"`, dan isi `SITE_ORIGINS` dengan
+   alamat situs pertama saja. Di Vercel, tambahkan domainnya ke proyek.
+
+Domain baru dikenali oleh semua instance API dalam 30 detik. Domain di
+`FRONTEND_ORIGIN` selalu milik situs pertama; domain yang tidak dikenal mendapat `404`.
+Model AI, kuncinya, dan masa simpan data berlaku untuk semua situs. Desain dan cara
+pemisahan datanya diuji ada di [ADR-019](ADR/019-multi-tenancy.md).
+
 ### CDN
 
 CDN di depan situs dan API bekerja tanpa pengaturan khusus, asalkan mengikuti

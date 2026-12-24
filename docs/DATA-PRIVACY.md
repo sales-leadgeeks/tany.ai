@@ -7,6 +7,11 @@ This document describes the software. The operator of an instance decides the
 legal basis, publishes a privacy notice and signs agreements with the hosting
 and AI providers.
 
+With several sites in one installation (`MULTI_TENANT=true`), all of this is kept apart
+per site. Each owner sees only their own visitors; the operator of the installation
+can read the database and is a processor for all of them. The retention periods are the
+same for every site.
+
 ## Visitor data
 
 | Data | Where | Why | Kept for |
@@ -57,6 +62,10 @@ of the operator.
 | SHA-256 hash of the address used in a sign-in attempt | `login_throttle` | Deleted after a successful sign-in, or within two days |
 
 ## How deletion works
+
+Deleting a site under **Situs** deletes its content, visitors, statistics and accounts at
+once. Uploaded images stay in the object storage, and backups keep the data until they
+expire.
 
 The API deletes expired rows when it starts and every 24 hours after that
 (`backend/internal/retention`). Each run logs `retention_completed` with the

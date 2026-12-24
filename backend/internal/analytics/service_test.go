@@ -11,7 +11,6 @@ import (
 
 type stubRepository struct {
 	inserted        []models.AnalyticsEvent
-	summaries       []time.Time
 	summary         SummaryAggregate
 	providers       []ProviderAggregate
 	daily           []DailyAggregate
@@ -46,11 +45,6 @@ func (s *stubRepository) AggregateDaily(ctx context.Context, filter RangeFilter)
 	return s.daily, nil
 }
 
-func (s *stubRepository) UpsertSummary(ctx context.Context, date time.Time) error {
-	s.summaries = append(s.summaries, date)
-	return nil
-}
-
 func TestRecordChatDisabled(t *testing.T) {
 	repo := &stubRepository{}
 	service := NewService(repo, false)
@@ -63,7 +57,7 @@ func TestRecordChatDisabled(t *testing.T) {
 	}
 }
 
-func TestRecordChatInsertsEventAndSummary(t *testing.T) {
+func TestRecordChatInsertsEvent(t *testing.T) {
 	repo := &stubRepository{}
 	service := NewService(repo, true)
 	chatID := uuid.New()
@@ -91,9 +85,6 @@ func TestRecordChatInsertsEventAndSummary(t *testing.T) {
 	}
 	if inserted.Duration != 250 {
 		t.Fatalf("expected duration stored as milliseconds, got %d", inserted.Duration)
-	}
-	if len(repo.summaries) != 1 {
-		t.Fatalf("expected summary upserted once, got %d", len(repo.summaries))
 	}
 	if inserted.Metadata["session_id"] != chatID.String() {
 		t.Fatalf("expected chat ID to be recorded as session ID")

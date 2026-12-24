@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tanydotai/tanyai/backend/internal/ai"
 	"github.com/tanydotai/tanyai/backend/internal/services/kb"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 	"github.com/tanydotai/tanyai/backend/internal/testdb"
 )
 
@@ -51,25 +52,25 @@ func TestReindexMakesPersonalizationWork(t *testing.T) {
 	models := newStubModels()
 	service := newService(t, models)
 
-	summary, err := service.Summary(t.Context())
+	summary, err := service.Summary(testdb.Context(t))
 	require.NoError(t, err)
 	require.True(t, summary.Enabled)
 	require.True(t, summary.NeedsReindex)
-	result, err := service.Personalize(t.Context(), "Apa gaya bicaramu?")
+	result, err := service.Personalize(testdb.Context(t), "Apa gaya bicaramu?")
 	require.NoError(t, err)
 	require.Empty(t, result.Snippets)
 	require.Zero(t, models.calls, "nothing to compare with, so nothing to pay for")
 
-	count, err := service.Reindex(t.Context(), base)
+	count, err := service.Reindex(testdb.Context(t), base)
 	require.NoError(t, err)
 	require.Equal(t, 2, count)
-	summary, err = service.Summary(t.Context())
+	summary, err = service.Summary(testdb.Context(t))
 	require.NoError(t, err)
 	require.False(t, summary.NeedsReindex)
 	require.EqualValues(t, 2, summary.Count)
 	require.WithinDuration(t, time.Now(), *summary.LastReindexedAt, time.Minute)
 
-	result, err = service.Personalize(t.Context(), "Apa gaya bicaramu?")
+	result, err = service.Personalize(testdb.Context(t), "Apa gaya bicaramu?")
 	require.NoError(t, err)
 	require.True(t, result.Enabled)
 	require.Equal(t, "stub", result.Provider)
@@ -82,11 +83,11 @@ func TestPersonalizeCachesUntilSomethingChanges(t *testing.T) {
 	service := newService(t, models)
 	ask := func(question string) (calls int) {
 		before := models.calls
-		_, err := service.Personalize(t.Context(), question)
+		_, err := service.Personalize(testdb.Context(t), question)
 		require.NoError(t, err)
 		return models.calls - before
 	}
-	_, err := service.Reindex(t.Context(), base)
+	_, err := service.Reindex(testdb.Context(t), base)
 	require.NoError(t, err)
 
 	require.Equal(t, 1, ask("Halo"))
@@ -94,14 +95,14 @@ func TestPersonalizeCachesUntilSomethingChanges(t *testing.T) {
 
 	// Another instance sharing the database notices a reindex.
 	other := NewService(service.repo, models, service.opts)
-	_, err = other.Reindex(t.Context(), base)
+	_, err = other.Reindex(testdb.Context(t), base)
 	require.NoError(t, err)
 	require.Equal(t, 1, ask("Halo"), "the index is new")
 
 	models.name = "two"
 	require.Equal(t, 1, ask("Halo"), "the model is new")
 
-	_, err = service.SetWeight(t.Context(), 0)
+	_, err = service.SetWeight(testdb.Context(t), 0)
 	require.NoError(t, err)
 	require.Zero(t, ask("Pertanyaan baru"), "without weight the result would be ignored")
 }
@@ -109,7 +110,7 @@ func TestPersonalizeCachesUntilSomethingChanges(t *testing.T) {
 func TestCacheIsBounded(t *testing.T) {
 	service := newService(t, newStubModels())
 	for i := range maxCachedQuestions + 10 {
-		service.storeCache(cacheKey(Model{}, time.Time{}, fmt.Sprint(i)), nil)
+		service.storeCache(cacheKey(tenant.Default, Model{}, time.Time{}, fmt.Sprint(i)), nil)
 	}
 	require.LessOrEqual(t, len(service.cache), maxCachedQuestions)
 }
@@ -117,15 +118,15 @@ func TestCacheIsBounded(t *testing.T) {
 func TestSwitchingTheModelNeedsAReindex(t *testing.T) {
 	models := newStubModels()
 	service := newService(t, models)
-	_, err := service.Reindex(t.Context(), base)
+	_, err := service.Reindex(testdb.Context(t), base)
 	require.NoError(t, err)
 
 	models.name = "two"
-	summary, err := service.Summary(t.Context())
+	summary, err := service.Summary(testdb.Context(t))
 	require.NoError(t, err)
 	require.Equal(t, "two", summary.Model)
 	require.True(t, summary.NeedsReindex)
-	result, err := service.Personalize(t.Context(), "Halo")
+	result, err := service.Personalize(testdb.Context(t), "Halo")
 	require.NoError(t, err)
 	require.Empty(t, result.Snippets)
 }
@@ -133,27 +134,27 @@ func TestSwitchingTheModelNeedsAReindex(t *testing.T) {
 func TestFailedReindexKeepsThePreviousOne(t *testing.T) {
 	models := newStubModels()
 	service := newService(t, models)
-	_, err := service.Reindex(t.Context(), base)
+	_, err := service.Reindex(testdb.Context(t), base)
 	require.NoError(t, err)
 
 	models.failAt = models.calls + 2
-	_, err = service.Reindex(t.Context(), base)
+	_, err = service.Reindex(testdb.Context(t), base)
 	require.ErrorContains(t, err, "provider unavailable")
 	models.length = 3
-	_, err = service.Reindex(t.Context(), base)
+	_, err = service.Reindex(testdb.Context(t), base)
 	require.ErrorContains(t, err, "dimension mismatch")
 
-	summary, err := service.Summary(t.Context())
+	summary, err := service.Summary(testdb.Context(t))
 	require.NoError(t, err)
 	require.EqualValues(t, 2, summary.Count)
 }
 
 func TestResetRemovesTheIndex(t *testing.T) {
 	service := newService(t, newStubModels())
-	_, err := service.Reindex(t.Context(), base)
+	_, err := service.Reindex(testdb.Context(t), base)
 	require.NoError(t, err)
-	require.NoError(t, service.Reset(t.Context()))
-	summary, err := service.Summary(t.Context())
+	require.NoError(t, service.Reset(testdb.Context(t)))
+	summary, err := service.Summary(testdb.Context(t))
 	require.NoError(t, err)
 	require.Zero(t, summary.Count)
 	require.Nil(t, summary.LastReindexedAt)
@@ -162,13 +163,13 @@ func TestResetRemovesTheIndex(t *testing.T) {
 
 func TestWithoutAProviderPersonalizationIsOff(t *testing.T) {
 	service := newService(t, &stubModels{err: ErrProviderMissing})
-	summary, err := service.Summary(t.Context())
+	summary, err := service.Summary(testdb.Context(t))
 	require.NoError(t, err)
 	require.False(t, summary.Enabled)
 	require.False(t, summary.NeedsReindex)
-	result, err := service.Personalize(t.Context(), "Halo")
+	result, err := service.Personalize(testdb.Context(t), "Halo")
 	require.NoError(t, err)
 	require.False(t, result.Enabled)
-	_, err = service.Reindex(t.Context(), base)
+	_, err = service.Reindex(testdb.Context(t), base)
 	require.ErrorIs(t, err, ErrProviderMissing)
 }

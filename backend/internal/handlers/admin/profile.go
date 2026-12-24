@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,12 +18,12 @@ import (
 // ProfileHandler handles admin profile endpoints.
 type ProfileHandler struct {
 	repo               repos.ProfileRepository
-	invalidate         func()
+	invalidate         func(context.Context)
 	allowedAvatarHosts []string
 }
 
 // NewProfileHandler constructs a ProfileHandler.
-func NewProfileHandler(repo repos.ProfileRepository, invalidate func(), allowedAvatarHosts ...string) *ProfileHandler {
+func NewProfileHandler(repo repos.ProfileRepository, invalidate func(context.Context), allowedAvatarHosts ...string) *ProfileHandler {
 	if len(allowedAvatarHosts) == 0 {
 		allowedAvatarHosts = configuredAvatarHosts()
 	}
@@ -70,7 +71,7 @@ func (h *ProfileHandler) Put(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	httpapi.RespondData(c, http.StatusOK, dto.NewProfileResponse(profile))

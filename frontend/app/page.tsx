@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { MapPin, MessageCircle } from "lucide-react";
 import { clsx } from "clsx";
 
@@ -17,9 +18,11 @@ import { buildChatIntro } from "@/lib/chat-intro";
 import { initialsFromName } from "@/lib/format";
 import { I18nProvider } from "@/lib/i18n/client";
 import { homePath, LOCALES } from "@/lib/i18n/config";
+import { isApiError } from "@/lib/api-client";
 import { getI18n, getMessages } from "@/lib/i18n/server";
 import { fetchKnowledgeBase, type KnowledgeProfile, type KnowledgeProject } from "@/lib/knowledge";
 import { CARD_SIZE, languageAlternates, OPEN_GRAPH_LOCALES } from "@/lib/seo";
+import { siteOrigin } from "@/lib/site";
 import { serializeJsonLd, structuredData } from "@/lib/structured-data";
 
 const MAX_PROJECTS = 5;
@@ -40,7 +43,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: { canonical: url, languages: languageAlternates() },
+    alternates: { canonical: url, languages: languageAlternates(await siteOrigin()) },
     openGraph: {
       type: "website",
       locale: OPEN_GRAPH_LOCALES[locale],
@@ -56,7 +59,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  const knowledge = await fetchKnowledgeBase();
+  const knowledge = await fetchKnowledgeBase().catch((error: unknown) => {
+    // A domain that points here but belongs to no site of this installation.
+    if (isApiError(error) && error.status === 404) notFound();
+    throw error;
+  });
   const { t, format } = await getI18n();
   const { profile, services } = knowledge;
   const projects = [...knowledge.projects]
@@ -73,7 +80,7 @@ export default async function HomePage() {
     <I18nProvider messages={await getMessages("site", "chat", "errors")}>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData(knowledge)) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData(knowledge, await siteOrigin())) }}
       />
       <a
         href="#main"

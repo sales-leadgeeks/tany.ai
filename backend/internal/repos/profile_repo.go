@@ -2,11 +2,12 @@ package repos
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/tanydotai/tanyai/backend/internal/models"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 // ProfileRepository defines data access behaviour for profile entity.
@@ -24,73 +25,42 @@ type profileRepository struct {
 	db *sqlx.DB
 }
 
-func (r *profileRepository) Get(ctx context.Context) (models.Profile, error) {
-	const query = `SELECT id, name, title, bio, email, phone, location, avatar_url, updated_at FROM profile LIMIT 1`
+// A new site starts with nothing but a name.
+const profileColumns = `id, name, COALESCE(title, '') AS title, COALESCE(bio, '') AS bio, COALESCE(email, '') AS email,
+	COALESCE(phone, '') AS phone, COALESCE(location, '') AS location, COALESCE(avatar_url, '') AS avatar_url, updated_at`
 
-	var profile models.Profile
-	if err := r.db.GetContext(ctx, &profile, query); err != nil {
-		if err == sql.ErrNoRows {
-			return models.Profile{}, ErrNotFound
-		}
-		return models.Profile{}, err
-	}
-	return profile, nil
+func (r *profileRepository) Get(ctx context.Context) (models.Profile, error) {
+	return r.one(ctx, `SELECT `+profileColumns+` FROM profile WHERE tenant_id = $1 ORDER BY updated_at DESC LIMIT 1`, tenant.ID(ctx))
 }
 
-func (r *profileRepository) Upsert(ctx context.Context, profile models.Profile) (models.Profile, error) {
-	if profile.ID == uuid.Nil {
+// Upsert replaces the tenant's profile, or creates it.
+func (r *profileRepository) Upsert(ctx context.Context, p models.Profile) (models.Profile, error) {
+	if p.ID == uuid.Nil {
 		existing, err := r.Get(ctx)
-		if err == nil {
-			profile.ID = existing.ID
-		} else if err != ErrNotFound {
+		switch {
+		case err == nil:
+			p.ID = existing.ID
+		case errors.Is(err, ErrNotFound):
+			p.ID = uuid.New()
+		default:
 			return models.Profile{}, err
 		}
 	}
-
-	if profile.ID == uuid.Nil {
-		const insertQuery = `INSERT INTO profile (name, title, bio, email, phone, location, avatar_url)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, name, title, bio, email, phone, location, avatar_url, updated_at`
-		var created models.Profile
-		if err := r.db.GetContext(ctx, &created, insertQuery,
-			profile.Name,
-			profile.Title,
-			profile.Bio,
-			profile.Email,
-			profile.Phone,
-			profile.Location,
-			profile.AvatarURL,
-		); err != nil {
-			return models.Profile{}, err
-		}
-		return created, nil
-	}
-
-	const upsertQuery = `INSERT INTO profile (id, name, title, bio, email, phone, location, avatar_url)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	// The condition at the end leaves the profile of another tenant alone.
+	return r.one(ctx, `INSERT INTO profile (tenant_id, id, name, title, bio, email, phone, location, avatar_url)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (id) DO UPDATE SET
-    name = EXCLUDED.name,
-    title = EXCLUDED.title,
-    bio = EXCLUDED.bio,
-    email = EXCLUDED.email,
-    phone = EXCLUDED.phone,
-    location = EXCLUDED.location,
-    avatar_url = EXCLUDED.avatar_url,
-    updated_at = NOW()
-RETURNING id, name, title, bio, email, phone, location, avatar_url, updated_at`
+    name = EXCLUDED.name, title = EXCLUDED.title, bio = EXCLUDED.bio, email = EXCLUDED.email,
+    phone = EXCLUDED.phone, location = EXCLUDED.location, avatar_url = EXCLUDED.avatar_url, updated_at = NOW()
+WHERE profile.tenant_id = EXCLUDED.tenant_id
+RETURNING `+profileColumns,
+		tenant.ID(ctx), p.ID, p.Name, p.Title, p.Bio, p.Email, p.Phone, p.Location, p.AvatarURL)
+}
 
-	var updated models.Profile
-	if err := r.db.GetContext(ctx, &updated, upsertQuery,
-		profile.ID,
-		profile.Name,
-		profile.Title,
-		profile.Bio,
-		profile.Email,
-		profile.Phone,
-		profile.Location,
-		profile.AvatarURL,
-	); err != nil {
-		return models.Profile{}, err
+func (r *profileRepository) one(ctx context.Context, query string, args ...any) (models.Profile, error) {
+	var profile models.Profile
+	if err := r.db.GetContext(ctx, &profile, query, args...); err != nil {
+		return models.Profile{}, notFoundOr(err)
 	}
-	return updated, nil
+	return profile, nil
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
 	"github.com/tanydotai/tanyai/backend/internal/models"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -42,8 +43,9 @@ type Aggregator struct {
 	load  func(context.Context) (KnowledgeBase, error)
 	loads singleflight.Group
 
-	mu    sync.Mutex
-	cache *cacheEntry
+	mu sync.Mutex
+	// cache holds one entry per tenant.
+	cache map[uuid.UUID]*cacheEntry
 }
 
 // NewAggregator constructs a new Aggregator. The TTL bounds how long changes stay
@@ -52,15 +54,16 @@ func NewAggregator(db *sqlx.DB, ttl time.Duration) *Aggregator {
 	if ttl <= 0 {
 		ttl = time.Minute
 	}
-	a := &Aggregator{db: db, ttl: ttl}
+	a := &Aggregator{db: db, ttl: ttl, cache: map[uuid.UUID]*cacheEntry{}}
 	a.load = a.query
 	return a
 }
 
-// Get returns the knowledge base, its ETag and whether it came from memory.
+// Get returns the knowledge base of the context's tenant, its ETag and whether it
+// came from memory.
 func (a *Aggregator) Get(ctx context.Context) (KnowledgeBase, string, bool, error) {
 	version, err := a.version(ctx)
-	entry := a.cached()
+	entry := a.cached(tenant.ID(ctx))
 	if err != nil {
 		if entry == nil {
 			return KnowledgeBase{}, "", false, err
@@ -74,7 +77,7 @@ func (a *Aggregator) Get(ctx context.Context) (KnowledgeBase, string, bool, erro
 	}
 
 	// Requests that need the same version share one load.
-	loading := a.loads.DoChan(strconv.FormatInt(version, 10), func() (any, error) {
+	loading := a.loads.DoChan(fmt.Sprintf("%s/%d", tenant.ID(ctx), version), func() (any, error) {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
 		defer cancel()
 		return a.refresh(ctx, version)
@@ -105,33 +108,33 @@ func (a *Aggregator) refresh(ctx context.Context, version int64) (*cacheEntry, e
 	entry := &cacheEntry{data: data, etag: etag, version: version, expires: time.Now().Add(a.ttl)}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.cache == nil || a.cache.version <= version {
-		a.cache = entry
+	owner := tenant.ID(ctx)
+	if newest := a.cache[owner]; newest == nil || newest.version <= version {
+		a.cache[owner] = entry
 	}
 	return entry, nil
 }
 
-func (a *Aggregator) cached() *cacheEntry {
+func (a *Aggregator) cached(owner uuid.UUID) *cacheEntry {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.cache
+	return a.cache[owner]
 }
 
 func (a *Aggregator) version(ctx context.Context) (int64, error) {
 	var version int64
-	err := a.db.GetContext(ctx, &version, `SELECT version FROM knowledge_base_cache_version WHERE id = TRUE`)
+	err := a.db.GetContext(ctx, &version, `SELECT knowledge_version FROM tenants WHERE id = $1`, tenant.ID(ctx))
 	return version, err
 }
 
-// Invalidate announces a change to all API instances. Call it after the change
+// Invalidate announces a change of the tenant's content to all API instances. Call it after the change
 // was committed.
 func (a *Aggregator) Invalidate(ctx context.Context) error {
-	_, err := a.db.ExecContext(ctx, `INSERT INTO knowledge_base_cache_version (id, version) VALUES (TRUE, 1)
-ON CONFLICT (id) DO UPDATE SET version = knowledge_base_cache_version.version + 1, updated_at = NOW()`)
+	_, err := a.db.ExecContext(ctx, `UPDATE tenants SET knowledge_version = knowledge_version + 1, updated_at = NOW() WHERE id = $1`, tenant.ID(ctx))
 	if err != nil {
 		// At least this instance must not go on with the old data.
 		a.mu.Lock()
-		a.cache = nil
+		delete(a.cache, tenant.ID(ctx))
 		a.mu.Unlock()
 	}
 	return err
@@ -175,7 +178,7 @@ func (a *Aggregator) query(ctx context.Context) (KnowledgeBase, error) {
 }
 
 func (a *Aggregator) fetchProfile(ctx context.Context) (Profile, error) {
-	const query = `SELECT id, name, title, bio, email, phone, location, avatar_url, updated_at FROM profile ORDER BY updated_at DESC LIMIT 1`
+	const query = `SELECT id, name, title, bio, email, phone, location, avatar_url, updated_at FROM profile WHERE tenant_id = $1 ORDER BY updated_at DESC LIMIT 1`
 
 	var row struct {
 		ID        uuid.UUID `db:"id"`
@@ -189,7 +192,7 @@ func (a *Aggregator) fetchProfile(ctx context.Context) (Profile, error) {
 		UpdatedAt time.Time `db:"updated_at"`
 	}
 
-	if err := a.db.GetContext(ctx, &row, query); err != nil {
+	if err := a.db.GetContext(ctx, &row, query, tenant.ID(ctx)); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Profile{}, nil
 		}
@@ -209,11 +212,11 @@ func (a *Aggregator) fetchProfile(ctx context.Context) (Profile, error) {
 }
 
 func (a *Aggregator) fetchSkills(ctx context.Context) ([]Skill, error) {
-	const query = `SELECT name FROM skills ORDER BY "order" ASC, name ASC`
+	const query = `SELECT name FROM skills WHERE tenant_id = $1 ORDER BY "order" ASC, name ASC`
 	var rows []struct {
 		Name string `db:"name"`
 	}
-	if err := a.db.SelectContext(ctx, &rows, query); err != nil {
+	if err := a.db.SelectContext(ctx, &rows, query, tenant.ID(ctx)); err != nil {
 		return nil, err
 	}
 
@@ -225,7 +228,7 @@ func (a *Aggregator) fetchSkills(ctx context.Context) ([]Skill, error) {
 }
 
 func (a *Aggregator) fetchServices(ctx context.Context) ([]Service, error) {
-	const query = `SELECT id, name, description, price_min, price_max, currency, duration_label, "order" FROM services WHERE is_active = TRUE ORDER BY "order" ASC, name ASC`
+	const query = `SELECT id, name, description, price_min, price_max, currency, duration_label, "order" FROM services WHERE tenant_id = $1 AND is_active = TRUE ORDER BY "order" ASC, name ASC`
 	var rows []struct {
 		ID            uuid.UUID `db:"id"`
 		Name          string    `db:"name"`
@@ -236,7 +239,7 @@ func (a *Aggregator) fetchServices(ctx context.Context) ([]Service, error) {
 		DurationLabel *string   `db:"duration_label"`
 		Order         int       `db:"order"`
 	}
-	if err := a.db.SelectContext(ctx, &rows, query); err != nil {
+	if err := a.db.SelectContext(ctx, &rows, query, tenant.ID(ctx)); err != nil {
 		return nil, err
 	}
 
@@ -256,7 +259,7 @@ func (a *Aggregator) fetchServices(ctx context.Context) ([]Service, error) {
 }
 
 func (a *Aggregator) fetchProjects(ctx context.Context) ([]Project, error) {
-	const query = `SELECT id, title, description, tech_stack, project_url, category, duration_label, price_label, budget_label, "order", is_featured FROM projects ORDER BY is_featured DESC, "order" ASC, title ASC`
+	const query = `SELECT id, title, description, tech_stack, project_url, category, duration_label, price_label, budget_label, "order", is_featured FROM projects WHERE tenant_id = $1 ORDER BY is_featured DESC, "order" ASC, title ASC`
 	var rows []struct {
 		ID            uuid.UUID      `db:"id"`
 		Title         string         `db:"title"`
@@ -270,7 +273,7 @@ func (a *Aggregator) fetchProjects(ctx context.Context) ([]Project, error) {
 		Order         int            `db:"order"`
 		IsFeatured    bool           `db:"is_featured"`
 	}
-	if err := a.db.SelectContext(ctx, &rows, query); err != nil {
+	if err := a.db.SelectContext(ctx, &rows, query, tenant.ID(ctx)); err != nil {
 		return nil, err
 	}
 
@@ -297,7 +300,7 @@ func (a *Aggregator) fetchExternalItems(ctx context.Context) ([]Service, []Proje
 	const query = `SELECT i.id, i.kind, i.title, i.url, i.summary, i.content, i.metadata, i.published_at, i.updated_at, s.name AS source_name
 FROM external_items i
 JOIN external_sources s ON s.id = i.source_id
-WHERE i.visible = TRUE AND s.enabled = TRUE
+WHERE i.tenant_id = $1 AND i.visible = TRUE AND s.enabled = TRUE
 ORDER BY COALESCE(i.published_at, i.updated_at) DESC`
 
 	var rows []struct {
@@ -313,7 +316,7 @@ ORDER BY COALESCE(i.published_at, i.updated_at) DESC`
 		SourceName  string         `db:"source_name"`
 	}
 
-	if err := a.db.SelectContext(ctx, &rows, query); err != nil {
+	if err := a.db.SelectContext(ctx, &rows, query, tenant.ID(ctx)); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil, nil, nil
 		}

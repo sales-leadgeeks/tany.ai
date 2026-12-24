@@ -97,6 +97,7 @@ func setupSeederMock(t *testing.T, payload seedPayload) (*sqlx.DB, sqlmock.Sqlmo
 		WithArgs(payload.Admin.ID, payload.Admin.Role).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
+	mock.ExpectExec("UPDATE tenants SET knowledge_version").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
 	return sqlx.NewDb(db, "sqlmock"), mock
@@ -167,7 +168,7 @@ func TestKnowledgeBaseMatchesTheSeededDatabase(t *testing.T) {
 	database := testdb.New(t)
 	t.Setenv("ADMIN_BOOTSTRAP_PASSWORD", "a-password-for-this-test")
 	require.NoError(t, Seed(t.Context(), database))
-	stored, _, _, err := kb.NewAggregator(database, time.Minute).Get(t.Context())
+	stored, _, _, err := kb.NewAggregator(database, time.Minute).Get(testdb.Context(t))
 	require.NoError(t, err)
 	direct, err := KnowledgeBase()
 	require.NoError(t, err)

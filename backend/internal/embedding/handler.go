@@ -25,12 +25,12 @@ type JobSubmitter interface {
 type Handler struct {
 	service    *Service
 	knowledge  KnowledgeProvider
-	invalidate func()
+	invalidate func(context.Context)
 	jobs       JobSubmitter
 }
 
 // NewHandler creates a new personalization handler.
-func NewHandler(service *Service, knowledge KnowledgeProvider, invalidate func(), submitter JobSubmitter) *Handler {
+func NewHandler(service *Service, knowledge KnowledgeProvider, invalidate func(context.Context), submitter JobSubmitter) *Handler {
 	return &Handler{service: service, knowledge: knowledge, invalidate: invalidate, jobs: submitter}
 }
 
@@ -55,7 +55,7 @@ func (h *Handler) Reindex(c *gin.Context) {
 		if err != nil {
 			return nil, err
 		}
-		h.invalidate()
+		h.invalidate(ctx)
 		return gin.H{"indexed": count}, nil
 	})
 	jobs.RespondSubmitted(c, job, err)
@@ -67,7 +67,7 @@ func (h *Handler) Reset(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	h.invalidate()
+	h.invalidate(c.Request.Context())
 	httpapi.RespondData(c, http.StatusAccepted, gin.H{"status": "reset"})
 }
 

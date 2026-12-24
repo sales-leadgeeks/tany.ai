@@ -6,6 +6,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"github.com/tanydotai/tanyai/backend/internal/ai"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 // Task says what a call to an AI provider was for.
@@ -88,10 +89,10 @@ func NewUsageStore(db *sqlx.DB) *UsageStore {
 // Record stores one call.
 func (s *UsageStore) Record(ctx context.Context, call Call) error {
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO ai_usage (task, provider, model, status, prompt_tokens, cached_tokens,
+		INSERT INTO ai_usage (tenant_id, task, provider, model, status, prompt_tokens, cached_tokens,
 			completion_tokens, thought_tokens, latency_ms, cost_usd)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-		call.Task, call.Source.Provider, call.Source.Model, call.Status,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		tenant.ID(ctx), call.Task, call.Source.Provider, call.Source.Model, call.Status,
 		call.Usage.PromptTokens, call.Usage.CachedTokens, call.Usage.CompletionTokens, call.Usage.ThoughtTokens,
 		call.Latency.Milliseconds(), call.CostUSD)
 	return err
@@ -107,13 +108,13 @@ const usageColumns = `
 	COALESCE(SUM(cost_usd), 0)::float8 AS cost_usd,
 	COUNT(*) FILTER (WHERE cost_usd IS NULL) AS unpriced
 FROM ai_usage
-WHERE created_at >= $1 AND created_at < $2 AND ($3 = '' OR provider = $3)`
+WHERE created_at >= $1 AND created_at < $2 AND ($3 = '' OR provider = $3) AND tenant_id = $4`
 
 // Summary adds up the calls of a period.
 func (s *UsageStore) Summary(ctx context.Context, filter RangeFilter) (UsageSummary, error) {
 	filter = filter.withDefaults()
 	summary := UsageSummary{RangeStart: filter.Start, RangeEnd: filter.End, Models: []ModelUsage{}, Daily: []DailyUsage{}}
-	args := []any{filter.Start, filter.End, filter.Provider}
+	args := []any{filter.Start, filter.End, filter.Provider, tenant.ID(ctx)}
 	if err := s.db.GetContext(ctx, &summary.Totals, `SELECT `+usageColumns, args...); err != nil {
 		return UsageSummary{}, err
 	}

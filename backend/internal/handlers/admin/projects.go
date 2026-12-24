@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -14,11 +15,11 @@ import (
 // ProjectHandler manages admin project endpoints.
 type ProjectHandler struct {
 	repo       repos.ProjectRepository
-	invalidate func()
+	invalidate func(context.Context)
 }
 
 // NewProjectHandler constructs a ProjectHandler.
-func NewProjectHandler(repo repos.ProjectRepository, invalidate func()) *ProjectHandler {
+func NewProjectHandler(repo repos.ProjectRepository, invalidate func(context.Context)) *ProjectHandler {
 	return &ProjectHandler{repo: repo, invalidate: invalidate}
 }
 
@@ -64,7 +65,7 @@ func (h *ProjectHandler) Create(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	httpapi.RespondData(c, http.StatusCreated, dto.NewProjectResponse(created))
@@ -99,7 +100,7 @@ func (h *ProjectHandler) Update(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	httpapi.RespondData(c, http.StatusOK, dto.NewProjectResponse(updated))
@@ -118,7 +119,7 @@ func (h *ProjectHandler) Delete(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	c.Status(http.StatusNoContent)
@@ -142,7 +143,7 @@ func (h *ProjectHandler) Reorder(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	c.Status(http.StatusNoContent)
@@ -167,7 +168,7 @@ func (h *ProjectHandler) Feature(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	httpapi.RespondData(c, http.StatusOK, dto.NewProjectResponse(project))

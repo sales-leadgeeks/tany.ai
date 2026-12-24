@@ -1,7 +1,6 @@
 package repos_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/google/uuid"
@@ -12,7 +11,7 @@ import (
 )
 
 func TestSessionRepositoryScopesByOwner(t *testing.T) {
-	ctx := context.Background()
+	ctx := testdb.Context(t)
 	repo := repos.NewSessionRepository(testdb.New(t))
 
 	mine, err := repo.Create(ctx, models.ChatSession{Title: "Milik A", OwnerHash: "a"})
@@ -45,7 +44,7 @@ func TestSessionRepositoryScopesByOwner(t *testing.T) {
 }
 
 func TestSessionRepositoryClaimsUnownedSessions(t *testing.T) {
-	ctx := context.Background()
+	ctx := testdb.Context(t)
 	repo := repos.NewSessionRepository(testdb.New(t))
 	id := uuid.New()
 	_, err := repo.Create(ctx, models.ChatSession{ID: id, Title: "Lama"})
@@ -64,7 +63,7 @@ func TestSessionRepositoryClaimsUnownedSessions(t *testing.T) {
 }
 
 func TestSessionRepositoryListsMostRecentFirst(t *testing.T) {
-	ctx := context.Background()
+	ctx := testdb.Context(t)
 	db := testdb.New(t)
 	repo := repos.NewSessionRepository(db)
 	first, err := repo.Create(ctx, models.ChatSession{Title: "Pertama", OwnerHash: "a"})

@@ -9,6 +9,7 @@ export const API_BASE_URL = `http://127.0.0.1:${process.env.MOCK_API_PORT ?? "40
 type MockState = Partial<{
   chatMode: "ok" | "slow" | "fallback" | "limited" | "error";
   analyticsEnabled: boolean;
+  role: "admin" | "tenant_admin";
 }>;
 
 type Fixtures = {
@@ -46,6 +47,9 @@ export const test = base.extend<Fixtures>({
 });
 
 export { expect };
+
+/** The web server of an installation with several sites; see playwright.config.ts. */
+export const SITES_PORT = Number(process.env.PORT ?? 3000) + 1;
 
 export async function login(page: Page): Promise<void> {
   if (!page.url().includes("/login")) {

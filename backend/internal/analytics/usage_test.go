@@ -14,7 +14,7 @@ func TestUsageSummary(t *testing.T) {
 	store := NewUsageStore(db)
 	cost := 0.25
 	record := func(provider string, at time.Time, status CallStatus, cost *float64) {
-		require.NoError(t, store.Record(t.Context(), Call{
+		require.NoError(t, store.Record(testdb.Context(t), Call{
 			Task:    TaskChat,
 			Source:  ai.Source{Provider: provider, Model: provider + "-model"},
 			Status:  status,
@@ -33,7 +33,7 @@ func TestUsageSummary(t *testing.T) {
 	record("gemini", time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), CallOK, &cost)
 
 	december := RangeFilter{Start: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), End: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)}
-	summary, err := store.Summary(t.Context(), december)
+	summary, err := store.Summary(testdb.Context(t), december)
 	require.NoError(t, err)
 	require.Equal(t, UsageTotals{Calls: 4, Failed: 1, PromptTokens: 400, CachedTokens: 160, CompletionTokens: 80, ThoughtTokens: 20, CostUSD: 0.75, Unpriced: 1}, summary.Totals)
 	require.Len(t, summary.Models, 2)
@@ -45,11 +45,11 @@ func TestUsageSummary(t *testing.T) {
 	require.EqualValues(t, 2, summary.Daily[2].Calls)
 
 	december.Provider = "gemini"
-	summary, err = store.Summary(t.Context(), december)
+	summary, err = store.Summary(testdb.Context(t), december)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, summary.Totals.Calls)
 
-	summary, err = store.Summary(t.Context(), RangeFilter{End: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)})
+	summary, err = store.Summary(testdb.Context(t), RangeFilter{End: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)})
 	require.NoError(t, err)
 	require.Zero(t, summary.Totals)
 	require.NotNil(t, summary.Models, "an empty list, not null")

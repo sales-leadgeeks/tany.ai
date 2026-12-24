@@ -122,7 +122,7 @@ func TestAdminSkillsCreateAssignsNextOrder(t *testing.T) {
 }
 
 func setupSkillsRouter(repo repos.SkillRepository) *gin.Engine {
-	handler := admin.NewSkillHandler(repo, func() {})
+	handler := admin.NewSkillHandler(repo, func(context.Context) {})
 	router := gin.New()
 	group := router.Group("/api/admin")
 	skills := group.Group("/skills")

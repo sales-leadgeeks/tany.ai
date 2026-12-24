@@ -18,6 +18,7 @@
   "notAnImage": "File ini bukan gambar yang valid.",
   "imageTooLarge": "Dimensi gambar terlalu besar. Perkecil dulu gambarnya.",
   "fileTooLarge": "Ukuran file terlalu besar.",
+  "firstSite": "Situs pertama tidak bisa dihapus.",
   "field": {
     "required": "Wajib diisi",
     "minCharacters": "Minimal {n} karakter",
@@ -41,6 +42,8 @@
     "imageHost": "Host gambar ini tidak diizinkan. Gunakan tombol Unggah.",
     "notConfigured": "API key penyedia ini belum diisi di server",
     "modelName": "Nama model tidak valid",
-    "temperature": "Isi angka 0–2, atau kosongkan"
+    "temperature": "Isi angka 0–2, atau kosongkan",
+    "taken": "Sudah dipakai",
+    "domain": "Isi dengan nama domain, misalnya example.com"
   }
 }

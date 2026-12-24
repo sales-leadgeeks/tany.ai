@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -13,11 +14,11 @@ import (
 // SkillHandler manages admin skill endpoints.
 type SkillHandler struct {
 	repo       repos.SkillRepository
-	invalidate func()
+	invalidate func(context.Context)
 }
 
 // NewSkillHandler creates a new SkillHandler.
-func NewSkillHandler(repo repos.SkillRepository, invalidate func()) *SkillHandler {
+func NewSkillHandler(repo repos.SkillRepository, invalidate func(context.Context)) *SkillHandler {
 	return &SkillHandler{repo: repo, invalidate: invalidate}
 }
 
@@ -63,7 +64,7 @@ func (h *SkillHandler) Create(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	httpapi.RespondData(c, http.StatusCreated, dto.NewSkillResponse(created))
@@ -102,7 +103,7 @@ func (h *SkillHandler) Update(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	httpapi.RespondData(c, http.StatusOK, dto.NewSkillResponse(updated))
@@ -121,7 +122,7 @@ func (h *SkillHandler) Delete(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	c.Status(http.StatusNoContent)
@@ -145,7 +146,7 @@ func (h *SkillHandler) Reorder(c *gin.Context) {
 	}
 
 	if h.invalidate != nil {
-		h.invalidate()
+		h.invalidate(c.Request.Context())
 	}
 
 	c.Status(http.StatusNoContent)

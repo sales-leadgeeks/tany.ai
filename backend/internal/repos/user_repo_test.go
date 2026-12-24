@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tanydotai/tanyai/backend/internal/models"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 	"github.com/tanydotai/tanyai/backend/internal/testdb"
 )
 
@@ -63,7 +64,7 @@ func TestUserRepositoryLookup(t *testing.T) {
 	require.ErrorIs(t, err, repos.ErrNotFound)
 	_, _, err = f.repo.GetByID(ctx, uuid.New())
 	require.ErrorIs(t, err, repos.ErrNotFound)
-	_, err = f.repo.SessionVersion(ctx, uuid.New())
+	_, err = f.repo.SessionState(ctx, uuid.New())
 	require.ErrorIs(t, err, repos.ErrNotFound)
 }
 
@@ -128,9 +129,10 @@ func TestEndAllSessionsAndChangePassword(t *testing.T) {
 	ctx := context.Background()
 	f := newUserFixture(t)
 	version := func() int {
-		v, err := f.repo.SessionVersion(ctx, f.user)
+		state, err := f.repo.SessionState(ctx, f.user)
 		require.NoError(t, err)
-		return v
+		require.Equal(t, tenant.Default, state.TenantID)
+		return state.Version
 	}
 
 	f.signIn("a1")

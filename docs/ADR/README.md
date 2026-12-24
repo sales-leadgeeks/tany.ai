@@ -24,6 +24,7 @@ reversible choices go in [`../DECISIONS.md`](../DECISIONS.md).
 | [016](016-embedding-dimensions.md) | Interchangeable Embedding Models in a Fixed 1536 Dimensions | Accepted |
 | [017](017-internationalization.md) | Two Languages with Typed Message Files | Accepted |
 | [018](018-api-versioning.md) | API Versioning and Deprecation | Accepted |
+| [019](019-multi-tenancy.md) | Several Owners in One Installation | Accepted |
 
 ## Template
 

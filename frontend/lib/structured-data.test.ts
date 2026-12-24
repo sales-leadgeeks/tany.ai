@@ -12,7 +12,7 @@ describe("structured data", () => {
         { id: "2", name: "Konsultasi", order: 1 },
       ],
       projects: [],
-    });
+    }, "https://example.com");
     const [person, business] = data["@graph"];
     expect(person).toMatchObject({ "@type": "Person", name: "Tanya", jobTitle: "Konsultan", knowsAbout: ["Go"] });
     expect(business).toMatchObject({

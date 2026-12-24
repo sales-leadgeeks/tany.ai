@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/tanydotai/tanyai/backend/internal/models"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 // SessionRepository defines data access for chat sessions.
@@ -42,17 +43,17 @@ func (r *sessionRepository) Create(ctx context.Context, session models.ChatSessi
 	if session.ID == uuid.Nil {
 		session.ID = uuid.New()
 	}
-	const query = `INSERT INTO chat_sessions (id, title, owner_hash)
-		VALUES ($1, $2, $3)
+	const query = `INSERT INTO chat_sessions (tenant_id, id, title, owner_hash)
+		VALUES ($1, $2, $3, $4)
 		RETURNING ` + sessionColumns
-	return r.get(ctx, query, session.ID, session.Title, session.OwnerHash)
+	return r.get(ctx, query, tenant.ID(ctx), session.ID, session.Title, session.OwnerHash)
 }
 
 func (r *sessionRepository) Open(ctx context.Context, id uuid.UUID, owner string) (models.ChatSession, error) {
 	const query = `UPDATE chat_sessions SET owner_hash = $2
-		WHERE id = $1 AND owner_hash IN ('', $2)
+		WHERE id = $1 AND tenant_id = $3 AND owner_hash IN ('', $2)
 		RETURNING ` + sessionColumns
-	return r.get(ctx, query, id, owner)
+	return r.get(ctx, query, id, owner, tenant.ID(ctx))
 }
 
 func (r *sessionRepository) ListByOwner(ctx context.Context, owner string, limit int) ([]models.ChatSession, error) {
@@ -61,9 +62,9 @@ func (r *sessionRepository) ListByOwner(ctx context.Context, owner string, limit
 		return sessions, nil
 	}
 	const query = `SELECT ` + sessionColumns + `
-		FROM chat_sessions WHERE owner_hash = $1 AND owner_hash <> ''
-		ORDER BY updated_at DESC LIMIT $2`
-	if err := r.db.SelectContext(ctx, &sessions, query, owner, limit); err != nil {
+		FROM chat_sessions WHERE tenant_id = $1 AND owner_hash = $2 AND owner_hash <> ''
+		ORDER BY updated_at DESC LIMIT $3`
+	if err := r.db.SelectContext(ctx, &sessions, query, tenant.ID(ctx), owner, limit); err != nil {
 		return nil, err
 	}
 	return sessions, nil
@@ -71,17 +72,17 @@ func (r *sessionRepository) ListByOwner(ctx context.Context, owner string, limit
 
 func (r *sessionRepository) UpdateTitle(ctx context.Context, id uuid.UUID, owner, title string) (models.ChatSession, error) {
 	const query = `UPDATE chat_sessions SET title = $3, owner_hash = $2
-		WHERE id = $1 AND owner_hash IN ('', $2)
+		WHERE id = $1 AND tenant_id = $4 AND owner_hash IN ('', $2)
 		RETURNING ` + sessionColumns
-	return r.get(ctx, query, id, owner, title)
+	return r.get(ctx, query, id, owner, title, tenant.ID(ctx))
 }
 
 func (r *sessionRepository) Delete(ctx context.Context, id uuid.UUID, owner string) error {
-	return execOne(ctx, r.db, `DELETE FROM chat_sessions WHERE id = $1 AND owner_hash IN ('', $2)`, id, owner)
+	return execOne(ctx, r.db, `DELETE FROM chat_sessions WHERE id = $1 AND tenant_id = $3 AND owner_hash IN ('', $2)`, id, owner, tenant.ID(ctx))
 }
 
 func (r *sessionRepository) Touch(ctx context.Context, id uuid.UUID) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE chat_sessions SET updated_at = NOW() WHERE id = $1`, id)
+	_, err := r.db.ExecContext(ctx, `UPDATE chat_sessions SET updated_at = NOW() WHERE id = $1 AND tenant_id = $2`, id, tenant.ID(ctx))
 	return err
 }
 

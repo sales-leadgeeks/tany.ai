@@ -44,6 +44,7 @@ func newVisitorsEngine(t *testing.T) (*gin.Engine, *sqlx.DB) {
 	}
 	handler := NewVisitorsHandler(repos.NewLeadRepository(db), repos.NewConversationRepository(db))
 	engine := gin.New()
+	engine.Use(testdb.Tenant())
 	engine.GET("/leads", handler.ListLeads)
 	engine.GET("/leads/export", handler.ExportLeads)
 	engine.DELETE("/leads/:id", handler.DeleteLead)

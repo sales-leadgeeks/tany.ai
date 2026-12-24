@@ -28,6 +28,7 @@ x-api: &api
     POSTGRES_URL: postgres://${POSTGRES_USER:-tanyai}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/${POSTGRES_DB:-tanyai}?sslmode=disable
     JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env}
     FRONTEND_ORIGIN: ${SITE_ORIGINS:-https://${SITE_DOMAIN:?set SITE_DOMAIN in deploy/.env}}
+    MULTI_TENANT: ${MULTI_TENANT:-}
     # Caddy is the only way in, and it tells the API who is calling.
     TRUSTED_PROXIES: private
     # Allows more than one instance: `up -d --scale api=2`.
@@ -81,6 +82,7 @@ services:
     tmpfs: ["/app/.next/cache:uid=65532,gid=65532,size=256m"]
     environment:
       API_INTERNAL_URL: http://api:8080
+      MULTI_TENANT: ${MULTI_TENANT:-}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env}
     mem_limit: ${WEB_MEMORY:-768m}
     networks: [public]

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/tanydotai/tanyai/backend/internal/models"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 )
 
 // ExternalItemWithSource couples an external item with its source metadata.
@@ -56,8 +57,9 @@ func (r *externalItemRepository) Upsert(ctx context.Context, items []models.Exte
 		_ = tx.Rollback()
 	}()
 
-	const query = `INSERT INTO external_items (source_id, kind, title, url, summary, content, metadata, published_at, hash, visible)
-VALUES (:source_id, :kind, :title, :url, :summary, :content, :metadata, :published_at, :hash, :visible)
+	// Reading the source with its tenant keeps an item from joining somebody else's.
+	const query = `INSERT INTO external_items (tenant_id, source_id, kind, title, url, summary, content, metadata, published_at, hash, visible)
+SELECT s.tenant_id, s.id, $3, $4, $5, $6, $7, $8, $9, $10, $11 FROM external_sources s WHERE s.id = $1 AND s.tenant_id = $2
 ON CONFLICT (source_id, LOWER(url)) DO UPDATE SET
     title = EXCLUDED.title,
     hash = EXCLUDED.hash,
@@ -71,7 +73,8 @@ ON CONFLICT (source_id, LOWER(url)) DO UPDATE SET
 		if item.Metadata == nil {
 			item.Metadata = models.JSONB{}
 		}
-		if _, err := tx.NamedExecContext(ctx, query, item); err != nil {
+		if err := execOne(ctx, tx, query, item.SourceID, tenant.ID(ctx), item.Kind, item.Title, item.URL, item.Summary, item.Content,
+			item.Metadata, item.PublishedAt, item.Hash, item.Visible); err != nil {
 			return err
 		}
 	}
@@ -86,10 +89,11 @@ func (r *externalItemRepository) List(ctx context.Context, params ExternalItemLi
 	builder := strings.Builder{}
 	builder.WriteString(`SELECT i.id, i.source_id, i.kind, i.title, i.url, i.summary, i.content, i.metadata, i.published_at, i.hash, i.visible, i.created_at, i.updated_at, s.name AS source_name, s.base_url AS source_base_url
 FROM external_items i
-JOIN external_sources s ON s.id = i.source_id`)
+JOIN external_sources s ON s.id = i.source_id
+WHERE i.tenant_id = $1`)
 
-	var where []string
-	args := make([]any, 0, 5)
+	var where []string // besides the tenant
+	args := []any{tenant.ID(ctx)}
 
 	if params.SourceID != nil {
 		where = append(where, fmt.Sprintf("i.source_id = $%d", len(args)+1))
@@ -108,10 +112,11 @@ JOIN external_sources s ON s.id = i.source_id`)
 		args = append(args, containsPattern(params.Search))
 	}
 
-	if len(where) > 0 {
-		builder.WriteString(" WHERE ")
-		builder.WriteString(strings.Join(where, " AND "))
+	filter := ""
+	for _, condition := range where {
+		filter += " AND " + condition
 	}
+	builder.WriteString(filter)
 
 	sortParams := params
 	if sortParams.SortField == "" && sortParams.SortDir == "" {
@@ -139,15 +144,8 @@ JOIN external_sources s ON s.id = i.source_id`)
 		return nil, 0, err
 	}
 
-	countBuilder := strings.Builder{}
-	countBuilder.WriteString("SELECT COUNT(*) FROM external_items i")
-	if len(where) > 0 {
-		countBuilder.WriteString(" WHERE ")
-		countBuilder.WriteString(strings.Join(where, " AND "))
-	}
-	countQuery := countBuilder.String()
 	var total int64
-	if err := r.db.GetContext(ctx, &total, countQuery, filterArgs...); err != nil {
+	if err := r.db.GetContext(ctx, &total, "SELECT COUNT(*) FROM external_items i WHERE i.tenant_id = $1"+filter, filterArgs...); err != nil {
 		return nil, 0, err
 	}
 
@@ -155,9 +153,9 @@ JOIN external_sources s ON s.id = i.source_id`)
 }
 
 func (r *externalItemRepository) SetVisibility(ctx context.Context, id uuid.UUID, visible bool) (ExternalItemWithSource, error) {
-	const query = `UPDATE external_items SET visible = $2, updated_at = NOW() WHERE id = $1 RETURNING id, source_id, kind, title, url, summary, content, metadata, published_at, hash, visible, created_at, updated_at, (SELECT name FROM external_sources WHERE id = external_items.source_id) AS source_name, (SELECT base_url FROM external_sources WHERE id = external_items.source_id) AS source_base_url`
+	const query = `UPDATE external_items SET visible = $3, updated_at = NOW() WHERE id = $1 AND tenant_id = $2 RETURNING id, source_id, kind, title, url, summary, content, metadata, published_at, hash, visible, created_at, updated_at, (SELECT name FROM external_sources WHERE id = external_items.source_id) AS source_name, (SELECT base_url FROM external_sources WHERE id = external_items.source_id) AS source_base_url`
 	var item ExternalItemWithSource
-	if err := r.db.GetContext(ctx, &item, query, id, visible); err != nil {
+	if err := r.db.GetContext(ctx, &item, query, id, tenant.ID(ctx), visible); err != nil {
 		if err == sql.ErrNoRows {
 			return ExternalItemWithSource{}, ErrNotFound
 		}
