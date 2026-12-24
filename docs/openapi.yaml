@@ -2834,8 +2834,11 @@ components:
           type: integer
     AnalyticsSummary:
       type: object
-      required: [rangeStart, rangeEnd, totalChats, avgResponseTime, successRate, uniqueUsers, uniqueSessions, conversions, providerBreakdown, daily]
+      required: [enabled, rangeStart, rangeEnd, totalChats, avgResponseTime, successRate, uniqueUsers, uniqueSessions, conversions, providerBreakdown, daily]
       properties:
+        enabled:
+          type: boolean
+          description: False when the server does not record events (ENABLE_ANALYTICS), so zeros mean "not measured".
         rangeStart:
           type: string
           format: date-time

@@ -140,6 +140,15 @@ func TestSummaryUsesRepositoryAggregates(t *testing.T) {
 	if len(summary.Daily) != 1 {
 		t.Fatalf("expected daily data to propagate")
 	}
+	if !summary.Enabled {
+		t.Fatalf("expected the summary to say that events are recorded")
+	}
+
+	// Past data stays readable while recording is off, and the client is told.
+	summary, err = NewService(repo, false).Summary(context.Background(), RangeFilter{})
+	if err != nil || summary.Enabled || summary.TotalChats != 10 {
+		t.Fatalf("disabled summary = %+v, %v", summary, err)
+	}
 }
 
 func TestEventsEnforcesLimit(t *testing.T) {

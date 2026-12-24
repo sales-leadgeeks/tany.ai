@@ -42,6 +42,9 @@ type RecordEventInput struct {
 
 // SummaryRange captures aggregated metrics for dashboards.
 type SummaryRange struct {
+	// Enabled is false when events are not being recorded (ENABLE_ANALYTICS), so
+	// a client can tell "no visitors" from "not measuring".
+	Enabled           bool                        `json:"enabled"`
 	RangeStart        time.Time                   `json:"rangeStart"`
 	RangeEnd          time.Time                   `json:"rangeEnd"`
 	TotalChats        int                         `json:"totalChats"`
@@ -196,6 +199,7 @@ func (s *Service) Summary(ctx context.Context, filter RangeFilter) (SummaryRange
 	}
 
 	return SummaryRange{
+		Enabled:           s.enabled,
 		RangeStart:        filter.Start,
 		RangeEnd:          filter.End,
 		TotalChats:        summary.TotalChats,
