@@ -63,21 +63,21 @@ See the first unchecked item.
 
 ## Phase 3: Security and reliability
 
-- [ ] P3-01: ASVS L2-style review recorded in `docs/SECURITY-REVIEW.md`; findings fixed.
+- [x] P3-01: ASVS L2-style review recorded in `docs/SECURITY-REVIEW.md`; findings fixed.
 - [x] P3-02: Refresh-token rotation with reuse detection.
 - [x] P3-03: Logout everywhere.
 - [x] P3-04: Admin password change with current-password confirmation.
 - [x] P3-05: Login brute-force protection (lockout or backoff per account).
 - [x] P3-06: Every backend handler validates its input.
 - [x] P3-07: Uploads enforce type and size by sniffing content; SVG off unless sanitized.
-- [ ] P3-08: API security headers and strict CORS from config.
-- [ ] P3-09: `govulncheck` and `npm audit` clean and enforced as gates.
-- [ ] P3-10: Chat abuse protection — per-session and per-client limits without raw IPs, input and context caps.
-- [ ] P3-11: Context timeouts everywhere; graceful shutdown drains SSE streams and jobs.
-- [ ] P3-12: Idempotent jobs that survive a restart of the job manager.
+- [x] P3-08: API security headers and strict CORS from config.
+- [x] P3-09: `govulncheck` and `npm audit` clean and enforced as gates.
+- [x] P3-10: Chat abuse protection — per-session and per-client limits without raw IPs, input and context caps.
+- [x] P3-11: Context timeouts everywhere; graceful shutdown drains SSE streams and jobs.
+- [x] P3-12: Idempotent jobs that survive a restart of the job manager.
 - [x] P3-13: Data retention job for chat history and analytics, configurable and documented.
 - [x] P3-14 **(found)**: Chat sessions have a real per-visitor owner; list, read, rename and delete are scoped to it.
-- [ ] P3-15: Production CSP — strict on every page, no `unsafe-inline` scripts on login.
+- [x] P3-15: Production CSP — strict on every page, no `unsafe-inline` scripts on login.
 
 ## Phase 4: AI platform
 
@@ -112,8 +112,8 @@ See the first unchecked item.
 
 ## Phase 7: Scale
 
-- [ ] P7-01: Jobs coordinated by Postgres advisory locks; no job runs twice across replicas. ADR.
-- [ ] P7-02: Distributed rate limiting with an in-memory fallback.
+- [x] P7-01: Jobs coordinated by Postgres advisory locks; no job runs twice across replicas. ADR.
+- [x] P7-02: Distributed rate limiting with an in-memory fallback.
 - [ ] P7-03: Stateless backend verified; horizontal scaling documented.
 - [ ] P7-04: CDN-friendly caching — `Cache-Control`, ETags, immutable assets.
 - [ ] P7-05: API versioning policy with deprecation headers. ADR.
@@ -184,3 +184,12 @@ One line per completed item: date, commit, how it was verified.
 - 2026-12-24 P3-05 (514b7cd): integration tests for lock, back-off, cap, reset and 40 parallel attempts
 - 2026-12-24 P3-06 (9ba992a): table tests for the binder; integration tests for every content endpoint
 - 2026-12-24 P3-07 (8690eaa): unit tests with disguised, truncated and oversized images and 14 SVG attacks
+- 2026-12-24 P3-01 (ee40f59): docs/SECURITY-REVIEW.md with 20 fixed findings, each with its test, and the open points
+- 2026-12-24 P3-08 (029b52a): cors, security header and configuration tests
+- 2026-12-24 P3-09 (029b52a): govulncheck and npm audit run in CI and verify.sh; both clean
+- 2026-12-24 P3-10 (029b52a): limiter tests on both stores, trusted-proxy tests, visitor limit and parallel answers
+- 2026-12-24 P3-11 (7715695): tests stop a real server during a stream and a job; provider timeout test
+- 2026-12-24 P3-12 (7715695): tests with several instances on one database, crash, panic and cancellation
+- 2026-12-24 P3-15 (ee40f59): e2e: nonce and strict-dynamic on the login page, no unsafe source; every e2e page fails on CSP errors
+- 2026-12-24 P7-01 (7715695): same tests; ADR-014
+- 2026-12-24 P7-02 (029b52a): limiter tests on PostgreSQL with 50 parallel requests; ADR-011
