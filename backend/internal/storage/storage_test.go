@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tanydotai/tanyai/backend/internal/config"
 )
@@ -130,5 +131,50 @@ func TestNewRejectsIncompleteConfig(t *testing.T) {
 		if _, err := New(cfg); err == nil {
 			t.Fatalf("expected %q config to be rejected", cfg.Driver)
 		}
+	}
+}
+
+func TestStorageCheck(t *testing.T) {
+	const denied = `<Error><Code>AccessDenied</Code></Error>`
+	const wrongKey = `<Error><Code>InvalidAccessKeyId</Code></Error>`
+	const list = `<ListBucketResult><Name>assets</Name></ListBucketResult>`
+	for _, tc := range []struct {
+		name, driver, body string
+		status             int
+		ok                 bool
+	}{
+		{"s3 works", "s3", list, http.StatusOK, true},
+		{"s3 may only upload", "s3", denied, http.StatusForbidden, true},
+		{"s3 key is wrong", "s3", wrongKey, http.StatusForbidden, false},
+		{"s3 is down", "s3", "", http.StatusServiceUnavailable, false},
+		{"supabase works", "supabase", `{"id":"assets"}`, http.StatusOK, true},
+		{"supabase bucket is missing", "supabase", `{}`, http.StatusNotFound, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var path string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				path = r.Method + " " + r.URL.Path
+				w.Header().Set("Content-Type", "application/xml")
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+			store, err := New(config.StorageConfig{
+				Driver:   config.StorageDriver(tc.driver),
+				S3:       config.S3Config{Region: "ap-southeast-1", Bucket: "assets", AccessKeyID: "test", SecretAccessKey: "test", Endpoint: server.URL},
+				Supabase: config.SupabaseConfig{URL: server.URL, Bucket: "assets", ServiceRole: "service-role"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			if err := store.Check(ctx); (err == nil) != tc.ok {
+				t.Fatalf("check returned %v", err)
+			}
+			if want := map[string]string{"s3": "GET /assets", "supabase": "GET /storage/v1/bucket/assets"}[tc.driver]; strings.TrimSuffix(path, "/") != want {
+				t.Fatalf("asked %q, want %q", path, want)
+			}
+		})
 	}
 }

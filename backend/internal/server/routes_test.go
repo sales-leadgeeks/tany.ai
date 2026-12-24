@@ -23,7 +23,7 @@ func testConfig(t *testing.T) config.Config {
 	t.Setenv("POSTGRES_URL", "postgres://unused/unused")
 	t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
 	t.Setenv("STORAGE_DRIVER", "supabase")
-	t.Setenv("SUPABASE_URL", "https://project.supabase.co")
+	t.Setenv("SUPABASE_URL", "http://127.0.0.1:1") // the health check must not reach a real service
 	t.Setenv("SUPABASE_BUCKET", "assets")
 	t.Setenv("SUPABASE_SERVICE_ROLE", "role")
 	cfg, err := config.Load()

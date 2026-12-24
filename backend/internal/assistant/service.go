@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/analytics"
 	"github.com/tanydotai/tanyai/backend/internal/config"
 	"github.com/tanydotai/tanyai/backend/internal/embedding"
+	"github.com/tanydotai/tanyai/backend/internal/health"
 	"github.com/tanydotai/tanyai/backend/internal/metrics"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
 	"github.com/tanydotai/tanyai/backend/internal/tracing"
@@ -157,6 +159,26 @@ func (s *Service) EmbeddingModel(ctx context.Context) (embedding.Model, error) {
 		return embedded.Vector, err
 	}
 	return result, nil
+}
+
+// Check asks the selected provider whether it accepts the key and the model. It
+// is free of charge.
+func (s *Service) Check(ctx context.Context) error {
+	settings, _, err := s.load(ctx)
+	if err != nil {
+		return err
+	}
+	name := settings.Chat.Provider
+	if name == ai.ProviderMock {
+		return nil
+	}
+	if provider := s.cfg.Providers[name]; !provider.Configured {
+		return fmt.Errorf("%s is not set", provider.Setting)
+	}
+	if client, ok := Candidate(s.cfg, name, settings.Chat.Model).Provider.(*ai.Client); ok {
+		return client.Check(ctx)
+	}
+	return health.ErrUnknown
 }
 
 // Test asks one model a question, without fallbacks.

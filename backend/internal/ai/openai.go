@@ -1,6 +1,9 @@
 package ai
 
-import "net/http"
+import (
+	"net/http"
+	"net/url"
+)
 
 const defaultOpenAIURL = "https://api.openai.com/v1"
 
@@ -83,6 +86,10 @@ type openAIEvent struct {
 			TotalTokens int `json:"total_tokens"`
 		} `json:"usage"`
 	} `json:"response"`
+}
+
+func (w openAIWire) check() (string, string, any) {
+	return http.MethodGet, "/models/" + url.PathEscape(w.model), nil
 }
 
 func (w openAIWire) read(data []byte, a *answer) (string, error) {

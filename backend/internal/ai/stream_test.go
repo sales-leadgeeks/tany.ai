@@ -464,3 +464,33 @@ func TestCollectReportsACancelledStream(t *testing.T) {
 	_, err := ai.Collect(ctx, chunks)
 	require.True(t, errors.Is(err, context.Canceled))
 }
+
+func TestCheckCostsNothing(t *testing.T) {
+	want := map[string]string{
+		ai.ProviderGemini:    "GET /v1beta/models/some-model",
+		ai.ProviderOpenAI:    "GET /models/some-model",
+		ai.ProviderAnthropic: "GET /v1/models/some-model",
+		ai.ProviderOllama:    `POST /api/show {"model":"some-model"}`,
+	}
+	for _, d := range dialects {
+		t.Run(d.name, func(t *testing.T) {
+			status := http.StatusOK
+			var asked string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				asked = strings.TrimSpace(r.Method + " " + r.URL.Path + " " + string(body))
+				require.Equal(t, d.key[1], r.Header.Get(d.key[0]))
+				w.WriteHeader(status)
+			}))
+			defer server.Close()
+			client := d.open(ai.Options{Key: "secret", Model: "some-model", BaseURL: server.URL})
+			require.NoError(t, client.Check(t.Context()))
+			require.Equal(t, want[d.name], asked)
+
+			status = http.StatusUnauthorized
+			var refused *ai.APIError
+			require.ErrorAs(t, client.Check(t.Context()), &refused)
+			require.Equal(t, http.StatusUnauthorized, refused.Status)
+		})
+	}
+}

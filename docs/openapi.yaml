@@ -76,7 +76,11 @@ paths:
       tags: [Health]
       operationId: getReadiness
       summary: Check API readiness
-      description: Readiness requires a successful bounded PostgreSQL ping.
+      description: |
+        Only the database decides, with a ping that is reused for one second. Storage and
+        the selected AI provider are checked in the background every few minutes; when
+        one of them fails the status is `degraded` and the response stays 200, because the
+        API still answers and no other instance could do better.
       responses:
         '200':
           description: API is ready to serve requests.
@@ -2429,13 +2433,25 @@ components:
           enum: [ok]
     ReadinessResponse:
       type: object
-      required: [status, database]
+      required: [status, database, storage, ai]
       properties:
         status:
           type: string
-          enum: [ok]
+          enum: [ok, degraded]
         database:
           $ref: '#/components/schemas/HealthDatabase'
+        storage:
+          $ref: '#/components/schemas/HealthDependency'
+        ai:
+          $ref: '#/components/schemas/HealthDependency'
+    HealthDependency:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, error, unknown]
+          description: '`unknown` until the first check has finished, and for providers without a free check.'
     ChatRequest:
       type: object
       required: [question]

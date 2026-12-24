@@ -3,6 +3,7 @@ package storage
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 	"github.com/tanydotai/tanyai/backend/internal/config"
 )
 
@@ -75,6 +77,21 @@ func (s *S3Storage) Put(ctx context.Context, key string, content []byte, content
 	}
 
 	return s.publicURL(key), nil
+}
+
+// Check implements ObjectStorage. It lists instead of asking for the bucket's
+// existence, because only this answer says why a request was refused: an account
+// that may only upload is fine, a wrong key is not.
+func (s *S3Storage) Check(ctx context.Context) error {
+	_, err := s.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: aws.String(s.bucket), MaxKeys: aws.Int32(1)})
+	var refused smithy.APIError
+	if errors.As(err, &refused) && refused.ErrorCode() == "AccessDenied" {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("storage: s3 check failed: %w", err)
+	}
+	return nil
 }
 
 func (s *S3Storage) publicURL(key string) string {

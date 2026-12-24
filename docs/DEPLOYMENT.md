@@ -65,7 +65,7 @@ Image dibangun dari `backend/Dockerfile`, atau binary dengan
 | Probe | Arti | Pakai untuk |
 | --- | --- | --- |
 | `GET /livez` | Proses hidup; tidak menyentuh database | Restart otomatis |
-| `GET /readyz` | Database bisa dijangkau; `503` kalau belum | Menerima traffic |
+| `GET /readyz` | `503` kalau database tidak bisa dijangkau. `degraded` (tetap `200`) kalau storage atau penyedia AI bermasalah | Menerima traffic |
 | `GET /healthz` | Gabungan, untuk kompatibilitas | Pemeriksaan manual |
 
 **Alamat klien.** Rate limit berlaku per alamat klien. API hanya mempercayai
@@ -206,6 +206,7 @@ scrape_configs:
 | `tanyai_chats_in_progress` | Jawaban yang sedang dibuat di instance ini |
 | `tanyai_ai_calls_total`, `tanyai_ai_call_duration_seconds` | Panggilan ke penyedia AI |
 | `tanyai_ai_tokens_total`, `tanyai_ai_cost_usd_total` | Token dan perkiraan biaya per model |
+| `tanyai_dependency_up` | `0` kalau pemeriksaan terakhir ke `storage` atau `ai` gagal |
 | `tanyai_job_duration_seconds`, `tanyai_job_last_success_timestamp_seconds` | Job sinkronisasi, reindex, dan retensi |
 | `go_sql_*`, `go_*`, `process_*` | Koneksi database, runtime, dan proses |
 

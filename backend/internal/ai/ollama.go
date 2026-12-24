@@ -93,6 +93,10 @@ type ollamaEvent struct {
 	Error           string `json:"error"`
 }
 
+func (w ollamaWire) check() (string, string, any) {
+	return http.MethodPost, "/api/show", map[string]string{"model": w.model}
+}
+
 func (w ollamaWire) read(data []byte, a *answer) (string, error) {
 	var event ollamaEvent
 	if err := decode(data, &event); err != nil {

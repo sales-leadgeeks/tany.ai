@@ -42,6 +42,8 @@ tagged.
 
 - Prometheus metrics at `/metrics` when `METRICS_TOKEN` is set, and OpenTelemetry
   traces when an OTLP endpoint is configured.
+- `/readyz` also reports storage and the selected AI provider, checked in the
+  background without cost.
 - One request ID connects the log lines of the web server, the API and its jobs.
 
 ### Changed

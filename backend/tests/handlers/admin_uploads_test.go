@@ -36,6 +36,8 @@ type storageStub struct {
 	lastObject []byte
 }
 
+func (s *storageStub) Check(context.Context) error { return s.err }
+
 func (s *storageStub) Put(_ context.Context, key string, content []byte, contentType string) (string, error) {
 	s.lastKey = key
 	s.lastType = contentType

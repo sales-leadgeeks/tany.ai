@@ -2,6 +2,7 @@ package ai
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -111,6 +112,10 @@ type anthropicEvent struct {
 	Error struct {
 		Message string `json:"message"`
 	} `json:"error"`
+}
+
+func (w anthropicWire) check() (string, string, any) {
+	return http.MethodGet, "/v1/models/" + url.PathEscape(w.model), nil
 }
 
 func (w anthropicWire) read(data []byte, a *answer) (string, error) {

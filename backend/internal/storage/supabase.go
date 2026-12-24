@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -64,6 +65,24 @@ func (s *SupabaseStorage) Put(ctx context.Context, key string, content []byte, c
 	}
 
 	return s.publicURL(key), nil
+}
+
+// Check implements ObjectStorage.
+func (s *SupabaseStorage) Check(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+"/storage/v1/bucket/"+url.PathEscape(s.bucket), nil)
+	if err != nil {
+		return fmt.Errorf("storage: build supabase request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+s.serviceKey)
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("storage: supabase check failed: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("storage: supabase check failed with status %d", resp.StatusCode)
+	}
+	return nil
 }
 
 func (s *SupabaseStorage) buildObjectURL(key string) string {

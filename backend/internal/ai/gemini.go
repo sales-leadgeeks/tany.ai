@@ -102,6 +102,10 @@ type geminiEvent struct {
 }
 
 // read does not stop at the finish reason: the final token counts can follow it.
+func (w geminiWire) check() (string, string, any) {
+	return http.MethodGet, "/v1beta/models/" + url.PathEscape(w.model), nil
+}
+
 func (w geminiWire) read(data []byte, a *answer) (string, error) {
 	var event geminiEvent
 	if err := decode(data, &event); err != nil {

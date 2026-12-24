@@ -96,6 +96,20 @@ func newFixture(t *testing.T, change func(*config.Config)) *fixture {
 	return f
 }
 
+func TestCheckAsksTheSelectedProvider(t *testing.T) {
+	f := newFixture(t, nil)
+	require.NoError(t, f.service.Check(t.Context()))
+	require.Equal(t, []string{"openai"}, f.cloud.asked)
+	f.cloud.failing["openai"] = true
+	require.ErrorContains(t, f.service.Check(t.Context()), "429")
+
+	missing := newFixture(t, func(cfg *config.Config) { cfg.AI.ChatProvider = ai.ProviderGemini })
+	require.EqualError(t, missing.service.Check(t.Context()), "GOOGLE_GENAI_API_KEY is not set")
+	mock := newFixture(t, func(cfg *config.Config) { cfg.AI.ChatProvider = ai.ProviderMock })
+	require.NoError(t, mock.service.Check(t.Context()))
+	require.Empty(t, mock.cloud.asked)
+}
+
 func (f *fixture) call(t *testing.T, method, path, body string) (int, string) {
 	t.Helper()
 	request := httptest.NewRequest(method, path, strings.NewReader(body))

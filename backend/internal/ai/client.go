@@ -62,6 +62,9 @@ func (e *APIError) Error() string {
 type wire interface {
 	// request returns the path and the JSON body that start a streamed answer.
 	request(r Request) (path string, body any)
+	// check returns a request that costs nothing and fails when the key or the
+	// model is not accepted.
+	check() (method, path string, body any)
 	// read interprets one JSON document of the stream and returns its text.
 	read(data []byte, a *answer) (string, error)
 }
@@ -110,6 +113,16 @@ func httpClient(o Options) *http.Client {
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &client
+}
+
+// Check reports whether the provider accepts the key and knows the model.
+func (c *Client) Check(ctx context.Context) error {
+	method, path, body := c.wire.check()
+	resp, err := call(ctx, c.http, c.source.Provider, method, c.baseURL+path, c.header, body)
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
 }
 
 // Generate returns the complete answer.
@@ -211,20 +224,30 @@ func decode(data []byte, event any) error {
 	return nil
 }
 
-// postJSON sends a request and returns the response when it succeeded.
+// postJSON sends a document and returns the response when it succeeded.
 func postJSON(ctx context.Context, client *http.Client, provider, url string, header http.Header, body any) (*http.Response, error) {
-	encoded, err := json.Marshal(body)
-	if err != nil {
-		return nil, fmt.Errorf("encode %s request: %w", provider, err)
+	return call(ctx, client, provider, http.MethodPost, url, header, body)
+}
+
+func call(ctx context.Context, client *http.Client, provider, method, url string, header http.Header, body any) (*http.Response, error) {
+	var content io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("encode %s request: %w", provider, err)
+		}
+		content = bytes.NewReader(encoded)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(encoded))
+	req, err := http.NewRequestWithContext(ctx, method, url, content)
 	if err != nil {
 		return nil, fmt.Errorf("create %s request: %w", provider, err)
 	}
 	for name, values := range header {
 		req.Header[name] = values
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%s request: %w", provider, err)

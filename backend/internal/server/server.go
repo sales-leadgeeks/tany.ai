@@ -20,6 +20,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/handlers"
 	adminhandlers "github.com/tanydotai/tanyai/backend/internal/handlers/admin"
 	authhandlers "github.com/tanydotai/tanyai/backend/internal/handlers/auth"
+	"github.com/tanydotai/tanyai/backend/internal/health"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
 	"github.com/tanydotai/tanyai/backend/internal/jobs"
 	"github.com/tanydotai/tanyai/backend/internal/metrics"
@@ -39,7 +40,8 @@ const defaultPort = "8080"
 type Server struct {
 	engine          *gin.Engine
 	httpServer      *http.Server
-	health          *handlers.HealthHandler
+	health          *health.Handler
+	monitor         *health.Monitor
 	jobs            *jobs.Manager
 	retention       *retention.Service
 	shutdownTimeout time.Duration
@@ -124,7 +126,6 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	leadRepo := repos.NewLeadRepository(database)
 	leadHandler := handlers.NewLeadHandler(leadRepo, analyticsService)
 	visitorsHandler := adminhandlers.NewVisitorsHandler(leadRepo, repos.NewConversationRepository(database))
-	healthHandler := handlers.NewHealthHandler(database)
 
 	externalSourceRepo := repos.NewExternalSourceRepository(database)
 	externalItemRepo := repos.NewExternalItemRepository(database)
@@ -158,6 +159,11 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	monitor := health.NewMonitor(
+		health.Check{Name: "storage", Run: objectStore.Check},
+		health.Check{Name: "ai", Run: models.Check},
+	)
+	healthHandler := health.NewHandler(database, monitor)
 	uploadsHandler := adminhandlers.NewUploadsHandler(objectStore, cfg.Upload)
 	authHandler := authhandlers.NewHandler(authhandlers.Config{
 		Users:             userRepo,
@@ -169,9 +175,9 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	})
 	authenticated := middleware.Authn(tokenService, userRepo)
 
-	engine.GET("/healthz", healthHandler.HandleHealth)
-	engine.GET("/livez", healthHandler.HandleLiveness)
-	engine.GET("/readyz", healthHandler.HandleReadiness)
+	engine.GET("/healthz", healthHandler.Healthy)
+	engine.GET("/livez", healthHandler.Live)
+	engine.GET("/readyz", healthHandler.Ready)
 	engine.GET("/metrics", gin.WrapH(metrics.Handler(database.DB, cfg.MetricsToken)))
 
 	perAddress := func(rule ratelimit.Rule) gin.HandlerFunc {
@@ -310,6 +316,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 			MaxHeaderBytes:    32 << 10,
 		},
 		health:          healthHandler,
+		monitor:         monitor,
 		jobs:            jobManager,
 		shutdownTimeout: cfg.ShutdownTimeout,
 		retention: retention.New(database, retention.Policy{
@@ -341,6 +348,8 @@ func (s *Server) serve(ctx context.Context, listener net.Listener) error {
 	s.jobs.Every(background, retentionInterval, jobs.KindRetention, func(ctx context.Context) (any, error) {
 		return s.retention.Run(ctx)
 	})
+
+	go s.monitor.Run(background)
 
 	failed := make(chan error, 1)
 	go func() { failed <- s.httpServer.Serve(listener) }()
