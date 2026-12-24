@@ -1,0 +1,147 @@
+# Production-readiness ledger
+
+Single source of truth for the v2.0.0 run described in
+[`docs/agent/PRODUCTION_READINESS_PROMPT.md`](agent/PRODUCTION_READINESS_PROMPT.md).
+Decisions are in [`DECISIONS.md`](DECISIONS.md); anything that needs a human is in
+[`BLOCKERS.md`](BLOCKERS.md).
+
+Every item also has to pass the quality gates in section 3 of the brief. The
+text after each title is the acceptance criterion. Items marked **(found)** were
+not in the brief; they are defects discovered during the run.
+
+## In progress
+
+See the first unchecked item.
+
+## Phase 0: Green baseline
+
+- [x] P0-01: Lockfile in sync — `npm ci` succeeds from a clean checkout.
+- [x] P0-02: Test files type-check — `npx tsc --noEmit` reports 0 errors; `ActionResult` is narrowed with type guards.
+- [x] P0-03: Reliable type-check — stale `.next` route types cannot break `tsc`.
+- [x] P0-04: CI updated — Node 22, pgvector service, migrations, tsc, `-race`, govulncheck, npm audit, cached browsers, e2e.
+- [x] P0-05: Playwright suite passes — the mock backend covers every route the UI calls; no spec is silently skipped.
+- [x] P0-06 **(found)**: gofmt clean — four test files fail the existing CI format check.
+- [x] P0-07 **(found)**: Dependencies patched — Go 1.24 is end-of-life with reachable CVEs; Next.js, zod and sharp have critical/high advisories.
+- [x] P0-08 **(found)**: Login works without a TLS proxy — server actions loop back through the Host header, and `npm run start` redirects localhost to HTTPS.
+
+## Phase 1: Documentation truth
+
+- [ ] P1-01: OpenAPI covers chat stream and sessions — every registered route is in `docs/openapi.yaml`, enforced by a test.
+- [ ] P1-02: PII claim is true — PRD wording matches behaviour; `docs/DATA-PRIVACY.md` lists PII, storage, retention and deletion.
+- [ ] P1-03: `docs/DATA-MODEL.md` — every table with purpose, owner, relationships and PII columns.
+- [ ] P1-04: One ADR set — `docs/ADRs.md` merged into `docs/ADR/` with unique numbers and an index.
+- [ ] P1-05: One PRD — `PRD.md` and `docs/PRD.md` merged.
+- [ ] P1-06: Rollback documented — `docs/DEPLOYMENT.md` covers app rollback and down-migrations, tested commands only.
+- [ ] P1-07: `SECURITY.md` — auth model, secrets, session scoping, authorization table, vulnerability reporting.
+- [ ] P1-08: CHANGELOG and ROADMAP refreshed — v1.4 and v1.5 work recorded, SSE and sessions ticked.
+- [ ] P1-09: Citation artifacts removed — no `【F:` markers left in the repo.
+- [ ] P1-10: AGENTS.md accurate — mock path, versions and commands are correct.
+- [ ] P1-11: No broken links — a link check over every Markdown file passes.
+
+## Phase 2: UX completion
+
+- [ ] P2-01: One admin header — title stated once, subtitle on every page.
+- [ ] P2-02: Consistent buttons, links and toggles across admin pages.
+- [ ] P2-03: Consistent Indonesian copy in admin and public UI.
+- [ ] P2-04: Status colours meet WCAG AA in both themes.
+- [ ] P2-05: Login — "please log in" notice, safe `?next=` return, show-password toggle.
+- [ ] P2-06: Unsaved-changes guard and sticky save bar on long forms.
+- [ ] P2-07: Every form validates and shows field-level errors, including backend errors.
+- [ ] P2-08: Chat renders a safe Markdown subset; no raw HTML.
+- [ ] P2-09: Chat typing/streaming indicator, retry and copy buttons.
+- [ ] P2-10: Chat answers use the whole knowledge base — a regression test asserts the prompt contains every active service.
+- [ ] P2-11 **(found)**: Chat sessions work — message JSON matches the contract, restored chats include answers, unknown `chatId` does not return 500.
+- [ ] P2-12: Search and filter on admin lists; pagination on analytics logs, leads and external items.
+- [ ] P2-13: Leads and chat logs exportable as CSV, safe against formula injection.
+- [ ] P2-14: `loading.tsx` skeletons for Server Component pages.
+- [ ] P2-15: `error.tsx` boundaries per route segment.
+- [ ] P2-16: Analytics page explains when analytics is disabled and how to enable it.
+- [ ] P2-17: Public footer and clear contact CTAs.
+- [ ] P2-18: SEO baseline — metadata, OG image, sitemap, robots, JSON-LD.
+- [ ] P2-19: Scroll-reveal content visible without JavaScript and with reduced motion.
+- [ ] P2-20: Placeholder profile and broken avatar handled gracefully.
+
+## Phase 3: Security and reliability
+
+- [ ] P3-01: ASVS L2-style review recorded in `docs/SECURITY-REVIEW.md`; findings fixed.
+- [ ] P3-02: Refresh-token rotation with reuse detection.
+- [ ] P3-03: Logout everywhere.
+- [ ] P3-04: Admin password change with current-password confirmation.
+- [ ] P3-05: Login brute-force protection (lockout or backoff per account).
+- [ ] P3-06: Every backend handler validates its input.
+- [ ] P3-07: Uploads enforce type and size by sniffing content; SVG off unless sanitized.
+- [ ] P3-08: API security headers and strict CORS from config.
+- [ ] P3-09: `govulncheck` and `npm audit` clean and enforced as gates.
+- [ ] P3-10: Chat abuse protection — per-session and per-client limits without raw IPs, input and context caps.
+- [ ] P3-11: Context timeouts everywhere; graceful shutdown drains SSE streams and jobs.
+- [ ] P3-12: Idempotent jobs that survive a restart of the job manager.
+- [ ] P3-13: Data retention job for chat history and analytics, configurable and documented.
+- [ ] P3-14 **(found)**: Chat sessions have a real per-visitor owner; list, read, rename and delete are scoped to it.
+- [ ] P3-15: Production CSP — strict on every page, no `unsafe-inline` scripts on login.
+
+## Phase 4: AI platform
+
+- [ ] P4-01: Provider abstraction for chat — Gemini, OpenAI, Anthropic, Ollama, all streaming with the same `StreamChunk` semantics.
+- [ ] P4-02: Provider abstraction for embeddings — OpenAI, Gemini, Ollama.
+- [ ] P4-03: Fallback chain — next provider on failure or timeout; the answering provider is recorded.
+- [ ] P4-04: Admin "AI Settings" page — provider/model per task, temperature, max tokens, test prompt, configured-provider status.
+- [ ] P4-05: Usage and cost tracking — tokens per call, cost from a config price table, shown per provider and day.
+- [ ] P4-06: Context-window management — token budget, history truncation, maximum-context guard.
+- [ ] P4-07: Embedding dimension policy — documented, with a per-provider re-index path.
+- [ ] P4-08: Offline evaluation harness in CI, optionally against real providers.
+- [ ] P4-09 **(found)**: Embedding similarity is computed correctly — `<#>` with `1 - x` never filters by score, and the index uses the wrong operator class.
+
+## Phase 5: Internationalization
+
+- [ ] P5-01: i18n framework with `id` default and `en`; all UI strings in message files.
+- [ ] P5-02: Locale-aware dates, numbers and currency.
+- [ ] P5-03: The assistant answers in the visitor's language.
+- [ ] P5-04: Language switcher on the public site and in admin; `hreflang` and localized metadata.
+
+## Phase 6: Observability and operations
+
+- [ ] P6-01: Structured JSON logs, request IDs from server actions to backend, PII redacted.
+- [ ] P6-02: Prometheus `/metrics`, protected by config.
+- [ ] P6-03: OpenTelemetry tracing, off by default, OTLP from env.
+- [ ] P6-04: Readiness covers DB, storage and AI provider with caching.
+- [ ] P6-05: Hardened Dockerfiles — multi-stage, non-root, slim, healthcheck.
+- [ ] P6-06: Production compose and deployment manifests (Vercel, container host).
+- [ ] P6-07: Backup and restore scripts validated with a restore drill.
+- [ ] P6-08: `docs/RUNBOOKS.md` — incidents, key rotation, migration rollback.
+- [ ] P6-09: CD workflow after CI on `main`; skips cleanly without secrets.
+
+## Phase 7: Scale
+
+- [ ] P7-01: Jobs coordinated by Postgres advisory locks; no job runs twice across replicas. ADR.
+- [ ] P7-02: Distributed rate limiting with an in-memory fallback.
+- [ ] P7-03: Stateless backend verified; horizontal scaling documented.
+- [ ] P7-04: CDN-friendly caching — `Cache-Control`, ETags, immutable assets.
+- [ ] P7-05: API versioning policy with deprecation headers. ADR.
+- [ ] P7-06: Multi-tenancy — tenant-scoped data and queries, isolation tests, tenant admin role, zero-config single-tenant default.
+
+## Phase 8: Performance, accessibility, quality
+
+- [ ] P8-01: Lighthouse thresholds met on `/` (mobile) and admin accessibility ≥ 95, scripted.
+- [ ] P8-02: axe-core on every route with 0 serious or critical violations; keyboard navigation and visible focus.
+- [ ] P8-03: Bundle analysis; recharts and dnd-kit code-split; images and fonts optimized.
+- [ ] P8-04: Indexes for hot queries verified with EXPLAIN; no N+1 queries.
+- [ ] P8-05: Coverage ≥ 80% backend logic packages and ≥ 70% frontend lines, enforced in CI.
+- [ ] P8-06: Load-test script for chat and KB with documented results.
+
+## Phase 9: Release
+
+- [ ] P9-01: Every doc matches the code; CHANGELOG entry for v2.0.0.
+- [ ] P9-02: Full gate suite, fresh-clone bootstrap from README only, final visual pass in 3 variants.
+- [ ] P9-03: `docs/RELEASE-v2.0.0.md`.
+
+## Log
+
+One line per completed item: date, commit, how it was verified.
+- 2026-12-24 P0-01 (e036aab): npm ci from a removed node_modules
+- 2026-12-24 P0-02 (e036aab): tsc --noEmit with 0 errors
+- 2026-12-24 P0-03 (e036aab): npm run typecheck clears and regenerates .next types
+- 2026-12-24 P0-04 (ccec271): scripts/verify.sh runs the same steps locally
+- 2026-12-24 P0-05 (c29aad5): 18 Playwright tests, none skipped
+- 2026-12-24 P0-06 (cf0f4bb): gofmt -l prints nothing
+- 2026-12-24 P0-07 (cf0f4bb,e036aab): govulncheck and npm audit report 0 vulnerabilities
+- 2026-12-24 P0-08 (6f8b545): e2e signs in through the form over plain HTTP
