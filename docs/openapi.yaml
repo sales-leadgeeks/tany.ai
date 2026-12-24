@@ -2415,6 +2415,13 @@ components:
           type: string
           format: uuid
           description: Existing chat UUID. If omitted, the server creates one.
+        locale:
+          type: string
+          enum: [id, en]
+          default: id
+          description: |
+            Language of the page. The assistant answers in the language of the question and
+            uses this one when that is unclear or when no AI provider is available.
     ChatResponse:
       type: object
       required: [chatId, answer, model, fallback]

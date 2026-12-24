@@ -45,7 +45,7 @@ func run(ctx context.Context, provider, model string, verbose bool) (bool, error
 	if err != nil {
 		return false, err
 	}
-	candidate := ai.Candidate{Source: ai.Source{Provider: "offline", Model: "extractive"}, Provider: ai.Streaming(eval.Extractive{})}
+	candidate := ai.Candidate{Source: ai.Source{Provider: eval.Offline, Model: "extractive"}, Provider: ai.Streaming(eval.Extractive{})}
 	if provider != "" {
 		settings, known := cfg.Providers[provider]
 		if !known {
@@ -73,7 +73,7 @@ func run(ctx context.Context, provider, model string, verbose bool) (bool, error
 		} else {
 			passed++
 		}
-		fmt.Printf("%s  %-30s %6s\n", mark, result.Case.Name, result.Latency.Round(100*time.Millisecond))
+		fmt.Printf("%s  %-42s %6s\n", mark, result.Case.Name, result.Latency.Round(100*time.Millisecond))
 		for _, problem := range result.Problems {
 			fmt.Printf("      %s\n", problem)
 		}

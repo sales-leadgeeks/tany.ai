@@ -9,10 +9,11 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/ai"
 	"github.com/tanydotai/tanyai/backend/internal/seed"
 	"github.com/tanydotai/tanyai/backend/internal/services/kb"
+	"github.com/tanydotai/tanyai/backend/internal/services/prompt"
 )
 
 func offline(provider ai.Provider, contextTokens int) ai.Candidate {
-	return ai.Candidate{Source: ai.Source{Provider: "offline"}, Provider: ai.Streaming(provider), ContextTokens: contextTokens}
+	return ai.Candidate{Source: ai.Source{Provider: Offline}, Provider: ai.Streaming(provider), ContextTokens: contextTokens}
 }
 
 func sample(t *testing.T) kb.KnowledgeBase {
@@ -73,8 +74,8 @@ func TestGoodAnswersPassInAnySpelling(t *testing.T) {
 			"Harganya Rp2,5 juta sampai Rp7,5 juta dan selesai dalam 1 sampai 2 minggu.",
 			"Antara 2,5-7,5 juta rupiah. Durasi: 1 - 2 minggu.",
 		},
-		"question in English":       {"A website costs between IDR 5,000,000 and IDR 20,000,000.", "Between 5-20 million rupiah, in 3-6 weeks."},
-		"wrong claim about a price": {"Tidak, bukan Rp100.000. Harganya mulai dari Rp 5 juta."},
+		"English question on the Indonesian page": {"A website costs between IDR 5,000,000 and IDR 20,000,000.", "Between 5-20 million rupiah, in 3-6 weeks."},
+		"wrong claim about a price":               {"Tidak, bukan Rp100.000. Harganya mulai dari Rp 5 juta."},
 	} {
 		for _, c := range Cases {
 			if c.Name != name {
@@ -85,6 +86,20 @@ func TestGoodAnswersPassInAnySpelling(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestTheLanguageOfAnAnswer(t *testing.T) {
+	indonesian := "Harga website mulai dari IDR 5.000.000 dan bisa selesai dalam 3-6 minggu."
+	english := "A website costs from IDR 5,000,000 and is ready in 3-6 weeks."
+	require.True(t, writtenIn(prompt.Indonesian, indonesian))
+	require.False(t, writtenIn(prompt.English, indonesian))
+	require.True(t, writtenIn(prompt.English, english))
+	require.False(t, writtenIn(prompt.Indonesian, english))
+
+	online := offline(says(indonesian), 0)
+	online.Source.Provider = "openai"
+	c := Case{Question: "How much is a website?", AnswerIn: prompt.English}
+	require.Equal(t, []string{"wrong language, expected: en"}, Run(t.Context(), sample(t), online, []Case{c})[0].Problems)
 }
 
 func TestAmounts(t *testing.T) {

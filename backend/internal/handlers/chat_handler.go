@@ -34,8 +34,6 @@ const (
 
 	// recordTimeout bounds writes that must finish after the visitor has left.
 	recordTimeout = 5 * time.Second
-
-	chatApology = "Maaf, terjadi kendala saat memproses pesan. Silakan coba lagi."
 )
 
 // KnowledgeService defines the behaviour required from a knowledge base provider.
@@ -117,6 +115,8 @@ func (h *ChatHandler) occupy(c *gin.Context) (release func(), ok bool) {
 type ChatRequest struct {
 	Question string `json:"question" binding:"required,max=2000"` // prompt.MaxQuestionRunes
 	ChatID   string `json:"chatId" binding:"omitempty,uuid"`
+	// Locale is the language of the page the question was asked on.
+	Locale prompt.Language `json:"locale" binding:"omitempty,oneof=id en"`
 }
 
 // Normalize implements httpapi.Normalizer.
@@ -146,6 +146,7 @@ type exchange struct {
 	chatID          uuid.UUID
 	resumed         bool
 	question        string
+	language        prompt.Language
 	base            kb.KnowledgeBase
 	cacheHit        bool
 	personalization embedding.PersonalizationResult
@@ -233,8 +234,9 @@ func (h *ChatHandler) HandleChatStream(c *gin.Context) {
 		return
 	case err != nil && text != "":
 		// Store only the apology: half an answer would confuse later turns.
-		send(streamEvent{Text: "\n\n" + chatApology})
-		result.answer, result.err = chatApology, err
+		apology := prompt.Interrupted(ex.language)
+		send(streamEvent{Text: "\n\n" + apology})
+		result.answer, result.err = apology, err
 	case err != nil:
 		result.answer, result.err = fallbackAnswer(ex), err
 		send(streamEvent{Text: result.answer})
@@ -305,7 +307,7 @@ func (h *ChatHandler) begin(c *gin.Context) (*exchange, bool) {
 	if !httpapi.BindJSON(c, &payload) {
 		return nil, false
 	}
-	ex := &exchange{question: payload.Question, started: time.Now()}
+	ex := &exchange{question: payload.Question, language: payload.Locale, started: time.Now()}
 	// Validated above; empty means a new conversation.
 	requested, _ := uuid.Parse(payload.ChatID)
 
@@ -342,6 +344,7 @@ func (h *ChatHandler) begin(c *gin.Context) (*exchange, bool) {
 	ex.request = prompt.Build(prompt.Input{
 		Knowledge:       ex.base,
 		Question:        ex.question,
+		Language:        ex.language,
 		Personalization: ex.personalization,
 		History:         history,
 		ContextTokens:   ex.plan.ContextTokens,
@@ -445,10 +448,9 @@ func (h *ChatHandler) finish(c *gin.Context, ex *exchange, result outcome) {
 	}
 }
 
-// fallbackAnswer is used when the provider produced no text at all.
+// fallbackAnswer is used when no provider produced any text.
 func fallbackAnswer(ex *exchange) string {
-	return "Asisten AI sedang tidak tersedia, jadi jawaban ini diambil langsung dari data yang ada.\n\n" +
-		prompt.SummarizeForHuman(ex.question, ex.base)
+	return prompt.AnswerWithoutAI(ex.question, ex.base, ex.language)
 }
 
 func fingerprint(request ai.Request) (hash string, runes int) {

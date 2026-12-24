@@ -28,10 +28,11 @@ func oneLine(value string) string {
 	return strings.Join(strings.Fields(value), " ")
 }
 
-// FormatPriceRange renders knowledge-base prices ("IDR 5000000") with thousands
-// separators and the currency once: "IDR 5.000.000 – 20.000.000". Entries that
-// are not a currency and a number are kept as they are.
-func FormatPriceRange(prices []string) string {
+// FormatPriceRange renders knowledge-base prices ("IDR 5000000") the way the
+// language writes numbers and with the currency once: "IDR 5.000.000 – 20.000.000",
+// in English "IDR 5,000,000 – 20,000,000". Entries that are not a currency and a
+// number are kept as they are.
+func FormatPriceRange(prices []string, language Language) string {
 	formatted := make([]string, 0, len(prices))
 	currency := ""
 	for _, price := range prices {
@@ -39,7 +40,7 @@ func FormatPriceRange(prices []string) string {
 		if !found {
 			code, amount = "", code
 		}
-		grouped, ok := groupThousands(amount)
+		grouped, ok := groupThousands(amount, language)
 		if !ok {
 			return strings.Join(prices, " – ")
 		}
@@ -52,7 +53,11 @@ func FormatPriceRange(prices []string) string {
 	return strings.Join(formatted, " – ")
 }
 
-func groupThousands(amount string) (string, bool) {
+func groupThousands(amount string, language Language) (string, bool) {
+	thousands, decimal := ".", ","
+	if language == English {
+		thousands, decimal = ",", "."
+	}
 	whole, fraction, hasFraction := strings.Cut(amount, ".")
 	if whole == "" {
 		return "", false
@@ -65,12 +70,12 @@ func groupThousands(amount string) (string, bool) {
 	var b strings.Builder
 	for i, r := range whole {
 		if i > 0 && (len(whole)-i)%3 == 0 {
-			b.WriteByte('.')
+			b.WriteString(thousands)
 		}
 		b.WriteRune(r)
 	}
 	if hasFraction {
-		b.WriteString("," + fraction)
+		b.WriteString(decimal + fraction)
 	}
 	return b.String(), true
 }

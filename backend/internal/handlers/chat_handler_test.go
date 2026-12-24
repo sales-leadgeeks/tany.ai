@@ -530,3 +530,32 @@ func (s *analyticsStub) RecordChat(_ context.Context, input analytics.RecordChat
 	s.last = input
 	return nil
 }
+
+func TestChatAnswersInTheLanguageOfThePage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	base := kb.KnowledgeBase{Profile: kb.Profile{Name: "Tanya"}, Services: []kb.Service{{Name: "Consulting"}}}
+	ask := func(provider ai.Provider, body string) (int, ChatResponse) {
+		handler := NewChatHandler(ChatHandlerConfig{Knowledge: &stubKnowledge{base: base}, Assistant: planFor(provider)})
+		engine := gin.New()
+		engine.POST("/chat", handler.HandleChat)
+		res := httptest.NewRecorder()
+		engine.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/chat", strings.NewReader(body)))
+		var response ChatResponse
+		_ = json.Unmarshal(res.Body.Bytes(), &response)
+		return res.Code, response
+	}
+
+	provider := &capturingProvider{}
+	code, _ := ask(provider, `{"question":"Hi","locale":"en"}`)
+	require.Equal(t, http.StatusOK, code)
+	require.Contains(t, provider.request.System, "You are the virtual assistant of Tanya")
+	_, _ = ask(provider, `{"question":"Hai"}`)
+	require.Contains(t, provider.request.System, "Anda adalah asisten virtual Tanya")
+
+	_, response := ask(&stubProvider{err: errors.New("boom")}, `{"question":"Hi","locale":"en"}`)
+	require.True(t, response.Fallback)
+	require.Contains(t, response.Answer, "The AI assistant is not available right now")
+
+	code, _ = ask(provider, `{"question":"Salut","locale":"fr"}`)
+	require.Equal(t, http.StatusBadRequest, code)
+}

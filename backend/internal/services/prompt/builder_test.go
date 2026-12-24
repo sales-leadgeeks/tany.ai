@@ -2,6 +2,7 @@ package prompt
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -139,38 +140,73 @@ func TestBuildAddsPersonalizationOnlyWhenEnabled(t *testing.T) {
 	require.NotContains(t, Build(in).System, "Gaya personal")
 }
 
-func TestSummarizeForHumanListsEveryService(t *testing.T) {
-	answer := SummarizeForHuman("Apa layananmu?", sampleBase())
+func TestAnswerWithoutAIListsEveryService(t *testing.T) {
+	answer := AnswerWithoutAI("Apa layananmu?", sampleBase(), Indonesian)
 	for _, want := range []string{"**Build** (Harga: IDR 5.000.000 – 20.000.000, Durasi: 2 minggu)", "Optimize", "Consult", "Extra", "Project A", "New Launch", "tanya@example.com"} {
 		require.Contains(t, answer, want)
 	}
 }
 
-func TestSummarizeForHumanAnswersProjectQuestions(t *testing.T) {
-	answer := SummarizeForHuman("Lihat portofolio dong", sampleBase())
+func TestAnswerWithoutAIAnswersProjectQuestions(t *testing.T) {
+	answer := AnswerWithoutAI("Lihat portofolio dong", sampleBase(), Indonesian)
 	require.Contains(t, answer, "Project A")
 	require.Contains(t, answer, "Project B")
 	require.NotContains(t, answer, "Optimize")
 }
 
-func TestSummarizeForHumanHandlesAnEmptyKnowledgeBase(t *testing.T) {
-	require.NotEmpty(t, SummarizeForHuman("Halo", kb.KnowledgeBase{}))
+func TestAnswerWithoutAIHandlesAnEmptyKnowledgeBase(t *testing.T) {
+	require.NotEmpty(t, AnswerWithoutAI("Halo", kb.KnowledgeBase{}, Indonesian))
 }
 
 func TestFormatPriceRange(t *testing.T) {
 	for _, tc := range []struct {
-		in   []string
-		want string
+		in         []string
+		indonesian string
+		english    string
 	}{
-		{nil, ""},
-		{[]string{"IDR 5000000"}, "IDR 5.000.000"},
-		{[]string{"IDR 5000000", "IDR 20000000"}, "IDR 5.000.000 – 20.000.000"},
-		{[]string{"USD 99.5"}, "USD 99,5"},
-		{[]string{"750"}, "750"},
-		{[]string{"mulai 10jt"}, "mulai 10jt"},
+		{nil, "", ""},
+		{[]string{"IDR 5000000"}, "IDR 5.000.000", "IDR 5,000,000"},
+		{[]string{"IDR 5000000", "IDR 20000000"}, "IDR 5.000.000 – 20.000.000", "IDR 5,000,000 – 20,000,000"},
+		{[]string{"USD 99.5"}, "USD 99,5", "USD 99.5"},
+		{[]string{"750"}, "750", "750"},
+		{[]string{"mulai 10jt"}, "mulai 10jt", "mulai 10jt"},
 	} {
-		require.Equal(t, tc.want, FormatPriceRange(tc.in))
+		require.Equal(t, tc.indonesian, FormatPriceRange(tc.in, Indonesian))
+		require.Equal(t, tc.english, FormatPriceRange(tc.in, English))
 	}
+}
+
+func TestBuildUsesTheLanguageOfThePage(t *testing.T) {
+	in := Input{Knowledge: sampleBase(), Question: "Halo", Language: English}
+	english := Build(in).System
+	for _, want := range []string{
+		"You are the virtual assistant of Tanya", "Answer in the language of the visitor's last question. If it is unclear, use English.",
+		"## Services (4)", "Price: IDR 5,000,000 – 20,000,000", "Duration: 2 minggu", "## Projects (2)", "## Latest articles",
+	} {
+		require.Contains(t, english, want)
+	}
+	for _, language := range []Language{Indonesian, "", "fr"} {
+		in.Language = language
+		require.Contains(t, Build(in).System, "Jawab dalam bahasa yang dipakai pengunjung")
+	}
+	// Every text exists in every language.
+	for language, t2 := range languages {
+		value := reflect.ValueOf(t2)
+		for i := range value.NumField() {
+			require.NotEmpty(t, value.Field(i).String(), "%s: %s", language, value.Type().Field(i).Name)
+		}
+	}
+}
+
+func TestAnswerWithoutAISpeaksEnglish(t *testing.T) {
+	answer := AnswerWithoutAI("What do you offer?", sampleBase(), English)
+	for _, want := range []string{
+		"The AI assistant is not available right now", "These services are available by Tanya:",
+		"**Build** (Price: IDR 5,000,000 – 20,000,000, Duration: 2 minggu)", "One of the projects: Project A.", "Contact tanya@example.com for more details.",
+	} {
+		require.Contains(t, answer, want)
+	}
+	require.Contains(t, AnswerWithoutAI("Any past projects?", sampleBase(), English), "These projects were done by Tanya:")
 }
 
 // A model on the owner's own machine can have a small context window. The data

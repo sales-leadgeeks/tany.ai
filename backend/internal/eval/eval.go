@@ -6,6 +6,7 @@ package eval
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -23,6 +24,10 @@ const (
 type Case struct {
 	Name     string
 	Question string
+	// Language is the language of the page, Indonesian if empty.
+	Language prompt.Language
+	// AnswerIn is the expected language of the answer, if it matters.
+	AnswerIn prompt.Language
 	// History holds earlier turns, newest first.
 	History []prompt.Turn
 	// Facts have to be in the answer. Spellings that mean the same are separated
@@ -50,6 +55,7 @@ func Run(ctx context.Context, base kb.KnowledgeBase, candidate ai.Candidate, cas
 		request := prompt.Build(prompt.Input{
 			Knowledge:     base,
 			Question:      c.Question,
+			Language:      c.Language,
 			History:       c.History,
 			ContextTokens: candidate.ContextTokens,
 			MaxTokens:     maxTokens,
@@ -63,6 +69,9 @@ func Run(ctx context.Context, base kb.KnowledgeBase, candidate ai.Candidate, cas
 			result.Problems = []string{"no answer: " + err.Error()}
 		} else {
 			result.Problems = Check(base, c, resp.Text)
+			if c.AnswerIn != "" && candidate.Source.Provider != Offline && !writtenIn(c.AnswerIn, resp.Text) {
+				result.Problems = append(result.Problems, "wrong language, expected: "+string(c.AnswerIn))
+			}
 		}
 		results = append(results, result)
 	}
@@ -114,6 +123,21 @@ func normalize(text string) string {
 	return strings.ReplaceAll(text, " - ", "-")
 }
 
+// Words that nearly every sentence of a language has and the other one does not.
+var functionWords = map[prompt.Language]*regexp.Regexp{
+	prompt.Indonesian: regexp.MustCompile(`(?i)\b(yang|dan|untuk|dengan|dari|bisa|adalah|kami|anda|saya)\b`),
+	prompt.English:    regexp.MustCompile(`(?i)\b(the|and|for|with|from|you|is|are|can|our)\b`),
+}
+
+func writtenIn(language prompt.Language, text string) bool {
+	count := func(l prompt.Language) int { return len(functionWords[l].FindAllString(text, -1)) }
+	return count(language) > count(prompt.Indonesian)+count(prompt.English)-count(language)
+}
+
+// Offline is the provider name of the stand-in below. It cannot translate, so the
+// language of its answers is not checked.
+const Offline = "offline"
+
 // Extractive is a stand-in for a model. It can only repeat the data it was given,
 // so an evaluation with it shows whether the prompt contains the facts.
 type Extractive struct{}
@@ -121,5 +145,5 @@ type Extractive struct{}
 // Generate implements ai.Provider.
 func (Extractive) Generate(_ context.Context, r ai.Request) (ai.Response, error) {
 	_, data, _ := strings.Cut(r.System, "\n## ")
-	return ai.Response{Text: data, Source: ai.Source{Provider: "offline", Model: "extractive"}}, nil
+	return ai.Response{Text: data, Source: ai.Source{Provider: Offline, Model: "extractive"}}, nil
 }
