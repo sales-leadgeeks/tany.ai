@@ -40,26 +40,26 @@ See the first unchecked item.
 
 ## Phase 2: UX completion
 
-- [ ] P2-01: One admin header — title stated once, subtitle on every page.
-- [ ] P2-02: Consistent buttons, links and toggles across admin pages.
-- [ ] P2-03: Consistent Indonesian copy in admin and public UI.
-- [ ] P2-04: Status colours meet WCAG AA in both themes.
-- [ ] P2-05: Login — "please log in" notice, safe `?next=` return, show-password toggle.
-- [ ] P2-06: Unsaved-changes guard and sticky save bar on long forms.
-- [ ] P2-07: Every form validates and shows field-level errors, including backend errors.
-- [ ] P2-08: Chat renders a safe Markdown subset; no raw HTML.
-- [ ] P2-09: Chat typing/streaming indicator, retry and copy buttons.
-- [ ] P2-10: Chat answers use the whole knowledge base — a regression test asserts the prompt contains every active service.
-- [ ] P2-11 **(found)**: Chat sessions work — message JSON matches the contract, restored chats include answers, unknown `chatId` does not return 500.
-- [ ] P2-12: Search and filter on admin lists; pagination on analytics logs, leads and external items.
-- [ ] P2-13: Leads and chat logs exportable as CSV, safe against formula injection.
-- [ ] P2-14: `loading.tsx` skeletons for Server Component pages.
-- [ ] P2-15: `error.tsx` boundaries per route segment.
-- [ ] P2-16: Analytics page explains when analytics is disabled and how to enable it.
-- [ ] P2-17: Public footer and clear contact CTAs.
-- [ ] P2-18: SEO baseline — metadata, OG image, sitemap, robots, JSON-LD.
-- [ ] P2-19: Scroll-reveal content visible without JavaScript and with reduced motion.
-- [ ] P2-20: Placeholder profile and broken avatar handled gracefully.
+- [x] P2-01: One admin header — title stated once, subtitle on every page.
+- [x] P2-02: Consistent buttons, links and toggles across admin pages.
+- [x] P2-03: Consistent Indonesian copy in admin and public UI.
+- [x] P2-04: Status colours meet WCAG AA in both themes.
+- [x] P2-05: Login — "please log in" notice, safe `?next=` return, show-password toggle.
+- [x] P2-06: Unsaved-changes guard and sticky save bar on long forms.
+- [x] P2-07: Every form validates and shows field-level errors, including backend errors.
+- [x] P2-08: Chat renders a safe Markdown subset; no raw HTML.
+- [x] P2-09: Chat typing/streaming indicator, retry and copy buttons.
+- [x] P2-10: Chat answers use the whole knowledge base — a regression test asserts the prompt contains every active service.
+- [x] P2-11 **(found)**: Chat sessions work — message JSON matches the contract, restored chats include answers, unknown `chatId` does not return 500.
+- [x] P2-12: Search and filter on admin lists; pagination on analytics logs, leads and external items.
+- [x] P2-13: Leads and chat logs exportable as CSV, safe against formula injection.
+- [x] P2-14: `loading.tsx` skeletons for Server Component pages.
+- [x] P2-15: `error.tsx` boundaries per route segment.
+- [x] P2-16: Analytics page explains when analytics is disabled and how to enable it.
+- [x] P2-17: Public footer and clear contact CTAs.
+- [x] P2-18: SEO baseline — metadata, OG image, sitemap, robots, JSON-LD.
+- [x] P2-19: Scroll-reveal content visible without JavaScript and with reduced motion.
+- [x] P2-20: Placeholder profile and broken avatar handled gracefully.
 
 ## Phase 3: Security and reliability
 
@@ -76,7 +76,7 @@ See the first unchecked item.
 - [ ] P3-11: Context timeouts everywhere; graceful shutdown drains SSE streams and jobs.
 - [ ] P3-12: Idempotent jobs that survive a restart of the job manager.
 - [x] P3-13: Data retention job for chat history and analytics, configurable and documented.
-- [ ] P3-14 **(found)**: Chat sessions have a real per-visitor owner; list, read, rename and delete are scoped to it.
+- [x] P3-14 **(found)**: Chat sessions have a real per-visitor owner; list, read, rename and delete are scoped to it.
 - [ ] P3-15: Production CSP — strict on every page, no `unsafe-inline` scripts on login.
 
 ## Phase 4: AI platform
@@ -157,3 +157,24 @@ One line per completed item: date, commit, how it was verified.
 - 2026-12-24 P1-10 (c03caa6): paths and commands checked
 - 2026-12-24 P1-11 (e0e46d7): scripts/check-doc-links.py: 0 broken links
 - 2026-12-24 P3-13 (0b9fc02): four retention tests on Postgres
+- 2026-12-24 P2-10 (9a79ee9): TestChatPromptContainsEveryActiveService and prompt builder tests
+- 2026-12-24 P3-14 (9a79ee9): TestVisitorsSeeOnlyTheirOwnConversations on Postgres
+- 2026-12-24 P2-01 (77f1b83): e2e asserts exactly one h1 on every admin page; screenshots at 1440px and 390px
+- 2026-12-24 P2-02 (77f1b83): shared Button, Switch and Field components on every page; axe and screenshots in both themes
+- 2026-12-24 P2-03 (77f1b83): copy reviewed page by page; API messages translated in lib/api-messages.ts
+- 2026-12-24 P2-04 (77f1b83): axe finds no contrast problem on any route in four variants
+- 2026-12-24 P2-05 (77f1b83): e2e: next is restored, an external next is ignored, the password can be shown
+- 2026-12-24 P2-06 (77f1b83): e2e: dismissing the prompt keeps the page and the input
+- 2026-12-24 P2-07 (77f1b83): e2e and unit tests for Zod errors and for errors returned by the API
+- 2026-12-24 P2-08 (77f1b83): unit tests including HTML and javascript: URLs; e2e checks rendered bold text and lists
+- 2026-12-24 P2-09 (77f1b83): unit tests and e2e with a slow and a failing stream
+- 2026-12-24 P2-11 (77f1b83): e2e: restored with the answers, invisible to another visitor, deleted
+- 2026-12-24 P2-12 (77f1b83): e2e: skill search, lead search and pages; unit tests for the rest
+- 2026-12-24 P2-13 (77f1b83): e2e downloads the filtered CSV; formula escaping tested in internal/csvexport
+- 2026-12-24 P2-14 (77f1b83): build and visual check
+- 2026-12-24 P2-15 (77f1b83): production build with the API stopped: status 500, error page, and the retry button recovers
+- 2026-12-24 P2-16 (77f1b83): e2e with analytics switched off
+- 2026-12-24 P2-17 (77f1b83): e2e: form to admin lead
+- 2026-12-24 P2-18 (77f1b83): e2e: title, description, canonical link, JSON-LD, share image, robots, sitemap
+- 2026-12-24 P2-19 (77f1b83): e2e with JavaScript disabled and with reduced motion
+- 2026-12-24 P2-20 (77f1b83): AvatarImage unit test; the seed no longer has dead image URLs
