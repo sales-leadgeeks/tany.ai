@@ -1,297 +1,280 @@
-package auth
+package auth_test
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 	appauth "github.com/tanydotai/tanyai/backend/internal/auth"
-	"github.com/tanydotai/tanyai/backend/internal/models"
+	authhandlers "github.com/tanydotai/tanyai/backend/internal/handlers/auth"
+	"github.com/tanydotai/tanyai/backend/internal/middleware"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
+	"github.com/tanydotai/tanyai/backend/internal/testdb"
+	"golang.org/x/crypto/bcrypt"
+)
+
+const (
+	cookieName = "__Host-refresh"
+	email      = "admin@example.com"
+	password   = "kuda baterai jepit"
 )
 
 func init() {
 	gin.SetMode(gin.TestMode)
 }
 
-const testPassword = "test-only-password-123"
+// api is the auth API on a real database, called like a client would.
+type api struct {
+	t      *testing.T
+	db     *sqlx.DB
+	router *gin.Engine
+	userID uuid.UUID
+}
 
-func TestLoginSuccess(t *testing.T) {
-	repo := newUserRepoStub()
-	passwordHash, err := appauth.HashPassword(testPassword)
+func newAPI(t *testing.T, limiter *appauth.RateLimiter) *api {
+	a := &api{t: t, db: testdb.New(t), userID: uuid.New(), router: gin.New()}
+	// The real cost takes seconds per attempt under the race detector.
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
 	require.NoError(t, err)
-	userID := uuid.New()
-	repo.addUser(models.User{ID: userID, Email: "admin@example.com", PasswordHash: passwordHash}, []string{"admin"})
+	a.db.MustExec(`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, $3)`, a.userID, email, string(hash))
+	a.db.MustExec(`INSERT INTO user_roles (user_id, role) VALUES ($1, 'admin')`, a.userID)
 
-	tokenService, err := appauth.NewTokenService(strings.Repeat("a", 64), 15*time.Minute, 24*time.Hour)
+	tokens, err := appauth.NewTokenService(strings.Repeat("a", 64), 15*time.Minute, 7*24*time.Hour)
 	require.NoError(t, err)
-	handler := NewHandler(repo, tokenService, appauth.NewRateLimiter(10, 10, time.Minute), "__Host_refresh")
+	users := repos.NewUserRepository(a.db)
+	if limiter == nil {
+		limiter = appauth.NewRateLimiter(1000, 1000, time.Minute)
+	}
+	h := authhandlers.NewHandler(authhandlers.Config{
+		Users: users, Tokens: tokens, Throttle: repos.NewLoginThrottle(a.db), Limiter: limiter, RefreshCookieName: cookieName,
+	})
+	authn := middleware.Authn(tokens, users)
+	a.router.POST("/login", h.Login)
+	a.router.POST("/refresh", h.Refresh)
+	a.router.POST("/logout", h.Logout)
+	a.router.POST("/logout-all", authn, h.LogoutAll)
+	a.router.POST("/password", authn, h.ChangePassword)
+	a.router.GET("/me", authn, func(c *gin.Context) { c.Status(http.StatusOK) })
+	return a
+}
 
-	router := gin.New()
-	router.POST("/login", handler.Login)
+// session is what a client keeps after signing in.
+type session struct {
+	access  string
+	refresh string
+}
 
-	body := bytes.NewBufferString(`{"email":"admin@example.com","password":"test-only-password-123"}`)
-	req := httptest.NewRequest(http.MethodPost, "/login", body)
-	req.Header.Set("Content-Type", "application/json")
-	req.RemoteAddr = "203.0.113.1:1234"
-	rec := httptest.NewRecorder()
+type reply struct {
+	*httptest.ResponseRecorder
+	t *testing.T
+}
 
-	router.ServeHTTP(rec, req)
-
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	var resp authResponse
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-	require.NotEmpty(t, resp.AccessToken)
-	require.Equal(t, "admin@example.com", resp.User.Email)
-	require.Contains(t, resp.User.Roles, "admin")
-	require.NotEmpty(t, repo.lastCreatedRefresh.TokenHash)
-
-	cookies := rec.Result().Cookies()
-	require.NotEmpty(t, cookies)
-	var refreshCookie *http.Cookie
-	for _, c := range cookies {
-		if c.Name == "__Host_refresh" {
-			refreshCookie = c
-			break
+func (r reply) cookie() *http.Cookie {
+	for _, cookie := range r.Result().Cookies() {
+		if cookie.Name == cookieName {
+			return cookie
 		}
 	}
-	require.NotNil(t, refreshCookie)
-	require.True(t, refreshCookie.HttpOnly)
-	require.True(t, refreshCookie.Secure)
-	require.Equal(t, http.SameSiteLaxMode, refreshCookie.SameSite)
-	require.Equal(t, "/", refreshCookie.Path)
+	r.t.Fatalf("no %s cookie in the response", cookieName)
+	return nil
+}
+
+func (r reply) session() session {
+	require.Equal(r.t, http.StatusOK, r.Code, r.Body.String())
+	var body struct {
+		AccessToken string `json:"accessToken"`
+	}
+	require.NoError(r.t, json.Unmarshal(r.Body.Bytes(), &body))
+	require.NotEmpty(r.t, body.AccessToken)
+	return session{access: body.AccessToken, refresh: r.cookie().Value}
+}
+
+func (r reply) details() map[string]string {
+	var body struct {
+		Error struct {
+			Details map[string]string `json:"details"`
+		} `json:"error"`
+	}
+	require.NoError(r.t, json.Unmarshal(r.Body.Bytes(), &body))
+	return body.Error.Details
+}
+
+func (a *api) call(method, path string, s session, body map[string]string) reply {
+	a.t.Helper()
+	payload, err := json.Marshal(body)
+	require.NoError(a.t, err)
+	req := httptest.NewRequest(method, path, strings.NewReader(string(payload)))
+	req.Header.Set("Content-Type", "application/json")
+	if s.access != "" {
+		req.Header.Set("Authorization", "Bearer "+s.access)
+	}
+	if s.refresh != "" {
+		req.AddCookie(&http.Cookie{Name: cookieName, Value: s.refresh})
+	}
+	rec := httptest.NewRecorder()
+	a.router.ServeHTTP(rec, req)
+	return reply{rec, a.t}
+}
+
+func (a *api) login(pass string) reply {
+	return a.call(http.MethodPost, "/login", session{}, map[string]string{"email": email, "password": pass})
+}
+
+func TestLoginSuccess(t *testing.T) {
+	a := newAPI(t, nil)
+	r := a.call(http.MethodPost, "/login", session{}, map[string]string{"email": " Admin@Example.com", "password": password})
+	require.Equal(t, http.StatusBadRequest, r.Code, "surrounding spaces are not a valid address")
+
+	r = a.call(http.MethodPost, "/login", session{}, map[string]string{"email": "Admin@Example.com", "password": password})
+	s := r.session()
+	var body struct {
+		User struct {
+			Email string   `json:"email"`
+			Roles []string `json:"roles"`
+		} `json:"user"`
+	}
+	require.NoError(t, json.Unmarshal(r.Body.Bytes(), &body))
+	require.Equal(t, email, body.User.Email)
+	require.Equal(t, []string{"admin"}, body.User.Roles)
+
+	cookie := r.cookie()
+	require.True(t, cookie.HttpOnly)
+	require.True(t, cookie.Secure)
+	require.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
+	require.Equal(t, "/", cookie.Path)
+	require.Empty(t, cookie.Domain)
+
+	require.Equal(t, http.StatusOK, a.call(http.MethodGet, "/me", s, nil).Code)
 }
 
 func TestLoginInvalidCredentials(t *testing.T) {
-	repo := newUserRepoStub()
-	passwordHash, err := appauth.HashPassword(testPassword)
-	require.NoError(t, err)
-	repo.addUser(models.User{ID: uuid.New(), Email: "admin@example.com", PasswordHash: passwordHash}, []string{"admin"})
+	a := newAPI(t, nil)
+	wrong := a.login("wrong")
+	require.Equal(t, http.StatusUnauthorized, wrong.Code)
+	require.Empty(t, wrong.Result().Cookies())
 
-	tokenService, err := appauth.NewTokenService(strings.Repeat("b", 64), 15*time.Minute, 24*time.Hour)
-	require.NoError(t, err)
-	handler := NewHandler(repo, tokenService, appauth.NewRateLimiter(10, 10, time.Minute), "__Host_refresh")
-
-	router := gin.New()
-	router.POST("/login", handler.Login)
-
-	body := bytes.NewBufferString(`{"email":"admin@example.com","password":"wrong"}`)
-	req := httptest.NewRequest(http.MethodPost, "/login", body)
-	req.Header.Set("Content-Type", "application/json")
-	req.RemoteAddr = "203.0.113.1:1234"
-	rec := httptest.NewRecorder()
-
-	router.ServeHTTP(rec, req)
-
-	require.Equal(t, http.StatusUnauthorized, rec.Code)
-	require.Empty(t, repo.lastCreatedRefresh.TokenHash)
+	// The answer must not reveal whether an account exists.
+	unknown := a.call(http.MethodPost, "/login", session{}, map[string]string{"email": "nobody@example.com", "password": password})
+	require.Equal(t, http.StatusUnauthorized, unknown.Code)
+	require.Equal(t, wrong.Body.String(), unknown.Body.String())
+	dummy := a.call(http.MethodPost, "/login", session{}, map[string]string{"email": "nobody@example.com", "password": "dummy-padding-password"})
+	require.Equal(t, http.StatusUnauthorized, dummy.Code)
 }
 
 func TestLoginRateLimited(t *testing.T) {
-	repo := newUserRepoStub()
-	passwordHash, err := appauth.HashPassword(testPassword)
+	a := newAPI(t, appauth.NewRateLimiter(1, 1, time.Minute))
+	require.Equal(t, http.StatusOK, a.login(password).Code)
+	require.Equal(t, http.StatusTooManyRequests, a.login(password).Code)
+}
+
+func TestLoginLocksTheAccountAfterRepeatedFailures(t *testing.T) {
+	a := newAPI(t, nil)
+	for range 4 {
+		require.Equal(t, http.StatusUnauthorized, a.login("wrong").Code)
+	}
+	a.login(password).session() // a success starts the count again
+	for range 5 {
+		require.Equal(t, http.StatusUnauthorized, a.login("wrong").Code)
+	}
+	locked := a.login(password)
+	require.Equal(t, http.StatusTooManyRequests, locked.Code)
+	wait, err := strconv.Atoi(locked.Header().Get("Retry-After"))
 	require.NoError(t, err)
-	repo.addUser(models.User{ID: uuid.New(), Email: "admin@example.com", PasswordHash: passwordHash}, []string{"admin"})
+	require.InDelta(t, 30, wait, 10)
 
-	tokenService, err := appauth.NewTokenService(strings.Repeat("c", 64), 15*time.Minute, 24*time.Hour)
-	require.NoError(t, err)
-	limiter := appauth.NewRateLimiter(1, 1, time.Minute)
-	handler := NewHandler(repo, tokenService, limiter, "__Host_refresh")
-
-	router := gin.New()
-	router.POST("/login", handler.Login)
-
-	doLogin := func() *httptest.ResponseRecorder {
-		body := bytes.NewBufferString(`{"email":"admin@example.com","password":"test-only-password-123"}`)
-		req := httptest.NewRequest(http.MethodPost, "/login", body)
-		req.Header.Set("Content-Type", "application/json")
-		req.RemoteAddr = "198.51.100.1:1234"
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		return rec
-	}
-
-	require.Equal(t, http.StatusOK, doLogin().Code)
-	require.Equal(t, http.StatusTooManyRequests, doLogin().Code)
+	a.db.MustExec(`UPDATE login_throttle SET locked_until = NOW()`)
+	a.login(password).session()
 }
 
-func TestRefreshSuccess(t *testing.T) {
-	repo := newUserRepoStub()
-	passwordHash, err := appauth.HashPassword(testPassword)
-	require.NoError(t, err)
-	userID := uuid.New()
-	repo.addUser(models.User{ID: userID, Email: "admin@example.com", PasswordHash: passwordHash}, []string{"admin"})
+func TestRefreshRotatesTheSession(t *testing.T) {
+	a := newAPI(t, nil)
+	first := a.login(password).session()
+	second := a.call(http.MethodPost, "/refresh", first, nil).session()
+	require.NotEqual(t, first.refresh, second.refresh)
+	require.Equal(t, http.StatusOK, a.call(http.MethodGet, "/me", second, nil).Code)
 
-	tokenService, err := appauth.NewTokenService(strings.Repeat("d", 64), 15*time.Minute, 24*time.Hour)
-	require.NoError(t, err)
-	handler := NewHandler(repo, tokenService, appauth.NewRateLimiter(10, 10, time.Minute), "__Host_refresh")
-
-	oldRawRefresh := "refresh-token"
-	oldHash := appauth.HashRefreshToken(oldRawRefresh)
-	repo.addRefreshToken(models.RefreshToken{ID: uuid.New(), UserID: userID, TokenHash: oldHash, ExpiresAt: time.Now().Add(time.Hour)})
-
-	router := gin.New()
-	router.POST("/refresh", handler.Refresh)
-
-	req := httptest.NewRequest(http.MethodPost, "/refresh", nil)
-	req.AddCookie(&http.Cookie{Name: "__Host_refresh", Value: oldRawRefresh})
-	rec := httptest.NewRecorder()
-
-	router.ServeHTTP(rec, req)
-
-	require.Equal(t, http.StatusOK, rec.Code)
-	require.True(t, repo.refreshTokens[oldHash].Revoked)
-	require.NotEqual(t, oldHash, repo.lastCreatedRefresh.TokenHash)
-
-	var resp authResponse
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-	require.NotEmpty(t, resp.AccessToken)
-	require.Equal(t, "admin@example.com", resp.User.Email)
-}
-
-func TestRefreshInvalidToken(t *testing.T) {
-	repo := newUserRepoStub()
-	tokenService, err := appauth.NewTokenService(strings.Repeat("e", 64), 15*time.Minute, 24*time.Hour)
-	require.NoError(t, err)
-	handler := NewHandler(repo, tokenService, appauth.NewRateLimiter(10, 10, time.Minute), "__Host_refresh")
-
-	router := gin.New()
-	router.POST("/refresh", handler.Refresh)
-
-	req := httptest.NewRequest(http.MethodPost, "/refresh", nil)
-	req.AddCookie(&http.Cookie{Name: "__Host_refresh", Value: "unknown"})
-	rec := httptest.NewRecorder()
-
-	router.ServeHTTP(rec, req)
-
-	require.Equal(t, http.StatusUnauthorized, rec.Code)
-}
-
-func TestLogoutClearsCookie(t *testing.T) {
-	repo := newUserRepoStub()
-	userID := uuid.New()
-	repo.addUser(models.User{ID: userID, Email: "admin@example.com"}, []string{"admin"})
-	raw := "refresh"
-	hash := appauth.HashRefreshToken(raw)
-	repo.addRefreshToken(models.RefreshToken{ID: uuid.New(), UserID: userID, TokenHash: hash, ExpiresAt: time.Now().Add(time.Hour)})
-
-	handler := NewHandler(repo, nil, nil, "__Host_refresh")
-	router := gin.New()
-	router.POST("/logout", handler.Logout)
-
-	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
-	req.AddCookie(&http.Cookie{Name: "__Host_refresh", Value: raw})
-	rec := httptest.NewRecorder()
-
-	router.ServeHTTP(rec, req)
-
-	require.Equal(t, http.StatusNoContent, rec.Code)
-	require.True(t, repo.refreshTokens[hash].Revoked)
-	cookies := rec.Result().Cookies()
-	require.NotEmpty(t, cookies)
-	found := false
-	for _, c := range cookies {
-		if c.Name == "__Host_refresh" {
-			require.Equal(t, "", c.Value)
-			require.Equal(t, -1, c.MaxAge)
-			found = true
-		}
-	}
-	require.True(t, found)
-}
-
-type userRepoStub struct {
-	usersByEmail       map[string]userRecord
-	usersByID          map[uuid.UUID]userRecord
-	refreshTokens      map[string]models.RefreshToken
-	refreshByID        map[uuid.UUID]string
-	lastCreatedRefresh models.RefreshToken
-}
-
-type userRecord struct {
-	user  models.User
-	roles []string
-}
-
-func newUserRepoStub() *userRepoStub {
-	return &userRepoStub{
-		usersByEmail:  make(map[string]userRecord),
-		usersByID:     make(map[uuid.UUID]userRecord),
-		refreshTokens: make(map[string]models.RefreshToken),
-		refreshByID:   make(map[uuid.UUID]string),
+	for _, token := range []string{"", "unknown"} {
+		require.Equal(t, http.StatusUnauthorized, a.call(http.MethodPost, "/refresh", session{refresh: token}, nil).Code)
 	}
 }
 
-func (s *userRepoStub) addUser(user models.User, roles []string) {
-	record := userRecord{user: user, roles: append([]string(nil), roles...)}
-	s.usersByEmail[strings.ToLower(user.Email)] = record
-	s.usersByID[user.ID] = record
+func TestRefreshReuseEndsTheSession(t *testing.T) {
+	a := newAPI(t, nil)
+	stolen := a.login(password).session()
+	current := a.call(http.MethodPost, "/refresh", stolen, nil).session()
+	a.db.MustExec(`UPDATE refresh_tokens SET rotated_at = rotated_at - INTERVAL '1 minute'`)
+
+	reused := a.call(http.MethodPost, "/refresh", stolen, nil)
+	require.Equal(t, http.StatusUnauthorized, reused.Code)
+	require.Empty(t, reused.cookie().Value)
+	require.Equal(t, http.StatusUnauthorized, a.call(http.MethodPost, "/refresh", current, nil).Code)
 }
 
-func (s *userRepoStub) addRefreshToken(token models.RefreshToken) {
-	s.refreshTokens[token.TokenHash] = token
-	s.refreshByID[token.ID] = token.TokenHash
+func TestLogoutEndsOneSession(t *testing.T) {
+	a := newAPI(t, nil)
+	laptop, phone := a.login(password).session(), a.login(password).session()
+
+	r := a.call(http.MethodPost, "/logout", laptop, nil)
+	require.Equal(t, http.StatusNoContent, r.Code)
+	require.Empty(t, r.cookie().Value)
+	require.Equal(t, -1, r.cookie().MaxAge)
+	require.Equal(t, http.StatusUnauthorized, a.call(http.MethodPost, "/refresh", laptop, nil).Code)
+	a.call(http.MethodPost, "/refresh", phone, nil).session()
+
+	require.Equal(t, http.StatusNoContent, a.call(http.MethodPost, "/logout", session{}, nil).Code)
 }
 
-func (s *userRepoStub) GetByEmail(ctx context.Context, email string) (models.User, []string, error) {
-	rec, ok := s.usersByEmail[strings.ToLower(email)]
-	if !ok {
-		return models.User{}, nil, repos.ErrNotFound
+func TestLogoutAllEndsEverySessionAtOnce(t *testing.T) {
+	a := newAPI(t, nil)
+	laptop, phone := a.login(password).session(), a.login(password).session()
+	require.Equal(t, http.StatusUnauthorized, a.call(http.MethodPost, "/logout-all", session{}, nil).Code)
+
+	require.Equal(t, http.StatusNoContent, a.call(http.MethodPost, "/logout-all", laptop, nil).Code)
+	for _, s := range []session{laptop, phone} {
+		require.Equal(t, http.StatusUnauthorized, a.call(http.MethodGet, "/me", s, nil).Code, "access tokens stop working too")
+		require.Equal(t, http.StatusUnauthorized, a.call(http.MethodPost, "/refresh", s, nil).Code)
 	}
-	return rec.user, append([]string(nil), rec.roles...), nil
+	require.Equal(t, http.StatusOK, a.call(http.MethodGet, "/me", a.login(password).session(), nil).Code)
 }
 
-func (s *userRepoStub) GetByID(ctx context.Context, id uuid.UUID) (models.User, []string, error) {
-	rec, ok := s.usersByID[id]
-	if !ok {
-		return models.User{}, nil, repos.ErrNotFound
+func TestChangePassword(t *testing.T) {
+	a := newAPI(t, nil)
+	laptop, phone := a.login(password).session(), a.login(password).session()
+	change := func(s session, current, next string) reply {
+		return a.call(http.MethodPost, "/password", s, map[string]string{"currentPassword": current, "newPassword": next})
 	}
-	return rec.user, append([]string(nil), rec.roles...), nil
+	const next = "gajah payung menari"
+
+	require.Equal(t, http.StatusUnauthorized, change(session{}, password, next).Code)
+	require.Equal(t, map[string]string{"currentPassword": "is incorrect"}, change(laptop, "wrong", next).details())
+	require.Equal(t, map[string]string{"newPassword": "must be at least 12 characters"}, change(laptop, password, "short").details())
+	require.Equal(t, map[string]string{"newPassword": "must differ from the current password"}, change(laptop, password, password).details())
+	require.Equal(t, http.StatusOK, a.call(http.MethodGet, "/me", phone, nil).Code)
+
+	renewed := change(laptop, password, next).session()
+	require.Equal(t, http.StatusOK, a.call(http.MethodGet, "/me", renewed, nil).Code)
+	a.call(http.MethodPost, "/refresh", renewed, nil).session()
+	require.Equal(t, http.StatusUnauthorized, a.call(http.MethodGet, "/me", phone, nil).Code)
+	require.Equal(t, http.StatusUnauthorized, a.login(password).Code)
+	a.login(next).session()
 }
 
-func (s *userRepoStub) CreateRefreshToken(ctx context.Context, token models.RefreshToken) error {
-	s.refreshTokens[token.TokenHash] = token
-	s.refreshByID[token.ID] = token.TokenHash
-	s.lastCreatedRefresh = token
-	return nil
-}
-
-func (s *userRepoStub) FindRefreshTokenByHash(ctx context.Context, hash string) (models.RefreshToken, error) {
-	token, ok := s.refreshTokens[hash]
-	if !ok {
-		return models.RefreshToken{}, repos.ErrNotFound
+func TestChangePasswordLimitsGuesses(t *testing.T) {
+	a := newAPI(t, nil)
+	s := a.login(password).session()
+	guess := func() int {
+		return a.call(http.MethodPost, "/password", s, map[string]string{"currentPassword": "wrong", "newPassword": "gajah payung menari"}).Code
 	}
-	return token, nil
-}
-
-func (s *userRepoStub) RevokeRefreshToken(ctx context.Context, id uuid.UUID) (bool, error) {
-	hash, ok := s.refreshByID[id]
-	if !ok {
-		return false, nil
+	for range 5 {
+		require.Equal(t, http.StatusBadRequest, guess())
 	}
-	token := s.refreshTokens[hash]
-	if token.Revoked {
-		return false, nil
-	}
-	token.Revoked = true
-	s.refreshTokens[hash] = token
-	return true, nil
-}
-
-func (s *userRepoStub) RevokeRefreshTokenByHash(ctx context.Context, hash string) error {
-	token, ok := s.refreshTokens[hash]
-	if ok {
-		token.Revoked = true
-		s.refreshTokens[hash] = token
-	}
-	return nil
+	require.Equal(t, http.StatusTooManyRequests, guess(), "a stolen session cannot be used to guess the password")
 }

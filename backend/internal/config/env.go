@@ -23,7 +23,7 @@ const (
 	defaultConnMaxLifetime      = time.Hour
 	defaultAccessTTLMin         = 15
 	defaultRefreshTTLDays       = 7
-	defaultRefreshCookie        = "__Host_refresh"
+	defaultRefreshCookie        = "__Host-refresh"
 	defaultLoginPerMin          = 5
 	defaultLoginBurst           = 10
 	defaultStorageDriver        = string(StorageDriverSupabase)

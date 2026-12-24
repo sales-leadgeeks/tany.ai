@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,10 +11,53 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	appauth "github.com/tanydotai/tanyai/backend/internal/auth"
+	"github.com/tanydotai/tanyai/backend/internal/repos"
 )
 
 func init() {
 	gin.SetMode(gin.TestMode)
+}
+
+// sessionVersion answers with the same version for every user; -1 means the user
+// does not exist.
+type sessionVersion int
+
+func (v sessionVersion) SessionVersion(context.Context, uuid.UUID) (int, error) {
+	if v < 0 {
+		return 0, repos.ErrNotFound
+	}
+	return int(v), nil
+}
+
+func TestAuthnChecksSessionVersion(t *testing.T) {
+	tokenService, err := appauth.NewTokenService(strings.Repeat("v", 64), time.Minute, time.Hour)
+	if err != nil {
+		t.Fatalf("token service: %v", err)
+	}
+	token, err := tokenService.GenerateAccessToken(appauth.Subject{ID: uuid.New(), Email: "user@example.com", SessionVersion: 3})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	for name, tc := range map[string]struct {
+		current sessionVersion
+		want    int
+	}{
+		"current":      {3, http.StatusOK},
+		"ended":        {4, http.StatusUnauthorized},
+		"user deleted": {-1, http.StatusUnauthorized},
+	} {
+		t.Run(name, func(t *testing.T) {
+			router := gin.New()
+			router.GET("/admin", Authn(tokenService, tc.current), func(c *gin.Context) { c.Status(http.StatusOK) })
+			req := httptest.NewRequest(http.MethodGet, "/admin", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("got %d, want %d", rec.Code, tc.want)
+			}
+		})
+	}
 }
 
 func TestAuthnMissingToken(t *testing.T) {
@@ -22,7 +66,7 @@ func TestAuthnMissingToken(t *testing.T) {
 		t.Fatalf("token service: %v", err)
 	}
 	router := gin.New()
-	router.GET("/admin", Authn(tokenService), func(c *gin.Context) { c.Status(http.StatusOK) })
+	router.GET("/admin", Authn(tokenService, sessionVersion(0)), func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	req := httptest.NewRequest(http.MethodGet, "/admin", nil)
 	rec := httptest.NewRecorder()
@@ -39,7 +83,7 @@ func TestAuthnInvalidToken(t *testing.T) {
 		t.Fatalf("token service: %v", err)
 	}
 	router := gin.New()
-	router.GET("/admin", Authn(tokenService), func(c *gin.Context) { c.Status(http.StatusOK) })
+	router.GET("/admin", Authn(tokenService, sessionVersion(0)), func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	req := httptest.NewRequest(http.MethodGet, "/admin", nil)
 	req.Header.Set("Authorization", "Bearer invalid")
@@ -65,7 +109,7 @@ func TestAuthnExpiredToken(t *testing.T) {
 	tokenService.SetClock(func() time.Time { return base.Add(appauth.ClockSkew + 2*time.Second) })
 
 	router := gin.New()
-	router.GET("/admin", Authn(tokenService), func(c *gin.Context) { c.Status(http.StatusOK) })
+	router.GET("/admin", Authn(tokenService, sessionVersion(0)), func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	req := httptest.NewRequest(http.MethodGet, "/admin", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -88,7 +132,7 @@ func TestAuthzAdminRejectsNonAdmin(t *testing.T) {
 	}
 
 	router := gin.New()
-	router.GET("/admin", Authn(tokenService), AuthzAdmin(), func(c *gin.Context) { c.Status(http.StatusOK) })
+	router.GET("/admin", Authn(tokenService, sessionVersion(0)), AuthzAdmin(), func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	req := httptest.NewRequest(http.MethodGet, "/admin", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -111,7 +155,7 @@ func TestAuthzAdminAllowsAdmin(t *testing.T) {
 	}
 
 	router := gin.New()
-	router.GET("/admin", Authn(tokenService), AuthzAdmin(), func(c *gin.Context) { c.Status(http.StatusOK) })
+	router.GET("/admin", Authn(tokenService, sessionVersion(0)), AuthzAdmin(), func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	req := httptest.NewRequest(http.MethodGet, "/admin", nil)
 	req.Header.Set("Authorization", "Bearer "+token)

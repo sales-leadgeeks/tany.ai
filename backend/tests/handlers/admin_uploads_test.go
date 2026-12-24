@@ -218,6 +218,11 @@ func TestAdminUploadsRateLimited(t *testing.T) {
 	require.Equal(t, http.StatusTooManyRequests, rec2.Code)
 }
 
+// anySession accepts the session version of every token.
+type anySession struct{}
+
+func (anySession) SessionVersion(context.Context, uuid.UUID) (int, error) { return 0, nil }
+
 func setupUploadRouter(t *testing.T, store storage.ObjectStorage, policy config.UploadConfig, limiter *appauth.RateLimiter) (*gin.Engine, *appauth.TokenService) {
 	t.Helper()
 
@@ -227,7 +232,7 @@ func setupUploadRouter(t *testing.T, store storage.ObjectStorage, policy config.
 	handler := admin.NewUploadsHandler(store, policy, log.New(io.Discard, "", 0))
 
 	router := gin.New()
-	group := router.Group("/api/admin", middleware.Authn(tokenService), middleware.AuthzAdmin())
+	group := router.Group("/api/admin", middleware.Authn(tokenService, anySession{}), middleware.AuthzAdmin())
 	group.POST("/uploads", middleware.RateLimitByIP(limiter), handler.Create)
 	return router, tokenService
 }

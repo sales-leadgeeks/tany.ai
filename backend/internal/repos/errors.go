@@ -1,6 +1,9 @@
 package repos
 
-import "errors"
+import (
+	"database/sql"
+	"errors"
+)
 
 var (
 	// ErrNotFound indicates the requested record does not exist.
@@ -10,3 +13,11 @@ var (
 	// ErrInvalidSortDirection indicates the sort direction is invalid.
 	ErrInvalidSortDirection = errors.New("invalid sort direction")
 )
+
+// notFoundOr translates the driver's "no rows" into ErrNotFound.
+func notFoundOr(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}

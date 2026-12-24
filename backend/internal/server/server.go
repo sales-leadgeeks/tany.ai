@@ -135,7 +135,6 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	rateLimiter := auth.NewRateLimiter(cfg.LoginRateLimitPerMin, cfg.LoginRateLimitBurst, 10*time.Minute)
 
 	profileRepo := repos.NewProfileRepository(database)
 	skillsRepo := repos.NewSkillRepository(database)
@@ -157,7 +156,14 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	uploadsLogger := log.New(os.Stdout, "", 0)
 	uploadsHandler := adminhandlers.NewUploadsHandler(objectStore, cfg.Upload, uploadsLogger)
 	uploadLimiter := auth.NewRateLimiter(cfg.UploadRateLimitPerMin, cfg.UploadRateLimitBurst, 10*time.Minute)
-	authHandler := authhandlers.NewHandler(userRepo, tokenService, rateLimiter, cfg.RefreshCookieName)
+	authHandler := authhandlers.NewHandler(authhandlers.Config{
+		Users:             userRepo,
+		Tokens:            tokenService,
+		Throttle:          repos.NewLoginThrottle(database),
+		Limiter:           auth.NewRateLimiter(cfg.LoginRateLimitPerMin, cfg.LoginRateLimitBurst, 10*time.Minute),
+		RefreshCookieName: cfg.RefreshCookieName,
+	})
+	authenticated := middleware.Authn(tokenService, userRepo)
 
 	engine.GET("/healthz", healthHandler.HandleHealth)
 	engine.GET("/livez", healthHandler.HandleLiveness)
@@ -192,9 +198,11 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		authGroup.POST("/login", authHandler.Login)
 		authGroup.POST("/refresh", authHandler.Refresh)
 		authGroup.POST("/logout", authHandler.Logout)
+		authGroup.POST("/logout-all", authenticated, authHandler.LogoutAll)
+		authGroup.POST("/password", authenticated, authHandler.ChangePassword)
 	}
 
-	adminGroup := engine.Group("/api/admin", middleware.Authn(tokenService), middleware.AuthzAdmin())
+	adminGroup := engine.Group("/api/admin", authenticated, middleware.AuthzAdmin())
 	{
 		adminGroup.GET("/profile", profileHandler.Get)
 		adminGroup.PUT("/profile", profileHandler.Put)

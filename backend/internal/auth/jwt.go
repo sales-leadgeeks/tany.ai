@@ -28,18 +28,20 @@ var ErrTokenExpired = errors.New("token expired")
 
 // Subject represents identity data embedded within tokens.
 type Subject struct {
-	ID    uuid.UUID
-	Email string
-	Roles []string
+	ID             uuid.UUID
+	Email          string
+	Roles          []string
+	SessionVersion int
 }
 
 // Claims represents validated access token data.
 type Claims struct {
-	UserID    uuid.UUID
-	Email     string
-	Roles     []string
-	IssuedAt  time.Time
-	ExpiresAt time.Time
+	UserID         uuid.UUID
+	Email          string
+	Roles          []string
+	SessionVersion int
+	IssuedAt       time.Time
+	ExpiresAt      time.Time
 }
 
 // TokenService issues and validates access/refresh tokens.
@@ -51,8 +53,9 @@ type TokenService struct {
 }
 
 type accessTokenClaims struct {
-	Email string   `json:"email"`
-	Roles []string `json:"roles"`
+	Email          string   `json:"email"`
+	Roles          []string `json:"roles"`
+	SessionVersion int      `json:"ver"`
 	jwt.RegisteredClaims
 }
 
@@ -91,8 +94,9 @@ func (s *TokenService) GenerateAccessToken(sub Subject) (string, error) {
 	}
 	now := s.now()
 	claims := accessTokenClaims{
-		Email: sub.Email,
-		Roles: append([]string(nil), sub.Roles...),
+		Email:          sub.Email,
+		Roles:          append([]string(nil), sub.Roles...),
+		SessionVersion: sub.SessionVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   sub.ID.String(),
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -112,7 +116,8 @@ func (s *TokenService) ValidateAccessToken(token string) (*Claims, error) {
 	parsed := &accessTokenClaims{}
 	_, err := jwt.ParseWithClaims(token, parsed, func(_ *jwt.Token) (interface{}, error) {
 		return s.secret, nil
-	}, jwt.WithTimeFunc(s.now), jwt.WithLeeway(clockSkew))
+	}, jwt.WithTimeFunc(s.now), jwt.WithLeeway(clockSkew),
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired())
 	if err != nil {
 		if errors.Is(err, jwt.ErrTokenExpired) {
 			return nil, ErrTokenExpired
@@ -141,11 +146,12 @@ func (s *TokenService) ValidateAccessToken(token string) (*Claims, error) {
 	}
 
 	return &Claims{
-		UserID:    subjectID,
-		Email:     parsed.Email,
-		Roles:     roles,
-		IssuedAt:  issuedAt,
-		ExpiresAt: expiresAt,
+		UserID:         subjectID,
+		Email:          parsed.Email,
+		Roles:          roles,
+		SessionVersion: parsed.SessionVersion,
+		IssuedAt:       issuedAt,
+		ExpiresAt:      expiresAt,
 	}, nil
 }
 

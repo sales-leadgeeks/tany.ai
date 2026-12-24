@@ -1,12 +1,17 @@
 package middleware
 
 import (
+	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/tanydotai/tanyai/backend/internal/auth"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
+	"github.com/tanydotai/tanyai/backend/internal/repos"
 )
 
 const contextClaimsKey = "auth.claims"
@@ -16,8 +21,15 @@ type AccessTokenValidator interface {
 	ValidateAccessToken(token string) (*auth.Claims, error)
 }
 
-// Authn enforces JWT-based authentication on protected routes.
-func Authn(validator AccessTokenValidator) gin.HandlerFunc {
+// SessionVersions tells which access tokens of a user are still accepted.
+type SessionVersions interface {
+	SessionVersion(ctx context.Context, userID uuid.UUID) (int, error)
+}
+
+// Authn enforces JWT-based authentication on protected routes. Besides the
+// signature it compares the token's session version with the database, so
+// "log out everywhere" and a password change take effect at once.
+func Authn(validator AccessTokenValidator, sessions SessionVersions) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if header == "" {
@@ -39,6 +51,16 @@ func Authn(validator AccessTokenValidator) gin.HandlerFunc {
 
 		claims, err := validator.ValidateAccessToken(token)
 		if err != nil {
+			httpapi.RespondError(c, http.StatusUnauthorized, httpapi.ErrorCodeUnauthorized, "invalid or expired token", nil)
+			return
+		}
+		version, err := sessions.SessionVersion(c.Request.Context(), claims.UserID)
+		if err != nil && !errors.Is(err, repos.ErrNotFound) {
+			slog.Error("session_check_failed", "error", err)
+			httpapi.RespondError(c, http.StatusInternalServerError, httpapi.ErrorCodeInternal, "internal server error", nil)
+			return
+		}
+		if err != nil || version != claims.SessionVersion {
 			httpapi.RespondError(c, http.StatusUnauthorized, httpapi.ErrorCodeUnauthorized, "invalid or expired token", nil)
 			return
 		}

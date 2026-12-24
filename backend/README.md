@@ -126,7 +126,7 @@ go build ./...
    { "email": "admin@example.com", "password": "<password-yang-dipakai-saat-bootstrap>" }
    ```
 
-   Response akan berisi `accessToken` (Bearer JWT) dan informasi user, serta mengatur cookie `__Host_refresh` (HttpOnly, Secure) untuk keperluan refresh.
+   Response akan berisi `accessToken` (Bearer JWT) dan informasi user, serta mengatur cookie `__Host-refresh` (HttpOnly, Secure) untuk keperluan refresh.
 
 4. Gunakan endpoint `POST /api/auth/refresh` untuk memperoleh access token baru ketika mendekati kedaluwarsa, dan `POST /api/auth/logout` untuk mencabut sesi.
 

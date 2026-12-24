@@ -55,7 +55,7 @@ func New(db *sqlx.DB, policy Policy) *Service {
 // Run applies every rule once and returns the deleted row count per rule. A
 // failing rule does not stop the others.
 func (s *Service) Run(ctx context.Context) (map[string]int64, error) {
-	deleted := make(map[string]int64, len(s.rules)+1)
+	deleted := make(map[string]int64, len(s.rules)+2)
 	var errs []error
 	for _, r := range s.rules {
 		if r.days <= 0 {
@@ -71,11 +71,20 @@ func (s *Service) Run(ctx context.Context) (map[string]int64, error) {
 			}
 		}
 	}
-	// Expired refresh tokens can never be used again.
-	count, err := s.exec(ctx, `DELETE FROM refresh_tokens WHERE expires_at < $1`, s.now().UTC())
-	deleted["refresh_tokens"] = count
-	if err != nil {
-		errs = append(errs, fmt.Errorf("retention refresh_tokens: %w", err))
+	for _, table := range []struct {
+		name, statement string
+		cutoff          time.Time
+	}{
+		// Expired refresh tokens can never be used again.
+		{"refresh_tokens", `DELETE FROM refresh_tokens WHERE expires_at < $1`, s.now().UTC()},
+		// The throttle forgets attempts after an hour by itself.
+		{"login_throttle", `DELETE FROM login_throttle WHERE last_attempt_at < $1`, s.now().UTC().Add(-24 * time.Hour)},
+	} {
+		count, err := s.exec(ctx, table.statement, table.cutoff)
+		deleted[table.name] = count
+		if err != nil {
+			errs = append(errs, fmt.Errorf("retention %s: %w", table.name, err))
+		}
 	}
 	return deleted, errors.Join(errs...)
 }

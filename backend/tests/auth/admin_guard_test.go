@@ -103,6 +103,9 @@ func newTestServer(t *testing.T) (*server.Server, *appauth.TokenService, func())
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT value FROM embedding_config WHERE key = $1")).
 		WithArgs("personalization").
 		WillReturnError(sql.ErrNoRows)
+	// Reached only by requests with a valid signature.
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT session_version FROM users WHERE id = $1")).
+		WillReturnRows(sqlmock.NewRows([]string{"session_version"}).AddRow(0))
 
 	cfg := config.Config{
 		AppEnv:                   "test",
@@ -113,7 +116,7 @@ func newTestServer(t *testing.T) (*server.Server, *appauth.TokenService, func())
 		JWTSecret:                strings.Repeat("s", 64),
 		AccessTokenTTL:           15 * time.Minute,
 		RefreshTokenTTL:          7 * 24 * time.Hour,
-		RefreshCookieName:        "__Host_refresh",
+		RefreshCookieName:        "__Host-refresh",
 		LoginRateLimitPerMin:     5,
 		LoginRateLimitBurst:      10,
 		UploadRateLimitPerMin:    10,
