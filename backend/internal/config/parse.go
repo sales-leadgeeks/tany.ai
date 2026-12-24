@@ -74,16 +74,6 @@ func (r *envReader) nonNegativeInt(key string, target *int) {
 	})
 }
 
-func (r *envReader) fraction(key string, target *float64) {
-	parse(r, key, target, func(raw string) (float64, error) {
-		value, err := strconv.ParseFloat(raw, 64)
-		if err != nil {
-			return 0, err
-		}
-		return min(max(value, 0), 1), nil
-	})
-}
-
 func (r *envReader) duration(key string, target *time.Duration) {
 	parse(r, key, target, func(raw string) (time.Duration, error) {
 		value, err := time.ParseDuration(raw)

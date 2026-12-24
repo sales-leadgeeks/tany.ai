@@ -1,12 +1,13 @@
+// Package embedding finds the parts of the knowledge base that are closest to a
+// question, so the assistant can pick up the owner's way of speaking.
 package embedding
 
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"sort"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -16,15 +17,27 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/services/kb"
 )
 
-// Provider defines the behaviour required from an embedding generator.
-type Provider interface {
-	Embed(ctx context.Context, input string) ([]float32, error)
+const (
+	// minScore is the cosine similarity below which a snippet has little to do
+	// with the question. Models differ, so it only removes clear misses.
+	minScore    = 0.3
+	maxSnippets = 5
+	// maxCachedQuestions bounds the memory used by the cache.
+	maxCachedQuestions = 1000
+	defaultCacheTTL    = 24 * time.Hour
+)
+
+// Model computes vectors. Vectors of different models cannot be compared.
+type Model struct {
+	Provider string
+	Name     string
+	Embed    func(ctx context.Context, text string) ([]float32, error)
 }
 
-// DimensionProvider exposes a provider's configured output dimension when it
-// can be known before making a request.
-type DimensionProvider interface {
-	EmbeddingDimension() int
+// Models selects the model to use. It returns ErrProviderMissing when none is
+// configured.
+type Models interface {
+	EmbeddingModel(ctx context.Context) (Model, error)
 }
 
 // ErrProviderMissing indicates an embedding provider was not configured.
@@ -32,11 +45,16 @@ var ErrProviderMissing = errors.New("embedding provider is not configured")
 
 // Summary captures high level metrics for admin dashboards.
 type Summary struct {
-	Enabled         bool       `json:"enabled"`
-	Provider        string     `json:"provider"`
-	Dimension       int        `json:"dimension"`
-	Count           int64      `json:"count"`
-	Weight          float64    `json:"weight"`
+	Enabled   bool   `json:"enabled"`
+	Provider  string `json:"provider"`
+	Model     string `json:"model"`
+	Dimension int    `json:"dimension"`
+	// Count is the number of vectors of the selected model.
+	Count  int64   `json:"count"`
+	Weight float64 `json:"weight"`
+	// NeedsReindex is true when the selected model has not processed the
+	// knowledge base yet, so personalization has no effect.
+	NeedsReindex    bool       `json:"needsReindex"`
 	LastReindexedAt *time.Time `json:"lastReindexedAt,omitempty"`
 	LastResetAt     *time.Time `json:"lastResetAt,omitempty"`
 }
@@ -59,32 +77,22 @@ type PersonalizationResult struct {
 
 // Options configures the service behaviour.
 type Options struct {
-	Enabled       bool
-	ProviderName  string
-	Dimension     int
-	CacheTTL      time.Duration
-	DefaultWeight float64
-	MinScore      float64
-	MaxSnippets   int
+	Enabled bool
+	// Dimension is the length of every vector.
+	Dimension int
+	CacheTTL  time.Duration
 }
 
-// Service orchestrates embedding management and personalization retrieval.
+// Service orchestrates embedding management and personalization retrieval. It
+// reads the settings from the database every time, so a change made through one
+// API instance applies to all of them.
 type Service struct {
-	repo     Repository
-	provider Provider
+	repo   Repository
+	models Models
+	opts   Options
 
-	enabled      bool
-	providerName string
-	dimension    int
-
-	cacheTTL    time.Duration
-	minScore    float64
-	maxSnippets int
-
-	mu     sync.RWMutex
-	cache  map[string]cacheEntry
-	config models.EmbeddingConfig
-	weight float64
+	mu    sync.Mutex
+	cache map[[sha256.Size]byte]cacheEntry
 }
 
 type cacheEntry struct {
@@ -92,112 +100,43 @@ type cacheEntry struct {
 	expires  time.Time
 }
 
-// NewService constructs a Service using the provided repository and provider.
-func NewService(ctx context.Context, repo Repository, provider Provider, opts Options) (*Service, error) {
-	if repo == nil {
-		return nil, errors.New("repository is required")
-	}
-	if opts.Dimension <= 0 {
-		opts.Dimension = 1536
-	}
+// NewService constructs a Service using the provided repository and models.
+func NewService(repo Repository, models Models, opts Options) *Service {
 	if opts.CacheTTL <= 0 {
-		opts.CacheTTL = 24 * time.Hour
+		opts.CacheTTL = defaultCacheTTL
 	}
-	if opts.MinScore <= 0 {
-		opts.MinScore = 0.45
-	}
-	if opts.MaxSnippets <= 0 {
-		opts.MaxSnippets = 5
-	}
-	if dimensionProvider, ok := provider.(DimensionProvider); ok {
-		if dimension := dimensionProvider.EmbeddingDimension(); dimension > 0 && dimension != opts.Dimension {
-			return nil, fmt.Errorf("embedding provider dimension mismatch: configured %d, provider %d", opts.Dimension, dimension)
-		}
-	}
-
-	cfg, err := repo.LoadConfig(ctx)
-	if err != nil {
-		return nil, err
-	}
-	weight := clampWeight(cfg.Weight)
-
-	service := &Service{
-		repo:         repo,
-		provider:     provider,
-		enabled:      opts.Enabled,
-		providerName: strings.TrimSpace(opts.ProviderName),
-		dimension:    opts.Dimension,
-		cacheTTL:     opts.CacheTTL,
-		minScore:     opts.MinScore,
-		maxSnippets:  opts.MaxSnippets,
-		cache:        make(map[string]cacheEntry),
-		config:       cfg,
-		weight:       weight,
-	}
-	return service, nil
-}
-
-// Enabled reports whether personalization is globally enabled.
-func (s *Service) Enabled() bool {
-	return s != nil && s.enabled && s.provider != nil
-}
-
-// Weight returns the personalization weight multiplier.
-func (s *Service) Weight() float64 {
-	if s == nil {
-		return 0
-	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.weight
+	return &Service{repo: repo, models: models, opts: opts, cache: map[[sha256.Size]byte]cacheEntry{}}
 }
 
 // Summary returns high level metrics for the admin UI.
 func (s *Service) Summary(ctx context.Context) (Summary, error) {
-	count, err := s.repo.Count(ctx)
+	cfg, err := s.repo.LoadConfig(ctx)
 	if err != nil {
 		return Summary{}, err
 	}
-	s.mu.RLock()
-	cfg := s.config
-	weight := s.weight
-	s.mu.RUnlock()
-
 	summary := Summary{
-		Enabled:   s.Enabled(),
-		Provider:  s.providerName,
-		Dimension: s.dimension,
-		Count:     count,
-		Weight:    weight,
+		Dimension:       s.opts.Dimension,
+		Weight:          cfg.Weight,
+		LastReindexedAt: cfg.LastReindexedAt,
+		LastResetAt:     cfg.LastResetAt,
 	}
-	if !cfg.LastReindexedAt.IsZero() {
-		ts := cfg.LastReindexedAt.UTC()
-		summary.LastReindexedAt = &ts
+	model, err := s.models.EmbeddingModel(ctx)
+	if err != nil && !errors.Is(err, ErrProviderMissing) {
+		return Summary{}, err
 	}
-	if !cfg.LastResetAt.IsZero() {
-		ts := cfg.LastResetAt.UTC()
-		summary.LastResetAt = &ts
+	summary.Provider, summary.Model = model.Provider, model.Name
+	summary.Enabled = s.opts.Enabled && err == nil
+	if summary.Count, err = s.repo.Count(ctx, model); err != nil {
+		return Summary{}, err
 	}
+	summary.NeedsReindex = summary.Enabled && summary.Count == 0
 	return summary, nil
 }
 
 // SetWeight updates personalization weight and persists it.
 func (s *Service) SetWeight(ctx context.Context, weight float64) (float64, error) {
-	if s == nil {
-		return 0, errors.New("service is nil")
-	}
-	clamped := clampWeight(weight)
-	s.mu.Lock()
-	s.weight = clamped
-	s.config.Weight = clamped
-	cfg := s.config
-	s.mu.Unlock()
-
-	if err := s.repo.SaveConfig(ctx, cfg); err != nil {
-		return 0, err
-	}
-	s.invalidateCache()
-	return clamped, nil
+	weight = min(max(weight, 0), 1)
+	return weight, s.repo.UpdateConfig(ctx, map[string]any{"weight": weight})
 }
 
 // Reset removes all embeddings and records the reset timestamp.
@@ -205,24 +144,16 @@ func (s *Service) Reset(ctx context.Context) error {
 	if err := s.repo.DeleteAll(ctx); err != nil {
 		return err
 	}
-	now := time.Now().UTC()
-	s.mu.Lock()
-	s.config.LastResetAt = now
-	s.config.LastReindexedAt = time.Time{}
-	cfg := s.config
-	s.mu.Unlock()
-
-	s.invalidateCache()
-	return s.repo.SaveConfig(ctx, cfg)
+	return s.repo.UpdateConfig(ctx, map[string]any{"lastResetAt": time.Now().UTC(), "lastReindexedAt": nil})
 }
 
-// Reindex rebuilds embeddings using the provided knowledge base snapshot.
-// Vectors are generated in a detached batch and are only made visible after
-// the repository commits the complete replacement atomically. A failed run is
-// therefore safe to retry without first losing the existing index.
+// Reindex computes the vectors of the whole knowledge base with the selected
+// model. They replace the previous ones only when all of them are ready, so a
+// failed run can be repeated without losing anything.
 func (s *Service) Reindex(ctx context.Context, base kb.KnowledgeBase) (int, error) {
-	if s.provider == nil {
-		return 0, ErrProviderMissing
+	model, err := s.models.EmbeddingModel(ctx)
+	if err != nil {
+		return 0, err
 	}
 	entries := gatherEntries(base)
 	if len(entries) == 0 {
@@ -230,151 +161,103 @@ func (s *Service) Reindex(ctx context.Context, base kb.KnowledgeBase) (int, erro
 	}
 	generated := make([]models.Embedding, 0, len(entries))
 	for _, entry := range entries {
-		vector, err := s.provider.Embed(ctx, entry.Content)
+		vector, err := s.embed(ctx, model, entry.Content)
 		if err != nil {
-			return 0, fmt.Errorf("generate embedding for %s: %w", entry.Kind, err)
+			return 0, fmt.Errorf("embed %s: %w", entry.Kind, err)
 		}
-		if len(vector) != s.dimension {
-			return 0, fmt.Errorf("embedding dimension mismatch: expected %d got %d", s.dimension, len(vector))
-		}
-		metadata := models.JSONB(entry.Metadata)
-		if metadata == nil {
-			metadata = models.JSONB{}
-		}
-		embedding := models.Embedding{
-			ID:       uuid.New(),
+		generated = append(generated, models.Embedding{
 			Kind:     entry.Kind,
 			RefID:    entry.RefID,
 			Content:  entry.Content,
 			Vector:   vector,
-			Metadata: metadata,
-		}
-		generated = append(generated, embedding)
+			Metadata: entry.Metadata,
+		})
 	}
-
-	if err := s.repo.ReplaceAll(ctx, generated); err != nil {
+	if err := s.repo.ReplaceAll(ctx, model, generated); err != nil {
 		return 0, err
 	}
-	created := len(generated)
+	return len(generated), s.repo.UpdateConfig(ctx, map[string]any{"lastReindexedAt": time.Now().UTC()})
+}
 
-	now := time.Now().UTC()
-	s.mu.Lock()
-	s.config.LastReindexedAt = now
-	cfg := s.config
-	s.mu.Unlock()
-
-	s.invalidateCache()
-	if err := s.repo.SaveConfig(ctx, cfg); err != nil {
-		return created, err
+func (s *Service) embed(ctx context.Context, model Model, text string) ([]float32, error) {
+	vector, err := model.Embed(ctx, text)
+	if err == nil && len(vector) != s.opts.Dimension {
+		err = fmt.Errorf("embedding dimension mismatch: expected %d got %d", s.opts.Dimension, len(vector))
 	}
-	return created, nil
+	return vector, err
 }
 
 // Personalize performs a similarity lookup to enrich prompts.
 func (s *Service) Personalize(ctx context.Context, question string) (PersonalizationResult, error) {
-	result := PersonalizationResult{
-		Enabled:  s.Enabled(),
-		Provider: s.providerName,
-	}
-	if !result.Enabled {
-		result.Weight = s.Weight()
-		return result, nil
-	}
-
 	question = strings.TrimSpace(question)
-	if question == "" {
-		result.Weight = s.Weight()
+	if !s.opts.Enabled || question == "" {
+		return PersonalizationResult{}, nil
+	}
+	model, err := s.models.EmbeddingModel(ctx)
+	if errors.Is(err, ErrProviderMissing) {
+		return PersonalizationResult{}, nil
+	}
+	if err != nil {
+		return PersonalizationResult{}, err
+	}
+	cfg, err := s.repo.LoadConfig(ctx)
+	if err != nil {
+		return PersonalizationResult{}, err
+	}
+	result := PersonalizationResult{Enabled: true, Provider: model.Provider, Weight: cfg.Weight}
+	if cfg.Weight <= 0 || cfg.LastReindexedAt == nil {
+		// Without weight or vectors the lookup would be paid for but not used.
 		return result, nil
 	}
 
-	cacheKey := cacheKey(question)
-	if snippets, ok := s.lookupCache(cacheKey); ok {
+	key := cacheKey(model, *cfg.LastReindexedAt, question)
+	if snippets, ok := s.lookupCache(key); ok {
 		result.Snippets = snippets
-		result.Weight = s.Weight()
 		return result, nil
 	}
-
-	vector, err := s.provider.Embed(ctx, question)
+	vector, err := s.embed(ctx, model, question)
 	if err != nil {
 		return result, err
 	}
-	if len(vector) != s.dimension {
-		return result, fmt.Errorf("embedding dimension mismatch: expected %d got %d", s.dimension, len(vector))
-	}
-
-	matches, err := s.repo.Similar(ctx, vector, s.maxSnippets, s.minScore, nil)
+	matches, err := s.repo.Similar(ctx, model, vector, maxSnippets, minScore)
 	if err != nil {
 		return result, err
 	}
-	snippets := make([]Snippet, 0, len(matches))
+	result.Snippets = make([]Snippet, 0, len(matches))
 	for _, match := range matches {
-		snippets = append(snippets, Snippet{
-			Kind:    match.Kind,
-			Score:   match.Score,
-			Content: match.Content,
-			Metadata: func(data models.JSONB) map[string]any {
-				if data == nil {
-					return map[string]any{}
-				}
-				clone := make(map[string]any, len(data))
-				for k, v := range data {
-					clone[k] = v
-				}
-				return clone
-			}(match.Metadata),
+		result.Snippets = append(result.Snippets, Snippet{
+			Kind:     match.Kind,
+			Score:    match.Score,
+			Content:  match.Content,
+			Metadata: match.Metadata,
 		})
 	}
-	sort.SliceStable(snippets, func(i, j int) bool {
-		if snippets[i].Score == snippets[j].Score {
-			return snippets[i].Kind < snippets[j].Kind
-		}
-		return snippets[i].Score > snippets[j].Score
-	})
-
-	s.storeCache(cacheKey, snippets)
-	result.Snippets = snippets
-	result.Weight = s.Weight()
+	s.storeCache(key, result.Snippets)
 	return result, nil
 }
 
-func (s *Service) lookupCache(key string) ([]Snippet, bool) {
-	s.mu.RLock()
+// cacheKey changes with the model and with every reindex, which makes outdated
+// entries unreachable on all API instances at once.
+func cacheKey(model Model, indexed time.Time, question string) [sha256.Size]byte {
+	return sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%d\n%s", model.Provider, model.Name, indexed.UnixNano(), strings.ToLower(question)))
+}
+
+func (s *Service) lookupCache(key [sha256.Size]byte) ([]Snippet, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	entry, ok := s.cache[key]
-	s.mu.RUnlock()
-	if !ok || time.Now().After(entry.expires) {
-		return nil, false
-	}
-	return entry.snippets, true
+	return entry.snippets, ok && time.Now().Before(entry.expires)
 }
 
-func (s *Service) storeCache(key string, snippets []Snippet) {
-	if len(snippets) == 0 {
-		return
-	}
+func (s *Service) storeCache(key [sha256.Size]byte, snippets []Snippet) {
 	s.mu.Lock()
-	s.cache[key] = cacheEntry{snippets: snippets, expires: time.Now().Add(s.cacheTTL)}
-	s.mu.Unlock()
-}
-
-func (s *Service) invalidateCache() {
-	s.mu.Lock()
-	s.cache = make(map[string]cacheEntry)
-	s.mu.Unlock()
-}
-
-func cacheKey(question string) string {
-	sum := sha256.Sum256([]byte(strings.ToLower(question)))
-	return hex.EncodeToString(sum[:])
-}
-
-func clampWeight(weight float64) float64 {
-	if weight < 0 {
-		return 0
+	defer s.mu.Unlock()
+	if len(s.cache) >= maxCachedQuestions {
+		// Visitors rarely repeat old questions, so starting over is good enough.
+		slog.Debug("personalization_cache_cleared", "entries", len(s.cache))
+		clear(s.cache)
 	}
-	if weight > 1 {
-		return 1
-	}
-	return weight
+	s.cache[key] = cacheEntry{snippets: snippets, expires: time.Now().Add(s.opts.CacheTTL)}
 }
 
 type entry struct {

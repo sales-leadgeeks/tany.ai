@@ -40,7 +40,6 @@ const (
 	defaultMaxConcurrentChats     = 50
 	// Container platforms usually kill a process 30 seconds after asking it to stop.
 	defaultShutdownTimeout    = 20 * time.Second
-	defaultAIModel            = "gemini-1.5-pro"
 	defaultAnalyticsRetention = 90
 	defaultChatRetention      = 90
 	defaultLeadRetention      = 365
@@ -49,11 +48,7 @@ const (
 	exampleJWTSecret             = "local-development-secret-replace-before-deploying"
 	defaultExternalHTTPTimeoutMS = 8000
 	defaultExternalRateLimitRPM  = 30
-	defaultEmbeddingDimension    = 1536
 	defaultEmbeddingCacheTTL     = 24 * time.Hour
-	defaultEmbeddingProvider     = "openai"
-	defaultEmbeddingModel        = "text-embedding-3-large"
-	defaultPersonalizationWeight = 0.65
 )
 
 // Values of RATE_LIMIT_STORE.
@@ -61,34 +56,6 @@ const (
 	RateLimitStoreMemory   = "memory"
 	RateLimitStorePostgres = "postgres"
 )
-
-// ValidateEmbeddingConfig verifies the model/dimension contract shared by the
-// embedding provider and the current pgvector schema. The schema is fixed at
-// 1536 dimensions, so every provider request must explicitly produce that
-// length.
-func ValidateEmbeddingConfig(provider, model string, dimension int) error {
-	provider = strings.ToLower(strings.TrimSpace(provider))
-	model = strings.TrimSpace(model)
-	if model == "" {
-		return errors.New("EMBEDDING_MODEL is required")
-	}
-	if dimension != defaultEmbeddingDimension {
-		return fmt.Errorf("embedding dimension must be %d for the configured vector schema, got %d", defaultEmbeddingDimension, dimension)
-	}
-	if provider == "" {
-		return errors.New("EMBEDDING_PROVIDER is required")
-	}
-	if provider == "openai" {
-		switch strings.ToLower(model) {
-		case "text-embedding-3-small", "text-embedding-3-large":
-			// Both v3 models support requesting the configured 1536-vector
-			// representation explicitly.
-		default:
-			return fmt.Errorf("unsupported OpenAI embedding model %q; use text-embedding-3-small or text-embedding-3-large", model)
-		}
-	}
-	return nil
-}
 
 var defaultAllowedMIMEs = []string{
 	"image/jpeg",
@@ -122,23 +89,14 @@ type Config struct {
 	Storage                StorageConfig
 	Upload                 UploadConfig
 	KnowledgeCacheTTL      time.Duration
-	ChatModel              string
-	AIProvider             string
-	GoogleGenAIKey         string
-	LeapcellAPIKey         string
-	LeapcellProjectID      string
-	LeapcellTableID        string
+	AI                     AIConfig
 	External               ExternalConfig
 	EnableAnalytics        bool
 	AnalyticsRetentionDays int
 	ChatRetentionDays      int
 	LeadRetentionDays      int
 	EnablePersonalization  bool
-	EmbeddingProvider      string
-	EmbeddingModel         string
-	EmbeddingDimension     int
 	EmbeddingCacheTTL      time.Duration
-	PersonalizationWeight  float64
 }
 
 // RateLimits lists the rules for each kind of request, per client address
@@ -289,21 +247,12 @@ func Load() (Config, error) {
 			AllowedMIME: append([]string{}, defaultAllowedMIMEs...),
 		},
 		KnowledgeCacheTTL:      defaultKBCacheTTLSeconds * time.Second,
-		ChatModel:              getEnv("AI_MODEL", getEnv("GEMINI_MODEL", defaultAIModel)),
-		AIProvider:             strings.ToLower(getEnv("AI_PROVIDER", "mock")),
-		GoogleGenAIKey:         strings.TrimSpace(os.Getenv("GOOGLE_GENAI_API_KEY")),
-		LeapcellAPIKey:         strings.TrimSpace(os.Getenv("LEAPCELL_API_KEY")),
-		LeapcellProjectID:      strings.TrimSpace(os.Getenv("LEAPCELL_PROJECT_ID")),
-		LeapcellTableID:        strings.TrimSpace(os.Getenv("LEAPCELL_TABLE_ID")),
+		AI:                     readAI(env),
 		AnalyticsRetentionDays: defaultAnalyticsRetention,
 		ChatRetentionDays:      defaultChatRetention,
 		LeadRetentionDays:      defaultLeadRetention,
 		External:               readExternal(env),
-		EmbeddingProvider:      strings.ToLower(getEnv("EMBEDDING_PROVIDER", defaultEmbeddingProvider)),
-		EmbeddingModel:         getEnv("EMBEDDING_MODEL", defaultEmbeddingModel),
-		EmbeddingDimension:     defaultEmbeddingDimension,
 		EmbeddingCacheTTL:      defaultEmbeddingCacheTTL,
-		PersonalizationWeight:  defaultPersonalizationWeight,
 	}
 	if len(cfg.JWTSecret) < minJWTSecretLength {
 		return Config{}, errors.New("JWT_SECRET must be at least 32 characters")
@@ -346,17 +295,12 @@ func Load() (Config, error) {
 	env.nonNegativeInt("LEAD_RETENTION_DAYS", &cfg.LeadRetentionDays)
 
 	env.boolean("ENABLE_PERSONALIZATION", &cfg.EnablePersonalization)
-	env.positiveInt("EMBEDDING_DIM", &cfg.EmbeddingDimension)
 	env.duration("EMBEDDING_CACHE_TTL", &cfg.EmbeddingCacheTTL)
-	env.fraction("PERSONALIZATION_WEIGHT", &cfg.PersonalizationWeight)
 
 	if env.err != nil {
 		return Config{}, env.err
 	}
 
-	if err := ValidateEmbeddingConfig(cfg.EmbeddingProvider, cfg.EmbeddingModel, cfg.EmbeddingDimension); err != nil {
-		return Config{}, err
-	}
 	if err := populateStorageConfig(&cfg); err != nil {
 		return Config{}, err
 	}

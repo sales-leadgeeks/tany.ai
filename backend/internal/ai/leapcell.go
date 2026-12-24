@@ -51,14 +51,15 @@ func (l *Leapcell) Generate(ctx context.Context, r Request) (Response, error) {
 		return Response{}, errors.New("missing project_id or table_id")
 	}
 
+	config := map[string]any{"max_tokens": r.maxTokens()}
+	if r.Temperature != nil {
+		config["temperature"] = *r.Temperature
+	}
 	payload := map[string]any{
 		"question":   flattenPrompt(r),
 		"project_id": l.ProjectID,
 		"table_id":   l.TableID,
-		"config": map[string]any{
-			"temperature": r.Temperature,
-			"max_tokens":  r.MaxTokens,
-		},
+		"config":     config,
 	}
 
 	body, err := json.Marshal(payload)
@@ -92,8 +93,8 @@ func (l *Leapcell) Generate(ctx context.Context, r Request) (Response, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return Response{}, fmt.Errorf("leapcell API error: status=%d body=%s", resp.StatusCode, string(body))
+		content, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
+		return Response{}, &APIError{Provider: ProviderLeapcell, Status: resp.StatusCode, Message: errorMessage(content)}
 	}
 
 	var result struct {
@@ -103,7 +104,11 @@ func (l *Leapcell) Generate(ctx context.Context, r Request) (Response, error) {
 		return Response{}, fmt.Errorf("failed to decode response: %w", err)
 	}
 
-	return Response{Text: result.Answer}, nil
+	return Response{
+		Text:         result.Answer,
+		FinishReason: FinishStop,
+		Source:       Source{Provider: ProviderLeapcell, Model: ProviderLeapcell},
+	}, nil
 }
 
 // flattenPrompt joins the conversation for an API that takes one string.

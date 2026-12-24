@@ -3,15 +3,19 @@ package seed
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
+	"github.com/tanydotai/tanyai/backend/internal/services/kb"
+	"github.com/tanydotai/tanyai/backend/internal/testdb"
 )
 
 func TestSeederUsesEmbeddedData(t *testing.T) {
@@ -155,4 +159,23 @@ func copySeedFiles(t *testing.T, dst string) {
 		err = os.WriteFile(filepath.Join(dst, name), content, 0o644)
 		require.NoErrorf(t, err, "write %s", name)
 	}
+}
+
+// The evaluation uses the sample data without a database, so both ways to read it
+// have to agree.
+func TestKnowledgeBaseMatchesTheSeededDatabase(t *testing.T) {
+	database := testdb.New(t)
+	t.Setenv("ADMIN_BOOTSTRAP_PASSWORD", "a-password-for-this-test")
+	require.NoError(t, Seed(t.Context(), database))
+	stored, _, _, err := kb.NewAggregator(database, time.Minute).Get(t.Context())
+	require.NoError(t, err)
+	direct, err := KnowledgeBase()
+	require.NoError(t, err)
+
+	stored.Profile.UpdatedAt = time.Time{}
+	want, err := json.Marshal(stored)
+	require.NoError(t, err)
+	got, err := json.Marshal(direct)
+	require.NoError(t, err)
+	require.JSONEq(t, string(want), string(got))
 }

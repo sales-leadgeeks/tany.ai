@@ -1,461 +1,148 @@
 package ai
 
 import (
-	"bufio"
-	"bytes"
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
-	"time"
-
-	"github.com/google/uuid"
-	"github.com/tanydotai/tanyai/backend/internal/requestid"
 )
 
-const (
-	defaultGeminiEndpoint = "https://generativelanguage.googleapis.com"
-	defaultGeminiModel    = "gemini-2.5-pro"
+const defaultGeminiURL = "https://generativelanguage.googleapis.com"
 
-	// maxStreamLineBytes caps a single SSE line from the stream endpoint.
-	maxStreamLineBytes = 4 << 20
-)
+// NewGemini answers with Google's Gemini API.
+func NewGemini(o Options) *Client {
+	return newClient(ProviderGemini, defaultGeminiURL, o, geminiHeader(o.Key), geminiWire{model: o.Model})
+}
 
-// geminiPart is a content part returned by Gemini.
+func geminiHeader(key string) http.Header {
+	header := http.Header{}
+	header.Set("x-goog-api-key", key)
+	return header
+}
+
+type geminiWire struct{ model string }
+
 type geminiPart struct {
 	Text    string `json:"text"`
-	Thought bool   `json:"thought"`
+	Thought bool   `json:"thought,omitempty"`
 }
 
-// joinTextParts concatenates the text of every part that is not a thought.
-func joinTextParts(parts []geminiPart) string {
-	var b strings.Builder
-	for _, p := range parts {
-		if p.Thought {
-			continue
-		}
-		b.WriteString(p.Text)
-	}
-	return b.String()
+type geminiContent struct {
+	Role  string       `json:"role,omitempty"`
+	Parts []geminiPart `json:"parts"`
 }
 
-// Gemini implements the Provider interface using Google Gemini's REST API.
-type Gemini struct {
-	Key      string
-	Model    string
-	Client   *http.Client
-	Endpoint string
+type geminiRequest struct {
+	SystemInstruction *geminiContent  `json:"systemInstruction,omitempty"`
+	Contents          []geminiContent `json:"contents"`
+	GenerationConfig  geminiConfig    `json:"generationConfig"`
+	// Store keeps conversations out of the request log of the Google project.
+	Store bool `json:"store"`
 }
 
-// NewGemini constructs a Gemini provider with the supplied API key and model.
-func NewGemini(key, model string) *Gemini {
-	model = strings.TrimSpace(model)
-	if model == "" {
-		model = defaultGeminiModel
-	}
-
-	return &Gemini{
-		Key:      strings.TrimSpace(key),
-		Model:    model,
-		Client:   &http.Client{Timeout: 15 * time.Second},
-		Endpoint: defaultGeminiEndpoint,
-	}
+type geminiConfig struct {
+	MaxOutputTokens int             `json:"maxOutputTokens"`
+	Temperature     *float64        `json:"temperature,omitempty"`
+	ThinkingConfig  *geminiThinking `json:"thinkingConfig,omitempty"`
 }
 
-// geminiPayload builds the request body shared by both endpoints.
-func geminiPayload(r Request) map[string]any {
-	maxTokens := r.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = 512
-	}
-	temperature := r.Temperature
-	if temperature <= 0 {
-		temperature = 0.4
-	}
+type geminiThinking struct {
+	ThinkingLevel string `json:"thinkingLevel"`
+}
 
-	contents := make([]any, 0, len(r.Messages))
+// geminiThinkingLevels has no way to switch reasoning off; minimal is closest.
+var geminiThinkingLevels = map[Effort]string{
+	EffortNone:   "MINIMAL",
+	EffortLow:    "LOW",
+	EffortMedium: "MEDIUM",
+	EffortHigh:   "HIGH",
+}
+
+func (w geminiWire) request(r Request) (string, any) {
+	body := geminiRequest{
+		Contents: make([]geminiContent, 0, len(r.Messages)),
+		GenerationConfig: geminiConfig{
+			MaxOutputTokens: r.maxTokens(),
+			Temperature:     r.Temperature,
+		},
+	}
+	if level, ok := geminiThinkingLevels[r.Effort]; ok {
+		body.GenerationConfig.ThinkingConfig = &geminiThinking{ThinkingLevel: level}
+	}
+	if r.System != "" {
+		body.SystemInstruction = &geminiContent{Parts: []geminiPart{{Text: r.System}}}
+	}
 	for _, message := range r.Messages {
 		role := "user"
 		if message.Role == RoleAssistant {
 			role = "model"
 		}
-		contents = append(contents, map[string]any{
-			"role":  role,
-			"parts": []any{map[string]any{"text": message.Content}},
-		})
+		body.Contents = append(body.Contents, geminiContent{Role: role, Parts: []geminiPart{{Text: message.Content}}})
 	}
-	payload := map[string]any{
-		"contents": contents,
-		"generationConfig": map[string]any{
-			"temperature":     temperature,
-			"maxOutputTokens": maxTokens,
-			"candidateCount":  1,
-			"topP":            0.8,
-			"topK":            20,
-		},
-	}
-	if r.System != "" {
-		payload["systemInstruction"] = map[string]any{
-			"parts": []any{map[string]any{"text": r.System}},
-		}
-	}
-	return payload
+	return "/v1beta/models/" + url.PathEscape(w.model) + ":streamGenerateContent?alt=sse", body
 }
 
-// Generate invokes the Gemini API to create a text response.
-func (g *Gemini) Generate(ctx context.Context, r Request) (Response, error) {
-	if err := r.Validate(); err != nil {
-		return Response{}, err
-	}
-	if g == nil {
-		return Response{}, errors.New("gemini provider is not configured")
-	}
-	if strings.TrimSpace(g.Key) == "" {
-		return Response{}, errors.New("missing GOOGLE_GENAI_API_KEY")
-	}
-
-	body, err := json.Marshal(geminiPayload(r))
-	if err != nil {
-		return Response{}, fmt.Errorf("failed to encode request: %w", err)
-	}
-
-	endpoint := g.Endpoint
-	if endpoint == "" {
-		endpoint = defaultGeminiEndpoint
-	}
-	endpoint = strings.TrimSuffix(endpoint, "/")
-
-	apiURL := fmt.Sprintf("%s/v1beta/models/%s:generateContent", endpoint, g.Model)
-	req, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodPost,
-		apiURL,
-		bytes.NewReader(body),
-	)
-	if err != nil {
-		return Response{}, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-goog-api-key", g.Key)
-
-	client := g.Client
-	if client == nil {
-		client = http.DefaultClient
-	}
-
-	started := time.Now()
-	requestID := requestid.FromContext(ctx)
-	if requestID == "" {
-		requestID = uuid.NewString()
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		slog.Warn("gemini_generation_failed", "model", g.Model, "request_id", requestID, "latency_ms", time.Since(started).Milliseconds(), "error", err)
-		return Response{}, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
-		slog.Warn("gemini_generation_failed", "model", g.Model, "request_id", requestID, "latency_ms", time.Since(started).Milliseconds(), "status", resp.StatusCode)
-		return Response{}, fmt.Errorf(
-			"gemini request failed: status=%d",
-			resp.StatusCode,
-		)
-	}
-
-	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return Response{}, fmt.Errorf("failed to read response body: %w", err)
-	}
-
-	var decoded struct {
-		Error struct {
-			Code    int    `json:"code"`
-			Message string `json:"message"`
-			Status  string `json:"status"`
-		} `json:"error"`
-		Candidates []struct {
-			Content struct {
-				Parts []geminiPart `json:"parts"`
-			} `json:"content"`
-			FinishReason string `json:"finishReason"`
-		} `json:"candidates"`
-		UsageMetadata struct {
-			PromptTokenCount     int `json:"promptTokenCount"`
-			CandidatesTokenCount int `json:"candidatesTokenCount"`
-			TotalTokenCount      int `json:"totalTokenCount"`
-			ThoughtsTokenCount   int `json:"thoughtsTokenCount"`
-		} `json:"usageMetadata"`
-	}
-
-	if err := json.NewDecoder(bytes.NewReader(bodyBytes)).Decode(&decoded); err != nil {
-		return Response{}, fmt.Errorf("failed to decode gemini response: %w", err)
-	}
-
-	if decoded.Error.Message != "" {
-		slog.Warn("gemini_generation_failed", "model", g.Model, "request_id", requestID, "latency_ms", time.Since(started).Milliseconds(), "status", decoded.Error.Status)
-		return Response{}, fmt.Errorf("gemini API error: %s", decoded.Error.Message)
-	}
-
-	if len(decoded.Candidates) == 0 || len(decoded.Candidates[0].Content.Parts) == 0 {
-		return Response{}, errors.New("empty response from gemini")
-	}
-
-	text := strings.TrimSpace(joinTextParts(decoded.Candidates[0].Content.Parts))
-	if text == "" {
-		return Response{}, errors.New("empty response from gemini")
-	}
-
-	slog.Info("gemini_generation_completed",
-		"model", g.Model,
-		"request_id", requestID,
-		"latency_ms", time.Since(started).Milliseconds(),
-		"finish_reason", finishReasonOrNone(decoded.Candidates[0].FinishReason),
-		"prompt_tokens", decoded.UsageMetadata.PromptTokenCount,
-		"candidate_tokens", decoded.UsageMetadata.CandidatesTokenCount,
-		"thoughts_tokens", decoded.UsageMetadata.ThoughtsTokenCount,
-		"total_tokens", decoded.UsageMetadata.TotalTokenCount,
-	)
-
-	return Response{
-		Text: text,
-		Usage: Usage{
-			PromptTokens:     decoded.UsageMetadata.PromptTokenCount,
-			CompletionTokens: decoded.UsageMetadata.CandidatesTokenCount,
-			ThoughtTokens:    decoded.UsageMetadata.ThoughtsTokenCount,
-			TotalTokens:      decoded.UsageMetadata.TotalTokenCount,
-		},
-		FinishReason: decoded.Candidates[0].FinishReason,
-	}, nil
-}
-
-// StreamGenerate invokes the Gemini API to stream a text response.
-func (g *Gemini) StreamGenerate(ctx context.Context, r Request) (<-chan StreamChunk, error) {
-	if err := r.Validate(); err != nil {
-		return nil, err
-	}
-	if g == nil {
-		return nil, errors.New("gemini provider is not configured")
-	}
-	if strings.TrimSpace(g.Key) == "" {
-		return nil, errors.New("missing GOOGLE_GENAI_API_KEY")
-	}
-
-	body, err := json.Marshal(geminiPayload(r))
-	if err != nil {
-		return nil, fmt.Errorf("failed to encode request: %w", err)
-	}
-
-	endpoint := g.Endpoint
-	if endpoint == "" {
-		endpoint = defaultGeminiEndpoint
-	}
-	endpoint = strings.TrimSuffix(endpoint, "/")
-
-	apiURL := fmt.Sprintf("%s/v1beta/models/%s:streamGenerateContent?alt=sse", endpoint, g.Model)
-	req, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodPost,
-		apiURL,
-		bytes.NewReader(body),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-goog-api-key", g.Key)
-
-	client := g.Client
-	if client == nil {
-		client = http.DefaultClient
-	}
-
-	streamClient := *client
-	streamClient.Timeout = 60 * time.Second
-
-	started := time.Now()
-	requestID := requestid.FromContext(ctx)
-	if requestID == "" {
-		requestID = uuid.NewString()
-	}
-	resp, err := streamClient.Do(req)
-	if err != nil {
-		slog.Warn("gemini_stream_failed", "model", g.Model, "request_id", requestID, "latency_ms", time.Since(started).Milliseconds(), "error", err)
-		return nil, err
-	}
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		defer resp.Body.Close()
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
-		slog.Warn("gemini_stream_failed", "model", g.Model, "request_id", requestID, "latency_ms", time.Since(started).Milliseconds(), "status", resp.StatusCode)
-		return nil, fmt.Errorf("gemini stream request failed: status=%d", resp.StatusCode)
-	}
-
-	ch := make(chan StreamChunk)
-
-	go g.readStream(ctx, resp.Body, ch, requestID, started)
-
-	return ch, nil
-}
-
-// streamEvent is one decoded SSE event from streamGenerateContent.
-type streamEvent struct {
+type geminiEvent struct {
 	Candidates []struct {
-		Content struct {
-			Parts []geminiPart `json:"parts"`
-		} `json:"content"`
-		FinishReason string `json:"finishReason"`
+		Content      geminiContent `json:"content"`
+		FinishReason string        `json:"finishReason"`
 	} `json:"candidates"`
 	UsageMetadata *struct {
-		PromptTokenCount     int `json:"promptTokenCount"`
-		CandidatesTokenCount int `json:"candidatesTokenCount"`
-		TotalTokenCount      int `json:"totalTokenCount"`
-		ThoughtsTokenCount   int `json:"thoughtsTokenCount"`
+		PromptTokenCount        int `json:"promptTokenCount"`
+		CachedContentTokenCount int `json:"cachedContentTokenCount"`
+		CandidatesTokenCount    int `json:"candidatesTokenCount"`
+		ThoughtsTokenCount      int `json:"thoughtsTokenCount"`
+		TotalTokenCount         int `json:"totalTokenCount"`
 	} `json:"usageMetadata"`
 	PromptFeedback *struct {
 		BlockReason string `json:"blockReason"`
 	} `json:"promptFeedback"`
+	Error *struct {
+		Message string `json:"message"`
+	} `json:"error"`
 }
 
-// readStream reads the SSE body to EOF, forwards text chunks and finishes
-// with exactly one terminal chunk (Done or Err), unless ctx is cancelled.
-func (g *Gemini) readStream(ctx context.Context, body io.ReadCloser, ch chan<- StreamChunk, requestID string, started time.Time) {
-	defer body.Close()
-	defer close(ch)
-
-	var (
-		finishReason string
-		usage        *Usage
-		malformed    int
-	)
-
-	logCompleted := func(err error) {
-		var promptTokens, candidateTokens, thoughts, totalTokens int
-		if usage != nil {
-			promptTokens = usage.PromptTokens
-			candidateTokens = usage.CompletionTokens
-			thoughts = usage.ThoughtTokens
-			totalTokens = usage.TotalTokens
-		}
-		attrs := []any{
-			"model", g.Model,
-			"request_id", requestID,
-			"latency_ms", time.Since(started).Milliseconds(),
-			"finish_reason", finishReasonOrNone(finishReason),
-			"prompt_tokens", promptTokens,
-			"candidate_tokens", candidateTokens,
-			"thoughts_tokens", thoughts,
-			"total_tokens", totalTokens,
-			"malformed_events", malformed,
-		}
-		if err != nil {
-			attrs = append(attrs, "error", err)
-			slog.Warn("gemini_stream_completed", attrs...)
-			return
-		}
-		slog.Info("gemini_stream_completed", attrs...)
+// read does not stop at the finish reason: the final token counts can follow it.
+func (w geminiWire) read(data []byte, a *answer) (string, error) {
+	var event geminiEvent
+	if err := decode(data, &event); err != nil {
+		return "", err
 	}
-
-	send := func(chunk StreamChunk) bool {
-		select {
-		case <-ctx.Done():
-			return false
-		case ch <- chunk:
-			return true
+	if event.Error != nil {
+		return "", &APIError{Provider: ProviderGemini, Message: shorten(event.Error.Message)}
+	}
+	if u := event.UsageMetadata; u != nil {
+		a.usage = &Usage{
+			PromptTokens:     u.PromptTokenCount,
+			CachedTokens:     u.CachedContentTokenCount,
+			CompletionTokens: u.CandidatesTokenCount,
+			ThoughtTokens:    u.ThoughtsTokenCount,
+			TotalTokens:      u.TotalTokenCount,
 		}
 	}
-
-	scanner := bufio.NewScanner(body)
-	scanner.Buffer(make([]byte, 0, 64<<10), maxStreamLineBytes)
-
-	for scanner.Scan() {
-		line := scanner.Text()
-		if !strings.HasPrefix(line, "data:") {
-			continue
+	if len(event.Candidates) == 0 {
+		// A refused question has no candidates at all, only the reason.
+		if event.PromptFeedback != nil && event.PromptFeedback.BlockReason != "" {
+			a.finish = FinishFiltered
 		}
-		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if data == "" || data == "[DONE]" {
-			continue
-		}
-
-		var event streamEvent
-		if err := json.Unmarshal([]byte(data), &event); err != nil {
-			malformed++
-			continue
-		}
-
-		if event.UsageMetadata != nil {
-			usage = &Usage{
-				PromptTokens:     event.UsageMetadata.PromptTokenCount,
-				CompletionTokens: event.UsageMetadata.CandidatesTokenCount,
-				ThoughtTokens:    event.UsageMetadata.ThoughtsTokenCount,
-				TotalTokens:      event.UsageMetadata.TotalTokenCount,
-			}
-		}
-
-		if len(event.Candidates) == 0 {
-			if event.PromptFeedback != nil && event.PromptFeedback.BlockReason != "" {
-				slog.Warn("gemini_stream_prompt_blocked",
-					"model", g.Model,
-					"request_id", requestID,
-					"block_reason", event.PromptFeedback.BlockReason,
-				)
-			}
-			continue
-		}
-
-		candidate := event.Candidates[0]
-		if candidate.FinishReason != "" {
-			finishReason = candidate.FinishReason
-		}
-
-		if text := joinTextParts(candidate.Content.Parts); text != "" {
-			if !send(StreamChunk{Text: text}) {
-				logCompleted(ctx.Err())
-				return
-			}
+		return "", nil
+	}
+	candidate := event.Candidates[0]
+	switch candidate.FinishReason {
+	case "", "FINISH_REASON_UNSPECIFIED":
+	case "STOP":
+		a.finish = FinishStop
+	case "MAX_TOKENS":
+		a.finish = FinishLength
+	case "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII":
+		a.finish = FinishFiltered
+	default:
+		a.finish = FinishOther
+	}
+	var text strings.Builder
+	for _, part := range candidate.Content.Parts {
+		if !part.Thought {
+			text.WriteString(part.Text)
 		}
 	}
-
-	scanErr := scanner.Err()
-
-	// A cancelled request gets no terminal chunk, so no send races ctx.Done().
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		logCompleted(ctxErr)
-		return
-	}
-
-	if finishReason != "" {
-		if scanErr != nil {
-			slog.Warn("gemini_stream_read_error_after_finish",
-				"model", g.Model,
-				"request_id", requestID,
-				"error", scanErr,
-			)
-		}
-		logCompleted(nil)
-		send(StreamChunk{Done: true, FinishReason: finishReason, Usage: usage})
-		return
-	}
-
-	streamErr := ErrStreamIncomplete
-	if scanErr != nil {
-		streamErr = fmt.Errorf("reading gemini stream: %w", scanErr)
-	}
-	logCompleted(streamErr)
-	send(StreamChunk{Err: streamErr, Usage: usage})
-}
-
-func finishReasonOrNone(reason string) string {
-	if reason == "" {
-		return "none"
-	}
-	return reason
+	return text.String(), nil
 }

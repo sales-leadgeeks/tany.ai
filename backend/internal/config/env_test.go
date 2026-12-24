@@ -10,14 +10,6 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
 )
 
-func TestValidateEmbeddingConfig(t *testing.T) {
-	require.NoError(t, ValidateEmbeddingConfig("openai", "text-embedding-3-large", 1536))
-	require.NoError(t, ValidateEmbeddingConfig("openai", "text-embedding-3-small", 1536))
-	require.Error(t, ValidateEmbeddingConfig("openai", "text-embedding-3-large", 3072))
-	require.Error(t, ValidateEmbeddingConfig("openai", "text-embedding-ada-002", 1536))
-	require.Error(t, ValidateEmbeddingConfig("openai", "", 1536))
-}
-
 // setEnv clears the process environment and applies only the given values.
 func setEnv(t *testing.T, values map[string]string) {
 	t.Helper()
@@ -74,13 +66,9 @@ func TestLoadOverrides(t *testing.T) {
 		"KB_RATE_LIMIT_BURST":       "7",
 		"KB_CACHE_TTL_SECONDS":      "15",
 		"HTTP_TIMEOUT_MS":           "1500",
-		"PERSONALIZATION_WEIGHT":    "7",
 		"ENABLE_ANALYTICS":          "true",
-		"GEMINI_MODEL":              "gemini-a",
-		"AI_MODEL":                  "gemini-b",
 		"EXTERNAL_DOMAIN_ALLOWLIST": "a.example, b.example",
 		"EXTERNAL_SOURCES_DEFAULT":  `[{"name":"A","base_url":"https://a.example","enabled":true}]`,
-		"LEAPCELL_API_KEY":          "leapcell",
 		"STORAGE_DRIVER":            "S3",
 		"S3_REGION":                 "ap-southeast-1",
 		"S3_BUCKET":                 "assets",
@@ -101,12 +89,9 @@ func TestLoadOverrides(t *testing.T) {
 	require.Equal(t, ratelimit.Rule{Name: "kb_rate_limit", Interval: 6 * time.Second, Burst: 7}, cfg.Limits.Knowledge)
 	require.Equal(t, 15*time.Second, cfg.KnowledgeCacheTTL)
 	require.Equal(t, 1500*time.Millisecond, cfg.External.HTTPTimeout)
-	require.Equal(t, 1.0, cfg.PersonalizationWeight, "weight is clamped")
 	require.True(t, cfg.EnableAnalytics)
-	require.Equal(t, "gemini-b", cfg.ChatModel, "AI_MODEL wins over GEMINI_MODEL")
 	require.Equal(t, []string{"a.example", "b.example"}, cfg.External.DomainAllowlist)
 	require.Equal(t, "A", cfg.External.SourcesDefault[0].Name)
-	require.Equal(t, "leapcell", cfg.LeapcellAPIKey)
 	require.Equal(t, StorageDriverS3, cfg.Storage.Driver)
 	require.True(t, cfg.Storage.S3.ForcePathStyle)
 }
@@ -121,8 +106,10 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		"ENABLE_ANALYTICS":         "perhaps",
 		"UPLOAD_MAX_MB":            "-1",
 		"UPLOAD_ALLOWED_MIME":      " , ",
-		"EMBEDDING_DIM":            "3072",
-		"PERSONALIZATION_WEIGHT":   "heavy",
+		"AI_PROVIDER":              "skynet",
+		"AI_PRICES":                "cheap",
+		"AI_FIRST_TEXT_TIMEOUT":    "0s",
+		"EMBEDDING_PROVIDER":       "anthropic",
 		"EXTERNAL_SOURCES_DEFAULT": "{",
 		"STORAGE_DRIVER":           "ftp",
 		"SUPABASE_URL":             "",

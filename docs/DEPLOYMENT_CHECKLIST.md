@@ -47,4 +47,5 @@ curl -fsS -o /dev/null -D - -X OPTIONS "$API/api/v1/chat" \
 | CORS error in the browser | `FRONTEND_ORIGIN` does not match the site exactly |
 | Signing in returns to the login page | `JWT_SECRET` differs between API and frontend |
 | Images return `400` | The image host was not configured when the frontend was built |
-| Chat always gives the same generic answer | No API key for the selected `AI_PROVIDER`, so the mock provider is used |
+| Every answer starts with "Asisten AI sedang tidak tersedia" | No API key for the selected provider, or all providers fail. Open **Pengaturan AI** and send a test prompt |
+| Every answer is "Mock response" | `AI_PROVIDER=mock`, or the mock is selected under **Pengaturan AI** |

@@ -172,3 +172,23 @@ func TestFormatPriceRange(t *testing.T) {
 		require.Equal(t, tc.want, FormatPriceRange(tc.in))
 	}
 }
+
+// A model on the owner's own machine can have a small context window. The data
+// and the question have to fit into it together, whatever was asked.
+func TestBuildFitsSmallContextWindows(t *testing.T) {
+	base := sampleBase()
+	for i := range 300 {
+		base.Projects = append(base.Projects, kb.Project{Title: fmt.Sprintf("Proyek %d", i), Description: strings.Repeat("uraian ", 40)})
+	}
+	history := []Turn{{Question: strings.Repeat("tanya ", 200), Answer: strings.Repeat("jawab ", 200)}}
+	for _, question := range []string{"Halo", strings.Repeat("panjang ", 250), strings.Repeat("価格", 1000)} {
+		for _, window := range []int{4096, 8192, 128_000} {
+			request := Build(Input{Knowledge: base, Question: question, History: history, ContextTokens: window, MaxTokens: 8192})
+			fitted, err := ai.Fit(request, window)
+			require.NoError(t, err)
+			require.Equal(t, request.System, fitted.System)
+			require.Contains(t, fitted.System, "Build", "services survive")
+			require.Equal(t, strings.TrimSpace(question), fitted.Messages[len(fitted.Messages)-1].Content)
+		}
+	}
+}

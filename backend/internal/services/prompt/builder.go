@@ -41,17 +41,36 @@ type Input struct {
 	// History holds earlier turns, newest first (the order the repository
 	// returns them in).
 	History []Turn
+	// ContextTokens is the size of the model's context window, or zero when it is
+	// too large to matter. MaxTokens of it are for the answer.
+	ContextTokens int
+	MaxTokens     int
 }
 
 // Build assembles the system text and the messages for a provider. The visitor's
 // text only ever appears in messages, never in the system text.
+//
+// The data is shortened to fit the context window, but only so far that the
+// question fits as well. Earlier turns are dropped by ai.Fit where necessary,
+// because that depends on the model that ends up answering.
 func Build(in Input) ai.Request {
-	messages := historyMessages(in.History)
-	messages = append(messages, ai.Message{
-		Role:    ai.RoleUser,
-		Content: TruncateRunes(strings.TrimSpace(in.Question), MaxQuestionRunes),
-	})
-	return ai.Request{System: systemText(in.Knowledge, in.Personalization), Messages: messages}
+	question := TruncateRunes(strings.TrimSpace(in.Question), MaxQuestionRunes)
+	return ai.Request{
+		System:    systemText(in.Knowledge, in.Personalization, systemBudget(in, question)),
+		Messages:  append(historyMessages(in.History), ai.Message{Role: ai.RoleUser, Content: question}),
+		MaxTokens: in.MaxTokens,
+	}
+}
+
+// budgetMargin covers what a model adds around the texts.
+const budgetMargin = 32
+
+// systemBudget returns how many tokens the instructions and data may take.
+func systemBudget(in Input, question string) int {
+	if in.ContextTokens <= 0 {
+		return math.MaxInt
+	}
+	return in.ContextTokens - ai.OutputReserve(in.ContextTokens, in.MaxTokens) - ai.EstimateTokens(question) - budgetMargin
 }
 
 // detail controls how much optional text a rendering of the data includes.
@@ -70,17 +89,21 @@ var detailLevels = []detail{
 	{description: 0, bio: 200, posts: 0, snippets: 1},
 }
 
-func systemText(base kb.KnowledgeBase, personalization embedding.PersonalizationResult) string {
+func systemText(base kb.KnowledgeBase, personalization embedding.PersonalizationResult, budget int) string {
 	var text string
 	for _, level := range detailLevels {
 		text = renderSystem(base, personalization, level)
-		if runeLen(text) <= MaxSystemRunes {
+		if runeLen(text) <= MaxSystemRunes && ai.EstimateTokens(text) <= budget {
 			return text
 		}
 	}
 	// Services come before projects, so cutting the end loses the least
 	// important data first.
-	return TruncateRunes(text, MaxSystemRunes)
+	limit := MaxSystemRunes
+	for ai.EstimateTokens(TruncateRunes(text, limit)) > budget && limit > 0 {
+		limit = limit * 9 / 10
+	}
+	return TruncateRunes(text, limit)
 }
 
 func renderSystem(base kb.KnowledgeBase, personalization embedding.PersonalizationResult, level detail) string {

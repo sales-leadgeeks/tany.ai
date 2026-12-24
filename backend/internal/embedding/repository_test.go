@@ -1,135 +1,114 @@
 package embedding
 
 import (
-	"context"
-	"database/sql"
-	"regexp"
 	"testing"
 	"time"
 
-	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
+	"github.com/tanydotai/tanyai/backend/internal/ai"
 	"github.com/tanydotai/tanyai/backend/internal/models"
+	"github.com/tanydotai/tanyai/backend/internal/testdb"
 )
 
-func TestRepositoryUpsert(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close()
+var (
+	modelA = Model{Provider: "openai", Name: "a"}
+	modelB = Model{Provider: "gemini", Name: "b"}
+)
 
-	repo := NewRepository(sqlx.NewDb(db, "sqlmock"), 1536)
-	id := uuid.New()
-
-	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO embeddings (id, kind, ref_id, content, vector, metadata, created_at, updated_at)`)).
-		WithArgs(id, "profile", nil, "Persona profesional.", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
-		WillReturnResult(sqlmock.NewResult(1, 1))
-
-	err = repo.Upsert(context.Background(), models.Embedding{
-		ID:      id,
-		Kind:    "profile",
-		Content: "Persona profesional.",
-		Vector:  make([]float32, 1536),
-		Metadata: models.JSONB{
-			"name": "Noah",
-		},
-		CreatedAt: time.Now(),
-	})
-	require.NoError(t, err)
-	require.NoError(t, mock.ExpectationsWereMet())
+// direction returns a vector in the plane of the first two dimensions.
+func direction(x, y float32) []float32 {
+	vector := make([]float32, ai.EmbeddingDimensions)
+	vector[0], vector[1] = x, y
+	return vector
 }
 
-func TestRepositoryReplaceAllStagesAndSwapsAtomically(t *testing.T) {
-	db, mock, err := sqlmock.New()
+func TestSimilarRanksByCosineSimilarity(t *testing.T) {
+	repo := NewRepository(testdb.New(t))
+	require.NoError(t, repo.ReplaceAll(t.Context(), modelA, []models.Embedding{
+		{Kind: "opposite", Content: "-", Vector: direction(-1, 0)},
+		{Kind: "unrelated", Content: "-", Vector: direction(0, 1)},
+		{Kind: "close", Content: "-", Vector: direction(0.6, 0.8)},
+		{Kind: "same", Content: "same", Vector: direction(1, 0), Metadata: models.JSONB{"name": "Noah"}},
+		// Length does not matter, only the direction does.
+		{Kind: "long", Content: "-", Vector: direction(8, 6)},
+	}))
+
+	matches, err := repo.Similar(t.Context(), modelA, direction(1, 0), 10, 0.5)
 	require.NoError(t, err)
-	defer db.Close()
+	require.Len(t, matches, 3, "unrelated and opposite entries are filtered out")
+	for i, want := range []struct {
+		kind  string
+		score float64
+	}{{"same", 1}, {"long", 0.8}, {"close", 0.6}} {
+		require.Equal(t, want.kind, matches[i].Kind)
+		require.InDelta(t, want.score, matches[i].Score, 1e-6)
+	}
+	require.Equal(t, "Noah", matches[0].Metadata["name"])
 
-	repo := NewRepository(sqlx.NewDb(db, "sqlmock"), 3)
-	id := uuid.New()
-
-	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta("CREATE TEMP TABLE embedding_reindex_stage")).
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO embedding_reindex_stage")).
-		WithArgs(id, "profile", nil, "Persona baru.", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
-		WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectExec(regexp.QuoteMeta("DELETE FROM embeddings")).
-		WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO embeddings")).
-		WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectCommit()
-
-	err = repo.ReplaceAll(context.Background(), []models.Embedding{{
-		ID:       id,
-		Kind:     "profile",
-		Content:  "Persona baru.",
-		Vector:   []float32{0.1, 0.2, 0.3},
-		Metadata: models.JSONB{"name": "Noah"},
-	}})
-	require.NoError(t, err)
-	require.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestRepositorySimilarFiltersByScore(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close()
-
-	sqlxdb := sqlx.NewDb(db, "sqlmock")
-	repo := NewRepository(sqlxdb, 3)
-
-	rows := sqlmock.NewRows([]string{"id", "kind", "ref_id", "content", "metadata", "score"}).
-		AddRow(uuid.New(), "profile", nil, "Persona profesional.", `{"name":"Noah"}`, 0.9).
-		AddRow(uuid.New(), "service", nil, "Layanan A", `{"name":"A"}`, 0.3)
-
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, kind, ref_id, content, metadata,
-               1 - (vector <#> $1::vector) AS score
-        FROM embeddings
-        WHERE vector IS NOT NULL ORDER BY vector <#> $1::vector ASC LIMIT $2`)).
-		WithArgs(sqlmock.AnyArg(), 3).
-		WillReturnRows(rows)
-
-	matches, err := repo.Similar(context.Background(), []float32{1, 0, 1}, 3, 0.5, nil)
+	matches, err = repo.Similar(t.Context(), modelA, direction(1, 0), 1, -1)
 	require.NoError(t, err)
 	require.Len(t, matches, 1)
-	require.Equal(t, "profile", matches[0].Kind)
-	require.NoError(t, mock.ExpectationsWereMet())
+	require.Equal(t, "same", matches[0].Kind)
 }
 
-func TestRepositoryLoadConfigDefault(t *testing.T) {
-	db, mock, err := sqlmock.New()
+func TestVectorsOfAnotherModelAreNeverCompared(t *testing.T) {
+	db := testdb.New(t)
+	repo := NewRepository(db)
+	require.NoError(t, repo.ReplaceAll(t.Context(), modelA, []models.Embedding{{Kind: "a", Content: "-", Vector: direction(1, 0)}}))
+
+	count, err := repo.Count(t.Context(), modelB)
 	require.NoError(t, err)
-	defer db.Close()
+	require.Zero(t, count)
+	matches, err := repo.Similar(t.Context(), modelB, direction(1, 0), 5, 0)
+	require.NoError(t, err)
+	require.Empty(t, matches)
 
-	sqlxdb := sqlx.NewDb(db, "sqlmock")
-	repo := NewRepository(sqlxdb, 1536)
+	require.NoError(t, repo.ReplaceAll(t.Context(), modelB, []models.Embedding{{Kind: "b", Content: "-", Vector: direction(1, 0)}}))
+	var total int
+	require.NoError(t, db.Get(&total, `SELECT COUNT(*) FROM embeddings`))
+	require.Equal(t, 1, total, "a reindex removes the vectors of the previous model")
+}
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT value FROM embedding_config WHERE key = $1`)).
-		WithArgs(personalizationConfigKey).
-		WillReturnError(sql.ErrNoRows)
+func TestReplaceAllKeepsTheOldIndexWhenItFails(t *testing.T) {
+	repo := NewRepository(testdb.New(t))
+	require.NoError(t, repo.ReplaceAll(t.Context(), modelA, []models.Embedding{{Kind: "old", Content: "-", Vector: direction(1, 0)}}))
 
-	cfg, err := repo.LoadConfig(context.Background())
+	twice := uuid.New()
+	err := repo.ReplaceAll(t.Context(), modelA, []models.Embedding{
+		{Kind: "service", RefID: &twice, Content: "-", Vector: direction(1, 0)},
+		{Kind: "service", RefID: &twice, Content: "-", Vector: direction(1, 0)},
+	})
+	require.Error(t, err)
+	matches, err := repo.Similar(t.Context(), modelA, direction(1, 0), 5, 0)
+	require.NoError(t, err)
+	require.Len(t, matches, 1)
+	require.Equal(t, "old", matches[0].Kind)
+
+	require.NoError(t, repo.DeleteAll(t.Context()))
+	count, err := repo.Count(t.Context(), modelA)
+	require.NoError(t, err)
+	require.Zero(t, count)
+}
+
+func TestUpdateConfigChangesOnlyTheGivenFields(t *testing.T) {
+	db := testdb.New(t)
+	repo := NewRepository(db)
+	cfg, err := repo.LoadConfig(t.Context())
 	require.NoError(t, err)
 	require.InDelta(t, 0.65, cfg.Weight, 1e-9)
-	require.NoError(t, mock.ExpectationsWereMet())
-}
+	require.Nil(t, cfg.LastReindexedAt)
 
-func TestRepositorySaveConfig(t *testing.T) {
-	db, mock, err := sqlmock.New()
+	now := time.Now().UTC().Truncate(time.Second)
+	require.NoError(t, repo.UpdateConfig(t.Context(), map[string]any{"lastReindexedAt": now}))
+	require.NoError(t, repo.UpdateConfig(t.Context(), map[string]any{"weight": 0}))
+	cfg, err = repo.LoadConfig(t.Context())
 	require.NoError(t, err)
-	defer db.Close()
+	require.Zero(t, cfg.Weight, "zero is a choice, not a missing value")
+	require.True(t, now.Equal(*cfg.LastReindexedAt))
 
-	sqlxdb := sqlx.NewDb(db, "sqlmock")
-	repo := NewRepository(sqlxdb, 1536)
-
-	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO embedding_config (key, value, updated_at)
-        VALUES ($1, $2, now())
-        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`)).
-		WithArgs(personalizationConfigKey, sqlmock.AnyArg()).
-		WillReturnResult(sqlmock.NewResult(1, 1))
-
-	err = repo.SaveConfig(context.Background(), models.EmbeddingConfig{Weight: 0.7})
+	db.MustExec(`DELETE FROM embedding_config`)
+	cfg, err = repo.LoadConfig(t.Context())
 	require.NoError(t, err)
-	require.NoError(t, mock.ExpectationsWereMet())
+	require.InDelta(t, 0.65, cfg.Weight, 1e-9)
 }

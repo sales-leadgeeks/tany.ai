@@ -33,11 +33,12 @@ func parseAnalyticsBoundary(raw string, end bool) (time.Time, error) {
 // Handler exposes admin analytics endpoints.
 type Handler struct {
 	service *Service
+	usage   *UsageStore
 }
 
 // NewHandler constructs a Handler.
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service *Service, usage *UsageStore) *Handler {
+	return &Handler{service: service, usage: usage}
 }
 
 // bindRange reads the filters shared by every endpoint. On failure it has
@@ -70,6 +71,20 @@ func (h *Handler) Summary(c *gin.Context) {
 		return
 	}
 	summary, err := h.service.Summary(c.Request.Context(), filter)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	httpapi.RespondData(c, http.StatusOK, summary)
+}
+
+// Usage returns the tokens and estimated costs of AI calls.
+func (h *Handler) Usage(c *gin.Context) {
+	filter, ok := bindRange(c)
+	if !ok {
+		return
+	}
+	summary, err := h.usage.Summary(c.Request.Context(), filter)
 	if err != nil {
 		h.fail(c, err)
 		return

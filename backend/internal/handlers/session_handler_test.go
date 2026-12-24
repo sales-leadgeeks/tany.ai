@@ -37,8 +37,8 @@ func newChatAPI(t *testing.T) *chatAPI {
 	sessions, history := repos.NewSessionRepository(db), repos.NewChatHistoryRepository(db)
 	chat := NewChatHandler(ChatHandlerConfig{
 		Knowledge: &stubKnowledge{base: kb.KnowledgeBase{Profile: kb.Profile{Name: "Tanya"}}},
-		Provider:  &stubProvider{response: "Jawaban"}, ModelName: "mock-model", ProviderName: "mock",
-		History: history, Sessions: sessions,
+		Assistant: planFor(&stubProvider{response: "Jawaban"}),
+		History:   history, Sessions: sessions,
 	})
 	session := NewSessionHandler(sessions, history)
 	engine := gin.New()

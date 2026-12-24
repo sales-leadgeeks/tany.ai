@@ -15,8 +15,7 @@ semuanya dari nol ada di [README utama](../README.md).
 
 ## 🤖 AI Provider
 
-- Set `AI_PROVIDER=gemini` untuk menggunakan Google Gemini melalui endpoint server-side. Jika variabel ini tidak di-set atau key kosong, backend otomatis menggunakan provider mock deterministik.
-- Simpan credential pada `GOOGLE_GENAI_API_KEY` dan pilih model via `GEMINI_MODEL` (default `gemini-1.5-pro`).
+Gemini, OpenAI, Anthropic, dan Ollama didukung. Isi API key salah satunya dan pilih dengan `AI_PROVIDER`, atau lewat panel admin. Lihat [`docs/AI_PROVIDERS.md`](../docs/AI_PROVIDERS.md).
 
 ## 🧱 Struktur Direktori
 ```

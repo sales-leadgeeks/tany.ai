@@ -22,7 +22,7 @@ Nilai yang wajib diisi:
 | API | `FRONTEND_ORIGIN` | Origin frontend, dipisah koma, tanpa garis miring di akhir |
 | API | `TRUSTED_PROXIES` | Jaringan proxy di depan API, misalnya `private`. Kosongkan kalau klien terhubung langsung |
 | API | `STORAGE_DRIVER` dan kredensialnya | `supabase` atau `s3` |
-| API | `AI_PROVIDER` dan API key-nya | Tanpa key, API memakai provider mock |
+| API | `AI_PROVIDER` dan API key-nya | Tanpa key, jawaban disusun dari basis pengetahuan tanpa AI. Lihat [AI_PROVIDERS.md](AI_PROVIDERS.md) |
 | Frontend | `NEXT_PUBLIC_API_URL` | URL publik API; dibaca saat build |
 | Frontend | `NEXT_PUBLIC_SITE_URL` | URL publik situs untuk sitemap dan pratinjau tautan; dibaca saat build. Di Vercel boleh kosong |
 | Frontend | `JWT_SECRET` | Sama dengan API |

@@ -24,7 +24,7 @@ panel.
 |---|---|
 | Backend | Go 1.27, Gin, sqlx, PostgreSQL 16 with `pgvector` |
 | Frontend | Next.js 16, React 19, Tailwind CSS v4 |
-| AI | Google Gemini for chat, OpenAI for embeddings |
+| AI | Gemini, OpenAI, Anthropic or Ollama, with automatic fallback |
 | Storage | Supabase Storage or any S3-compatible service |
 
 ## Quick start
@@ -108,6 +108,7 @@ that server, and are skipped when it is not set.
 | [Backups](scripts/README.md) | Database backup and scheduling |
 | [Security](SECURITY.md) | Access rules and vulnerability reporting |
 | [Admin guide](docs/ADMIN_GUIDE.md) | Using the admin panel |
+| [AI providers](docs/AI_PROVIDERS.md) | Set up, choose and test AI models; costs |
 | [Analytics](docs/ANALYTICS_GUIDE.md), [personalization](docs/AI_PERSONALIZATION_GUIDE.md), [external content](docs/INTEGRATIONS_NOAHISME.md) | Feature guides |
 | [Backend](backend/README.md), [frontend](frontend/README.md) | Developer notes per app |
 | [Changelog](CHANGELOG.md), [roadmap](ROADMAP.md) | What shipped, what is next |

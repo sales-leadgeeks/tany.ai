@@ -24,6 +24,7 @@ tags:
   - name: Authentication
   - name: Profile
   - name: Analytics
+  - name: AI
   - name: Skills
   - name: Services
   - name: Projects
@@ -169,7 +170,7 @@ paths:
 
                 data: {"done":false,"text":"Saya bisa membantu."}
 
-                data: {"chatId":"3f6c2a1e-8d4b-4c1e-9a7f-2b5d6e8f9a01","done":true,"model":"gemini-1.5-pro","text":""}
+                data: {"chatId":"3f6c2a1e-8d4b-4c1e-9a7f-2b5d6e8f9a01","done":true,"model":"gemini-3.8-flash","text":""}
         '400':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -617,6 +618,130 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/admin/ai/settings:
+    get:
+      tags: [AI]
+      operationId: getAISettings
+      summary: Get the AI settings and the available providers
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The settings in effect, wrapped in the standard success envelope.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/DataResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AIOverview'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [AI]
+      operationId: updateAISettings
+      summary: Choose the AI models
+      description: |
+        Applies to the next question on every API instance. Problems are reported
+        by field path, e.g. `chat.model`.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AISettings'
+      responses:
+        '200':
+          description: The settings in effect, wrapped in the standard success envelope.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/DataResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AIOverview'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [AI]
+      operationId: resetAISettings
+      summary: Go back to the settings of the environment variables
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The settings in effect, wrapped in the standard success envelope.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/DataResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AIOverview'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/admin/ai/test:
+    post:
+      tags: [AI]
+      operationId: testAIModel
+      summary: Ask one model a question
+      description: |
+        Uses the given settings, which need not be saved, and never falls back to
+        another provider. The call is billed by the provider.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AITestRequest'
+      responses:
+        '200':
+          description: The answer, wrapped in the standard success envelope.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/DataResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AITestResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+        '502':
+          $ref: '#/components/responses/BadGatewayError'
+
   /api/admin/analytics/summary:
     get:
       tags: [Analytics]
@@ -641,6 +766,41 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/AnalyticsSummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/admin/analytics/ai-usage:
+    get:
+      tags: [Analytics]
+      operationId: getAIUsage
+      summary: Get the tokens and estimated costs of AI calls
+      description: |
+        Counts every call to an AI provider, including failed ones and those made
+        by the settings page. Recorded even when visitor analytics is disabled.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnalyticsFrom'
+        - $ref: '#/components/parameters/AnalyticsTo'
+        - $ref: '#/components/parameters/AnalyticsProvider'
+      responses:
+        '200':
+          description: Usage wrapped in the standard success envelope.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/DataResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AIUsageSummary'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -2972,21 +3132,211 @@ components:
         metadata:
           type: object
           additionalProperties: true
+    AISettings:
+      type: object
+      required: [chat, embeddings]
+      properties:
+        chat:
+          $ref: '#/components/schemas/AIChatSettings'
+        embeddings:
+          type: object
+          required: [provider, model]
+          properties:
+            provider:
+              type: string
+              enum: [gemini, openai, ollama]
+            model:
+              type: string
+              maxLength: 100
+    AIChatSettings:
+      type: object
+      required: [provider, model, maxTokens]
+      properties:
+        provider:
+          type: string
+          enum: [gemini, openai, anthropic, ollama, leapcell, mock]
+        model:
+          type: string
+          maxLength: 100
+        fallbacks:
+          type: array
+          nullable: true
+          description: |
+            Providers to ask in this order when the selected one fails, each with the
+            model from its environment variable. Null means every other configured one.
+          items:
+            type: string
+        temperature:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 2
+          description: |
+            Null uses the model's default. Left out where the provider would reject it:
+            always for Anthropic, and for OpenAI unless `effort` is `none`.
+        maxTokens:
+          type: integer
+          minimum: 256
+          maximum: 32768
+          description: Limit for the output, reasoning included.
+        effort:
+          type: string
+          enum: ['', none, low, medium, high]
+          description: How much the model reasons first. Empty uses the model's default.
+    AIOverview:
+      type: object
+      required: [settings, providers, updatedAt, personalization]
+      properties:
+        settings:
+          $ref: '#/components/schemas/AISettings'
+        providers:
+          type: array
+          items:
+            type: object
+            required: [name, configured, setting, chatModel, embeddingModel]
+            properties:
+              name:
+                type: string
+              configured:
+                type: boolean
+                description: Whether the server has what it needs to use the provider.
+              setting:
+                type: string
+                description: Environment variable that makes the provider available.
+              chatModel:
+                type: string
+                description: Default chat model; empty when the provider has none.
+              embeddingModel:
+                type: string
+                description: Default embedding model; empty when the provider has none.
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Null while the environment variables apply.
+        personalization:
+          type: boolean
+          description: Whether embeddings are used at all.
+    AITestRequest:
+      type: object
+      required: [prompt, chat]
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        chat:
+          $ref: '#/components/schemas/AIChatSettings'
+    AITestResult:
+      type: object
+      required: [provider, model, answer, finishReason, latencyMs, promptTokens, completionTokens, thoughtTokens, costUsd]
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+        answer:
+          type: string
+        finishReason:
+          type: string
+          enum: [stop, length, other]
+        latencyMs:
+          type: integer
+        promptTokens:
+          type: integer
+        completionTokens:
+          type: integer
+        thoughtTokens:
+          type: integer
+        costUsd:
+          type: number
+          nullable: true
+          description: Estimate; null when the price of the model is unknown.
+    AIUsageTotals:
+      type: object
+      required: [calls, failed, promptTokens, cachedTokens, completionTokens, thoughtTokens, costUsd, unpriced]
+      properties:
+        calls:
+          type: integer
+        failed:
+          type: integer
+        promptTokens:
+          type: integer
+          description: Whole input, including cached tokens.
+        cachedTokens:
+          type: integer
+        completionTokens:
+          type: integer
+        thoughtTokens:
+          type: integer
+        costUsd:
+          type: number
+          description: Estimate for the calls whose price is known.
+        unpriced:
+          type: integer
+          description: Calls to models without a known price.
+    AIUsageSummary:
+      type: object
+      required: [rangeStart, rangeEnd, totals, models, daily]
+      properties:
+        rangeStart:
+          type: string
+          format: date-time
+        rangeEnd:
+          type: string
+          format: date-time
+        totals:
+          $ref: '#/components/schemas/AIUsageTotals'
+        models:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/AIUsageTotals'
+              - type: object
+                required: [provider, model, task]
+                properties:
+                  provider:
+                    type: string
+                  model:
+                    type: string
+                  task:
+                    type: string
+                    enum: [chat, embedding, test]
+        daily:
+          type: array
+          description: One entry per provider and day (UTC).
+          items:
+            allOf:
+              - $ref: '#/components/schemas/AIUsageTotals'
+              - type: object
+                required: [date, provider]
+                properties:
+                  date:
+                    type: string
+                    format: date-time
+                  provider:
+                    type: string
     PersonalizationSummary:
       type: object
-      required: [enabled, provider, dimension, count, weight]
+      required: [enabled, provider, model, dimension, count, weight, needsReindex]
       properties:
         enabled:
           type: boolean
         provider:
+          type: string
+        model:
           type: string
         dimension:
           type: integer
         count:
           type: integer
           format: int64
+          description: Number of vectors computed with the selected model.
         weight:
           type: number
+        needsReindex:
+          type: boolean
+          description: The selected model has not processed the knowledge base yet.
         lastReindexedAt:
           type: string
           format: date-time

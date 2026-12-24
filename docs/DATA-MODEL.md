@@ -52,6 +52,7 @@ existed have no parent. New rows are checked.
 | `leads` | Contact requests from the public form | **PII**: `name`, `email`, `message` |
 | `analytics_events` | One row per chat or lead event | Written only when analytics is enabled. **PII**: `user_agent`. `metadata` holds the session ID and measurements, never an IP address |
 | `analytics_summary` | Daily totals per provider | Derived from `analytics_events` |
+| `ai_usage` | One row per call to an AI provider: task, model, outcome, tokens, estimated cost | Written even when analytics is disabled. No text and nothing that identifies a visitor. `cost_usd` is `NULL` when the price is unknown |
 
 ## Accounts
 
@@ -68,7 +69,7 @@ existed have no parent. New rows are checked.
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `embeddings` | Knowledge-base text and its 1536-dimension vector | Rebuilt as a whole by a re-index. `ref_id` points at a service, project or external item without a foreign key |
+| `embeddings` | Knowledge-base text and its 1536-dimension vector | `provider` and `model` say which model computed it; a search only compares vectors of the selected one ([ADR-016](ADR/016-embedding-dimensions.md)). Rebuilt as a whole by a re-index. `ref_id` points at a service, project or external item without a foreign key |
 | `embedding_config` | Key/value settings: weight, last re-index, last reset | |
 
 `schema_migrations` belongs to golang-migrate.

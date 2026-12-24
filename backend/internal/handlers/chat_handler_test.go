@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tanydotai/tanyai/backend/internal/ai"
 	"github.com/tanydotai/tanyai/backend/internal/analytics"
+	"github.com/tanydotai/tanyai/backend/internal/assistant"
 	"github.com/tanydotai/tanyai/backend/internal/embedding"
 	"github.com/tanydotai/tanyai/backend/internal/models"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
@@ -65,6 +66,20 @@ func (s *stubProvider) Generate(context.Context, ai.Request) (ai.Response, error
 	return ai.Response{Text: s.response}, nil
 }
 
+type fixedPlan assistant.Plan
+
+func (p fixedPlan) Plan(context.Context) assistant.Plan { return assistant.Plan(p) }
+
+// planFor lets one provider answer everything.
+func planFor(provider ai.Provider) fixedPlan {
+	source := ai.Source{Provider: "stub", Model: "stub-model"}
+	return fixedPlan{
+		Provider:  &ai.Chain{Candidates: []ai.Candidate{{Source: source, Provider: ai.Streaming(provider)}}},
+		Primary:   source,
+		MaxTokens: 1000,
+	}
+}
+
 type stubPersonalizer struct {
 	result embedding.PersonalizationResult
 	err    error
@@ -85,7 +100,7 @@ func TestHandleChatStoresHistory(t *testing.T) {
 		Projects: []kb.Project{{Title: "Featured", IsFeatured: true}},
 	}}
 	history := &historyRecorder{}
-	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, ModelName: "mock-model", Provider: &stubProvider{response: "Jawaban AI"}, ProviderName: "mock", History: history})
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, Assistant: planFor(&stubProvider{response: "Jawaban AI"}), History: history})
 	engine := gin.New()
 	engine.POST("/chat", handler.HandleChat)
 
@@ -117,7 +132,7 @@ func TestHandleChatStoresHistory(t *testing.T) {
 	if history.records[0].Prompt != "" {
 		t.Fatalf("internal prompt should not be persisted by default")
 	}
-	if payload.Model != "mock-model" {
+	if payload.Model != "stub-model" {
 		t.Fatalf("expected model to be propagated")
 	}
 }
@@ -130,7 +145,7 @@ func TestHandleChatFallsBackOnProviderError(t *testing.T) {
 		Projects: []kb.Project{{Title: "Featured", IsFeatured: true}},
 	}}
 	history := &historyRecorder{}
-	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, ModelName: "mock-model", Provider: &stubProvider{err: errors.New("boom")}, ProviderName: "mock", History: history})
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, Assistant: planFor(&stubProvider{err: errors.New("boom")}), History: history})
 	engine := gin.New()
 	engine.POST("/chat", handler.HandleChat)
 
@@ -158,7 +173,7 @@ func TestHandleChatFallsBackOnProviderError(t *testing.T) {
 func TestHandleKnowledgeBaseSetsCachingHeaders(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	knowledge := &stubKnowledge{base: kb.KnowledgeBase{Profile: kb.Profile{Name: "Tanya"}}}
-	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, ModelName: "mock", Provider: &stubProvider{response: "ok"}, ProviderName: "mock"})
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, Assistant: planFor(&stubProvider{response: "ok"})})
 	engine := gin.New()
 	engine.GET("/kb", handler.HandleKnowledgeBase)
 
@@ -191,7 +206,7 @@ func TestHandleChatAppendsPersonalization(t *testing.T) {
 		Provider: "openai",
 		Snippets: []embedding.Snippet{{Kind: "profile", Score: 0.9, Content: "Persona profesional."}},
 	}}
-	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, ModelName: "mock-model", Provider: &stubProvider{response: "Jawaban AI"}, ProviderName: "mock", History: history, Personalizer: personalizer})
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, Assistant: planFor(&stubProvider{response: "Jawaban AI"}), History: history, Personalizer: personalizer})
 	engine := gin.New()
 	engine.POST("/chat", handler.HandleChat)
 
@@ -218,7 +233,7 @@ func TestHandleChatAppendsPersonalization(t *testing.T) {
 func TestHandleChatRejectsOversizedUnicodeQuestion(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	knowledge := &stubKnowledge{base: kb.KnowledgeBase{Profile: kb.Profile{Name: "Tanya"}}}
-	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, ModelName: "mock-model", Provider: &stubProvider{response: "ok"}, ProviderName: "mock"})
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, Assistant: planFor(&stubProvider{response: "ok"})})
 	engine := gin.New()
 	engine.POST("/chat", handler.HandleChat)
 
@@ -255,7 +270,7 @@ func runChatStream(t *testing.T, chunks []ai.StreamChunk) ([]streamEvent, *histo
 	gin.SetMode(gin.TestMode)
 	knowledge := &stubKnowledge{base: kb.KnowledgeBase{Profile: kb.Profile{Name: "Tanya"}, Services: []kb.Service{{Name: "Konsultasi"}}}}
 	history := &historyRecorder{}
-	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, ModelName: "mock-model", Provider: &streamStubProvider{chunks: chunks}, ProviderName: "mock", History: history})
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, Assistant: planFor(&streamStubProvider{chunks: chunks}), History: history})
 	engine := gin.New()
 	engine.POST("/chat/stream", handler.HandleChatStream)
 
@@ -290,7 +305,7 @@ func TestHandleChatStreamStoresFullAnswer(t *testing.T) {
 	events, history := runChatStream(t, []ai.StreamChunk{
 		{Text: "Halo "},
 		{Text: "dunia"},
-		{Done: true, FinishReason: "STOP"},
+		{Done: true, FinishReason: ai.FinishStop},
 	})
 	if got := history.records[0].ResponseText; got != "Halo dunia" {
 		t.Fatalf("expected full answer, got %q", got)
@@ -349,29 +364,37 @@ func TestHandleChatStreamErrorWithoutTextFallsBackToTheKnowledgeBase(t *testing.
 func TestHandleChatStreamStopsWhenTheVisitorLeaves(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	ctx, cancel := context.WithCancel(context.Background())
-	provider := &hangingProvider{started: cancel}
 	history := &historyRecorder{}
-	handler := NewChatHandler(ChatHandlerConfig{Knowledge: &stubKnowledge{}, Provider: provider, History: history})
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: &stubKnowledge{}, Assistant: planFor(&hangingProvider{}), History: history})
 	engine := gin.New()
 	engine.POST("/chat/stream", handler.HandleChatStream)
 
 	req := httptest.NewRequest(http.MethodPost, "/chat/stream", strings.NewReader(`{"question":"Halo"}`)).WithContext(ctx)
-	engine.ServeHTTP(httptest.NewRecorder(), req)
+	engine.ServeHTTP(&leavingVisitor{httptest.NewRecorder(), cancel}, req)
 	if len(history.records) != 1 || history.records[0].ResponseText != "Sebagian" {
 		t.Fatalf("expected the partial answer to be stored, got %+v", history.records)
 	}
 }
 
+// leavingVisitor closes the connection after the first text.
+type leavingVisitor struct {
+	*httptest.ResponseRecorder
+	leave func()
+}
+
+func (v *leavingVisitor) Flush() {
+	v.ResponseRecorder.Flush()
+	v.leave()
+}
+
 type hangingProvider struct {
 	stubProvider
-	started func()
 }
 
 func (p *hangingProvider) StreamGenerate(ctx context.Context, _ ai.Request) (<-chan ai.StreamChunk, error) {
 	ch := make(chan ai.StreamChunk)
 	go func() {
 		ch <- ai.StreamChunk{Text: "Sebagian"}
-		p.started()
 		<-ctx.Done()
 		close(ch)
 	}()
@@ -398,7 +421,7 @@ func TestChatPromptContainsEveryActiveService(t *testing.T) {
 	}
 	for _, question := range []string{"Apa saja layanan Anda?", "Halo", "Berapa harganya?"} {
 		provider := &capturingProvider{}
-		handler := NewChatHandler(ChatHandlerConfig{Knowledge: &stubKnowledge{base: base}, Provider: provider})
+		handler := NewChatHandler(ChatHandlerConfig{Knowledge: &stubKnowledge{base: base}, Assistant: planFor(provider)})
 		engine := gin.New()
 		engine.POST("/chat", handler.HandleChat)
 		req := httptest.NewRequest(http.MethodPost, "/chat", strings.NewReader(`{"question":"`+question+`"}`))
@@ -419,12 +442,12 @@ func TestHandleChatStreamMaxTokensKeepsAnswerAndWarns(t *testing.T) {
 
 	_, history := runChatStream(t, []ai.StreamChunk{
 		{Text: "Terpotong"},
-		{Done: true, FinishReason: "MAX_TOKENS"},
+		{Done: true, FinishReason: ai.FinishLength},
 	})
 	if got := history.records[0].ResponseText; got != "Terpotong" {
 		t.Fatalf("expected text kept, got %q", got)
 	}
-	if !strings.Contains(buf.String(), "chat_stream_finish_reason") || !strings.Contains(buf.String(), "MAX_TOKENS") {
+	if !strings.Contains(buf.String(), "chat_stream_finish_reason") || !strings.Contains(buf.String(), "length") {
 		t.Fatalf("expected finish reason warning, got %q", buf.String())
 	}
 }
@@ -432,7 +455,7 @@ func TestHandleChatStreamMaxTokensKeepsAnswerAndWarns(t *testing.T) {
 func TestHandleChatRefusesWhenTooManyAnswersAreInProgress(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	started, finish := make(chan struct{}), make(chan struct{})
-	handler := NewChatHandler(ChatHandlerConfig{Knowledge: &stubKnowledge{}, Provider: blockingProvider{started, finish}, MaxConcurrent: 1})
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: &stubKnowledge{}, Assistant: planFor(blockingProvider{started, finish}), MaxConcurrent: 1})
 	router := gin.New()
 	router.POST("/chat", handler.HandleChat)
 	ask := func() *httptest.ResponseRecorder {
@@ -465,7 +488,7 @@ func (p blockingProvider) Generate(context.Context, ai.Request) (ai.Response, er
 func TestHandleChatStreamAnswersWhenTheProviderTakesTooLong(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	knowledge := &stubKnowledge{base: kb.KnowledgeBase{Services: []kb.Service{{Name: "Audit"}}}}
-	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, Provider: &silentProvider{}, AnswerTimeout: 20 * time.Millisecond})
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: knowledge, Assistant: planFor(&silentProvider{}), AnswerTimeout: 20 * time.Millisecond})
 	engine := gin.New()
 	engine.POST("/chat/stream", handler.HandleChatStream)
 	rec := httptest.NewRecorder()
@@ -488,7 +511,7 @@ func (*silentProvider) StreamGenerate(ctx context.Context, _ ai.Request) (<-chan
 func TestChatAnalyticsLimitWhatTheClientSays(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := &analyticsStub{}
-	handler := NewChatHandler(ChatHandlerConfig{Knowledge: &stubKnowledge{}, Provider: &stubProvider{response: "Hai"}, Analytics: recorder})
+	handler := NewChatHandler(ChatHandlerConfig{Knowledge: &stubKnowledge{}, Assistant: planFor(&stubProvider{response: "Hai"}), Analytics: recorder})
 	engine := gin.New()
 	engine.POST("/chat", handler.HandleChat)
 	for source, want := range map[string]string{"": "web", "widget": "widget", "<b>x</b>": "web", strings.Repeat("a", 33): "web"} {

@@ -9,217 +9,114 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
-	"github.com/lib/pq"
 	pgvector "github.com/pgvector/pgvector-go"
 	"github.com/tanydotai/tanyai/backend/internal/models"
 )
 
-const personalizationConfigKey = "personalization"
+const (
+	personalizationConfigKey = "personalization"
+	defaultWeight            = 0.65
+)
 
-// Repository defines persistence operations for embeddings and personalization settings.
+// Repository stores vectors and the personalization settings.
 type Repository interface {
-	Upsert(ctx context.Context, embedding models.Embedding) error
-	ReplaceAll(ctx context.Context, embeddings []models.Embedding) error
-	DeleteByKind(ctx context.Context, kind string) error
+	// ReplaceAll swaps the whole index for the output of one model. The previous
+	// index stays in use until the new one is complete.
+	ReplaceAll(ctx context.Context, model Model, embeddings []models.Embedding) error
 	DeleteAll(ctx context.Context) error
-	Count(ctx context.Context) (int64, error)
-	Similar(ctx context.Context, vector []float32, limit int, minScore float64, kinds []string) ([]models.EmbeddingMatch, error)
+	// Count returns how many vectors of a model are stored.
+	Count(ctx context.Context, model Model) (int64, error)
+	// Similar returns the closest entries by cosine similarity, best first.
+	Similar(ctx context.Context, model Model, vector []float32, limit int, minScore float64) ([]models.EmbeddingMatch, error)
 	LoadConfig(ctx context.Context) (models.EmbeddingConfig, error)
-	SaveConfig(ctx context.Context, cfg models.EmbeddingConfig) error
+	// UpdateConfig changes the given fields only, so an admin who changes the
+	// weight does not undo what a running reindex records.
+	UpdateConfig(ctx context.Context, changes map[string]any) error
 }
 
 // NewRepository builds a SQL-backed Repository implementation.
-func NewRepository(db *sqlx.DB, dimension int) Repository {
-	if dimension <= 0 {
-		dimension = 1536
-	}
-	return &sqlRepository{db: db, dimension: dimension}
+func NewRepository(db *sqlx.DB) Repository {
+	return &sqlRepository{db: db}
 }
 
 type sqlRepository struct {
-	db        *sqlx.DB
-	dimension int
+	db *sqlx.DB
 }
 
-func (r *sqlRepository) Upsert(ctx context.Context, embedding models.Embedding) error {
-	embedding, vector, createdAt, err := r.prepareEmbedding(embedding)
-	if err != nil {
-		return err
-	}
-
-	_, err = r.db.ExecContext(ctx, `
-        INSERT INTO embeddings (id, kind, ref_id, content, vector, metadata, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), now())
-        ON CONFLICT (id) DO UPDATE
-        SET kind = EXCLUDED.kind,
-            ref_id = EXCLUDED.ref_id,
-            content = EXCLUDED.content,
-            vector = EXCLUDED.vector,
-            metadata = EXCLUDED.metadata,
-            updated_at = now()
-	`, embedding.ID, embedding.Kind, embedding.RefID, embedding.Content, vector, embedding.Metadata, createdAt)
-	return err
-}
-
-func (r *sqlRepository) prepareEmbedding(embedding models.Embedding) (models.Embedding, any, any, error) {
-	if embedding.ID == uuid.Nil {
-		embedding.ID = uuid.New()
-	}
-	if embedding.Metadata == nil {
-		embedding.Metadata = models.JSONB{}
-	}
-	if embedding.Content == "" {
-		return models.Embedding{}, nil, nil, errors.New("embedding content is required")
-	}
-	var vector any
-	if len(embedding.Vector) > 0 {
-		if len(embedding.Vector) != r.dimension {
-			return models.Embedding{}, nil, nil, fmt.Errorf("embedding dimension mismatch: expected %d got %d", r.dimension, len(embedding.Vector))
-		}
-		vector = pgvector.NewVector(embedding.Vector)
-	}
-	var createdAt any
-	if !embedding.CreatedAt.IsZero() {
-		createdAt = embedding.CreatedAt
-	}
-	return embedding, vector, createdAt, nil
-}
-
-// ReplaceAll stages a complete reindex and swaps it into place in one
-// transaction. A failed provider call or database write leaves the previous
-// index untouched.
-func (r *sqlRepository) ReplaceAll(ctx context.Context, embeddings []models.Embedding) error {
+func (r *sqlRepository) ReplaceAll(ctx context.Context, model Model, embeddings []models.Embedding) error {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback()
-		}
-	}()
-
-	if _, err := tx.ExecContext(ctx, `
-		CREATE TEMP TABLE embedding_reindex_stage
-		(LIKE embeddings INCLUDING DEFAULTS)
-		ON COMMIT DROP`); err != nil {
-		return err
-	}
-
-	for _, embedding := range embeddings {
-		embedding, vector, createdAt, err := r.prepareEmbedding(embedding)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO embedding_reindex_stage
-				(id, kind, ref_id, content, vector, metadata, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), now())`,
-			embedding.ID, embedding.Kind, embedding.RefID, embedding.Content, vector, embedding.Metadata, createdAt); err != nil {
-			return err
-		}
-	}
-
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `DELETE FROM embeddings`); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO embeddings
-			(id, kind, ref_id, content, vector, metadata, created_at, updated_at)
-		SELECT id, kind, ref_id, content, vector, metadata, created_at, updated_at
-		FROM embedding_reindex_stage`); err != nil {
-		return err
+	for _, embedding := range embeddings {
+		if embedding.Metadata == nil {
+			embedding.Metadata = models.JSONB{}
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO embeddings (id, provider, model, kind, ref_id, content, vector, metadata)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			uuid.New(), model.Provider, model.Name, embedding.Kind, embedding.RefID, embedding.Content,
+			pgvector.NewVector(embedding.Vector), embedding.Metadata); err != nil {
+			return fmt.Errorf("store embedding of %s: %w", embedding.Kind, err)
+		}
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	committed = true
-	return nil
-}
-
-func (r *sqlRepository) DeleteByKind(ctx context.Context, kind string) error {
-	_, err := r.db.ExecContext(ctx, `DELETE FROM embeddings WHERE kind = $1`, kind)
-	return err
+	return tx.Commit()
 }
 
 func (r *sqlRepository) DeleteAll(ctx context.Context) error {
-	_, err := r.db.ExecContext(ctx, `DELETE FROM embeddings WHERE vector IS NOT NULL`)
+	_, err := r.db.ExecContext(ctx, `DELETE FROM embeddings`)
 	return err
 }
 
-func (r *sqlRepository) Count(ctx context.Context) (int64, error) {
+func (r *sqlRepository) Count(ctx context.Context, model Model) (int64, error) {
 	var total int64
-	if err := r.db.GetContext(ctx, &total, `SELECT COUNT(*) FROM embeddings WHERE vector IS NOT NULL`); err != nil {
-		return 0, err
-	}
-	return total, nil
+	err := r.db.GetContext(ctx, &total, `SELECT COUNT(*) FROM embeddings WHERE provider = $1 AND model = $2`, model.Provider, model.Name)
+	return total, err
 }
 
-func (r *sqlRepository) Similar(ctx context.Context, vector []float32, limit int, minScore float64, kinds []string) ([]models.EmbeddingMatch, error) {
-	if len(vector) != r.dimension {
-		return nil, fmt.Errorf("embedding dimension mismatch: expected %d got %d", r.dimension, len(vector))
-	}
-	if limit <= 0 {
-		limit = 5
-	}
-	args := []any{pgvector.NewVector(vector), limit}
-	query := `
-        SELECT id, kind, ref_id, content, metadata,
-               1 - (vector <#> $1::vector) AS score
-        FROM embeddings
-        WHERE vector IS NOT NULL`
-	if len(kinds) > 0 {
-		query += " AND kind = ANY($3)"
-		args = append(args, pq.Array(kinds))
-	}
-	query += " ORDER BY vector <#> $1::vector ASC LIMIT $2"
-
+func (r *sqlRepository) Similar(ctx context.Context, model Model, vector []float32, limit int, minScore float64) ([]models.EmbeddingMatch, error) {
+	// <=> is the cosine distance: 0 for the same direction, 1 for unrelated.
 	rows := make([]models.EmbeddingMatch, 0, limit)
-	if err := r.db.SelectContext(ctx, &rows, query, args...); err != nil {
-		return nil, err
-	}
-	if minScore <= 0 {
-		return rows, nil
-	}
-	filtered := rows[:0]
-	for _, row := range rows {
-		if row.Score >= minScore {
-			filtered = append(filtered, row)
-		}
-	}
-	return filtered, nil
+	err := r.db.SelectContext(ctx, &rows, `
+		SELECT id, kind, ref_id, content, metadata, score
+		FROM (
+			SELECT *, 1 - (vector <=> $1) AS score
+			FROM embeddings
+			WHERE provider = $2 AND model = $3
+		) AS scored
+		WHERE score >= $4
+		ORDER BY score DESC, kind, id
+		LIMIT $5`,
+		pgvector.NewVector(vector), model.Provider, model.Name, minScore, limit)
+	return rows, err
 }
 
 func (r *sqlRepository) LoadConfig(ctx context.Context) (models.EmbeddingConfig, error) {
-	var raw struct {
-		Value []byte `db:"value"`
+	cfg := models.EmbeddingConfig{Weight: defaultWeight}
+	var value []byte
+	err := r.db.GetContext(ctx, &value, `SELECT value FROM embedding_config WHERE key = $1`, personalizationConfigKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return cfg, nil
 	}
-	err := r.db.GetContext(ctx, &raw, `SELECT value FROM embedding_config WHERE key = $1`, personalizationConfigKey)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return models.EmbeddingConfig{Weight: 0.65}, nil
-		}
-		return models.EmbeddingConfig{}, err
+		return cfg, err
 	}
-	cfg := models.EmbeddingConfig{Weight: 0.65}
-	if len(raw.Value) > 0 {
-		if err := json.Unmarshal(raw.Value, &cfg); err != nil {
-			return models.EmbeddingConfig{}, fmt.Errorf("decode embedding config: %w", err)
-		}
+	if err := json.Unmarshal(value, &cfg); err != nil {
+		return cfg, fmt.Errorf("decode embedding config: %w", err)
 	}
 	return cfg, nil
 }
 
-func (r *sqlRepository) SaveConfig(ctx context.Context, cfg models.EmbeddingConfig) error {
-	payload, err := json.Marshal(cfg)
-	if err != nil {
-		return fmt.Errorf("encode embedding config: %w", err)
-	}
-	_, err = r.db.ExecContext(ctx, `
-        INSERT INTO embedding_config (key, value, updated_at)
-        VALUES ($1, $2, now())
-        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
-    `, personalizationConfigKey, payload)
+func (r *sqlRepository) UpdateConfig(ctx context.Context, changes map[string]any) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO embedding_config (key, value, updated_at)
+		VALUES ($1, $2, now())
+		ON CONFLICT (key) DO UPDATE
+		SET value = embedding_config.value || EXCLUDED.value, updated_at = now()`,
+		personalizationConfigKey, models.JSONB(changes))
 	return err
 }

@@ -34,6 +34,7 @@ Use the following `make` targets to run the project locally:
 - `make frontend-build` — build the frontend
 - `make frontend-lint` — lint frontend
 - `make external-sync` — sync external content
+- `make eval` — check the assistant's answers about the sample data (offline; see `docs/AI_PROVIDERS.md`)
 - `make verify` — run every CI gate (`scripts/verify.sh backend|frontend|e2e` for one part)
 - `make migrate-down` — roll back the last migration
 
@@ -46,6 +47,7 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
 - **Cache Invalidation:** Knowledge base cache invalidation is handled via the `invalidateKnowledge` callback.
 - **Background Jobs:** Handled via `jobs.Manager` with mutual exclusion guarantees.
 - **Configuration:** Loaded exclusively from environment variables (`internal/config/env.go`).
+- **AI:** `internal/ai` talks to the providers, `internal/assistant` decides which one is used. A new provider has to pass the contract in `internal/ai/stream_test.go`.
 - **Responses:** Standardized error and data responses via `httpapi.RespondError()` and `httpapi.RespondData()`.
 - **Middleware Stack:** RequestID → RequestLogger → RecoverWithLog → SecurityHeaders → CORS.
 - **Security:** Admin routes are guarded by `Authn` + `AuthzAdmin` middleware.

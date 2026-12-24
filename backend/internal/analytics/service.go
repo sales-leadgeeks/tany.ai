@@ -158,13 +158,7 @@ func (s *Service) RecordEvent(ctx context.Context, input RecordEventInput) error
 
 // Summary fetches aggregated metrics for the requested period.
 func (s *Service) Summary(ctx context.Context, filter RangeFilter) (SummaryRange, error) {
-	if filter.Start.IsZero() {
-		filter.Start = time.Now().AddDate(0, 0, -7)
-	}
-	if filter.End.IsZero() {
-		filter.End = time.Now()
-	}
-
+	filter = filter.withDefaults()
 	summary, err := s.repo.AggregateRange(ctx, filter)
 	if err != nil {
 		return SummaryRange{}, err

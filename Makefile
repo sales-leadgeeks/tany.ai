@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: dev api web migrate seed backend-test backend-build frontend-lint frontend-test frontend-build external-sync verify migrate-down
+.PHONY: dev api web migrate seed backend-test backend-build frontend-lint frontend-test frontend-build external-sync eval verify migrate-down
 
 dev:
 	@echo "Starting tany.ai API and web app..."
@@ -37,6 +37,10 @@ frontend-build:
 
 external-sync:
 	@cd backend && make external-sync
+
+# Checks the assistant's answers. Offline unless EVAL_PROVIDER names a real one.
+eval:
+	@cd backend && go run ./cmd/eval -provider "$(EVAL_PROVIDER)" -model "$(EVAL_MODEL)"
 
 # Every CI gate; scripts/verify.sh takes backend, frontend or e2e for one part.
 verify:

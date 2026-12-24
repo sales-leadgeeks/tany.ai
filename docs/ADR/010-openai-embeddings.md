@@ -1,6 +1,6 @@
 # ADR-010: OpenAI Embeddings for Personalization
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-016](016-embedding-dimensions.md)
 - **Introduced in:** v1.3.0
 
 ## Context

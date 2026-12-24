@@ -29,7 +29,18 @@ tagged.
 - Settings: change the password, and log out on every device.
 - axe accessibility checks on every route, on desktop and phone, light and dark.
 
+- Chat with OpenAI, Anthropic and Ollama besides Gemini, and embeddings with Gemini
+  and Ollama besides OpenAI. When a provider fails, the next configured one answers.
+- Admin page for the AI settings: provider, model, limits, fallbacks and a test
+  prompt. API keys stay in the environment.
+- Tokens and estimated costs of every AI call, per model and per day.
+
 ### Changed
+- `AI_PROVIDER` must name a known provider. A provider without its key no longer
+  falls back to the mock: visitors get an answer from the knowledge base.
+- The default models are current ones; `gemini-1.5-pro` no longer exists.
+- After this update, run **Personalisasi → Perbarui data** once. Existing vectors do
+  not say which model computed them and are ignored until then.
 - One admin header, one set of controls and consistent Indonesian copy.
 - Animations are plain CSS. `framer-motion` is gone, and the page is complete
   without JavaScript or with reduced motion.
@@ -44,7 +55,13 @@ tagged.
   admin flows.
 - One PRD, one set of decision records and one deployment guide.
 
+### Removed
+- `EMBEDDING_DIM`, which accepted a single value, and `PERSONALIZATION_WEIGHT`, which
+  had no effect. The weight is set in the panel.
+
 ### Fixed
+- Personalization picks only text that is related to the question. The similarity
+  was computed with the wrong sign, so everything passed the filter.
 - Jobs survive restarts: their outcome is stored, a crashed one is reported as
   interrupted, and no job runs twice when there are several API instances.
 - Stopping the API lets chat answers and jobs in progress finish

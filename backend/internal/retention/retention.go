@@ -50,6 +50,7 @@ func New(db *sqlx.DB, policy Policy) *Service {
 		{"analytics", policy.AnalyticsDays, []string{
 			`DELETE FROM analytics_events WHERE timestamp < $1`,
 			`DELETE FROM analytics_summary WHERE date < $1::date`,
+			`DELETE FROM ai_usage WHERE created_at < $1`,
 		}},
 	}}
 }

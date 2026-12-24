@@ -11,10 +11,9 @@ v2.0.0 is tracked item by item in
 ## Known gaps
 
 1. **No API versioning policy** and no way to announce a deprecation.
-2. **Limited AI providers.** Embeddings need OpenAI; chat supports Gemini or Leapcell.
-3. **Indonesian only.** Interface and prompts are not translated.
-4. **One owner per installation.** There is a single admin and a single knowledge base.
-5. **No second factor for admins**, and sessions cannot be viewed one by one. See the
+2. **Indonesian only.** Interface and prompts are not translated.
+3. **One owner per installation.** There is a single admin and a single knowledge base.
+4. **No second factor for admins**, and sessions cannot be viewed one by one. See the
    [security review](docs/SECURITY-REVIEW.md).
 
 ---
@@ -34,14 +33,14 @@ v2.0.0 is tracked item by item in
 - [x] Implement streaming chat responses via Server-Sent Events (SSE) or WebSockets.
 - [x] Add chat conversation persistence and build a history UI.
 - [x] Support multiple concurrent chat sessions, private to each visitor.
-- [ ] Improve prompt engineering and context window management.
+- [x] Improve prompt engineering and context window management.
 
 ### v1.6.0 - AI Provider Flexibility
 *Focus: Reducing vendor lock-in and supporting local execution.*
-- [ ] Introduce pluggable embedding providers (Google, Cohere, local models).
-- [ ] Support additional LLM providers (Anthropic, OpenAI, Ollama for local execution).
+- [x] Introduce pluggable embedding providers (Google, OpenAI, local models).
+- [x] Support additional LLM providers (Anthropic, OpenAI, Ollama for local execution).
 - [ ] Build a model selection UI in the admin settings dashboard.
-- [ ] Implement cost tracking per AI provider API call.
+- [x] Implement cost tracking per AI provider API call.
 
 ### v1.7.0 - Internationalization (i18n)
 *Focus: Broadening the platform's reach to global users.*

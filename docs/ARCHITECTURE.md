@@ -79,7 +79,8 @@ The `internal/` directory encapsulates all application logic:
 - `storage/`: Object storage interface with Supabase and S3 drivers.
 - `jobs/`: Background jobs, coordinated between instances by PostgreSQL advisory locks.
 - `ratelimit/`: Request limits, in memory or shared through PostgreSQL.
-- `ai/`: Providers for AI models (Gemini, Leapcell, OpenAI, Mock).
+- `ai/`: Chat and embedding providers (Gemini, OpenAI, Anthropic, Ollama, Leapcell, mock), the fallback chain, token budgets and prices.
+- `assistant/`: Which models are used: combines the settings of the admin panel with the configured keys, and records every call.
 - `server/`: Route registration, dependency injection, and middleware setup.
 
 ### Backend Dependency Graph

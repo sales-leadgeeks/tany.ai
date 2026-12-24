@@ -8,13 +8,13 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
 	"github.com/tanydotai/tanyai/backend/internal/ai"
 	"github.com/tanydotai/tanyai/backend/internal/analytics"
+	"github.com/tanydotai/tanyai/backend/internal/assistant"
 	"github.com/tanydotai/tanyai/backend/internal/auth"
 	"github.com/tanydotai/tanyai/backend/internal/config"
 	"github.com/tanydotai/tanyai/backend/internal/embedding"
@@ -87,23 +87,21 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	aggregator := kb.NewAggregator(database, cfg.KnowledgeCacheTTL)
 	analyticsRepo := analytics.NewRepository(database)
 	analyticsService := analytics.NewService(analyticsRepo, cfg.EnableAnalytics)
-	analyticsHandler := analytics.NewHandler(analyticsService)
+	usageStore := analytics.NewUsageStore(database)
+	analyticsHandler := analytics.NewHandler(analyticsService, usageStore)
 
 	chatHistoryRepo := repos.NewChatHistoryRepository(database)
 	sessionRepo := repos.NewSessionRepository(database)
-	provider := resolveProvider(cfg)
-	embeddingRepo := embedding.NewRepository(database, cfg.EmbeddingDimension)
-	embProvider := resolveEmbeddingProvider(cfg)
-	personalizer, err := embedding.NewService(context.Background(), embeddingRepo, embProvider, embedding.Options{
-		Enabled:       cfg.EnablePersonalization,
-		ProviderName:  cfg.EmbeddingProvider,
-		Dimension:     cfg.EmbeddingDimension,
-		CacheTTL:      cfg.EmbeddingCacheTTL,
-		DefaultWeight: cfg.PersonalizationWeight,
-	})
-	if err != nil {
-		return nil, err
+	if chat := cfg.AI.Providers[cfg.AI.ChatProvider]; !chat.Configured {
+		slog.Warn("ai_provider_not_configured", "provider", cfg.AI.ChatProvider, "missing", chat.Setting)
 	}
+	models := assistant.NewService(repos.NewSettingsRepository(database), usageStore, cfg)
+	modelsHandler := assistant.NewHandler(models)
+	personalizer := embedding.NewService(embedding.NewRepository(database), models, embedding.Options{
+		Enabled:   cfg.EnablePersonalization,
+		Dimension: ai.EmbeddingDimensions,
+		CacheTTL:  cfg.EmbeddingCacheTTL,
+	})
 	jobManager := jobs.NewManager(database)
 	invalidateKnowledge := func() {
 		if err := aggregator.InvalidateContext(context.Background()); err != nil {
@@ -114,9 +112,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 
 	chatHandler := handlers.NewChatHandler(handlers.ChatHandlerConfig{
 		Knowledge:     aggregator,
-		Provider:      provider,
-		ProviderName:  cfg.AIProvider,
-		ModelName:     cfg.ChatModel,
+		Assistant:     models,
 		History:       chatHistoryRepo,
 		Sessions:      sessionRepo,
 		Analytics:     analyticsService,
@@ -214,12 +210,14 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		authGroup.POST("/password", authenticated, authHandler.ChangePassword)
 	}
 
-	// Downloads and uploads take longer than the other admin requests.
+	// These take longer than the other admin requests.
 	transfers := engine.Group("/api/admin", long, authenticated, middleware.AuthzAdmin())
 	{
 		transfers.GET("/leads/export", visitorsHandler.ExportLeads)
 		transfers.GET("/chats/export", visitorsHandler.ExportConversations)
 		transfers.POST("/uploads", perAddress(cfg.Limits.Upload), uploadsHandler.Create)
+		// Waits for an AI provider, and every call costs money.
+		transfers.POST("/ai/test", perAddress(ratelimit.Per("ai_test", 10, time.Minute, 10)), modelsHandler.Test)
 	}
 
 	adminGroup := engine.Group("/api/admin", short, authenticated, middleware.AuthzAdmin())
@@ -227,11 +225,16 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		adminGroup.GET("/profile", profileHandler.Get)
 		adminGroup.PUT("/profile", profileHandler.Put)
 
+		adminGroup.GET("/ai/settings", modelsHandler.Get)
+		adminGroup.PUT("/ai/settings", modelsHandler.Put)
+		adminGroup.DELETE("/ai/settings", modelsHandler.Delete)
+
 		analyticsGroup := adminGroup.Group("/analytics")
 		{
 			analyticsGroup.GET("/summary", analyticsHandler.Summary)
 			analyticsGroup.GET("/events", analyticsHandler.Events)
 			analyticsGroup.GET("/leads", analyticsHandler.Leads)
+			analyticsGroup.GET("/ai-usage", analyticsHandler.Usage)
 		}
 
 		leads := adminGroup.Group("/leads")
@@ -377,47 +380,6 @@ func (s *Server) serve(ctx context.Context, listener net.Listener) error {
 // Engine exposes the underlying Gin engine for testing.
 func (s *Server) Engine() *gin.Engine {
 	return s.engine
-}
-
-func resolveProvider(cfg config.Config) ai.Provider {
-	switch strings.ToLower(cfg.AIProvider) {
-	case "gemini":
-		if strings.TrimSpace(cfg.GoogleGenAIKey) == "" {
-			log.Println("[warn] GOOGLE_GENAI_API_KEY is empty, using mock provider")
-			return ai.NewMock()
-		}
-		return ai.NewGemini(cfg.GoogleGenAIKey, cfg.ChatModel)
-	case "leapcell":
-		if strings.TrimSpace(cfg.LeapcellAPIKey) == "" {
-			log.Println("[warn] LEAPCELL_API_KEY is empty, using mock provider")
-			return ai.NewMock()
-		}
-		return ai.NewLeapcell(cfg.LeapcellAPIKey, cfg.LeapcellProjectID, cfg.LeapcellTableID)
-	case "mock", "":
-		return ai.NewMock()
-	default:
-		log.Printf("[warn] unsupported AI_PROVIDER=%s, using mock provider", cfg.AIProvider)
-		return ai.NewMock()
-	}
-}
-
-func resolveEmbeddingProvider(cfg config.Config) embedding.Provider {
-	if !cfg.EnablePersonalization {
-		return nil
-	}
-	provider := strings.ToLower(strings.TrimSpace(cfg.EmbeddingProvider))
-	switch provider {
-	case "openai":
-		key := strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
-		if key == "" {
-			log.Println("[warn] OPENAI_API_KEY missing, personalization provider disabled")
-			return nil
-		}
-		return ai.NewOpenAIEmbedding(key, cfg.EmbeddingModel, cfg.EmbeddingDimension)
-	default:
-		log.Printf("[warn] unsupported EMBEDDING_PROVIDER=%s, disabling personalization", cfg.EmbeddingProvider)
-		return nil
-	}
 }
 
 func resolvePort() string {

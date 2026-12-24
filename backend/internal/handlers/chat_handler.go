@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/tanydotai/tanyai/backend/internal/ai"
 	"github.com/tanydotai/tanyai/backend/internal/analytics"
+	"github.com/tanydotai/tanyai/backend/internal/assistant"
 	"github.com/tanydotai/tanyai/backend/internal/embedding"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
 	"github.com/tanydotai/tanyai/backend/internal/models"
@@ -27,9 +28,6 @@ import (
 )
 
 const (
-	// chatMaxOutputTokens caps the model output for every chat generation call.
-	chatMaxOutputTokens = 2048
-	chatTemperature     = 0.7
 	// chatMemoryTurns is how many earlier turns are loaded; the prompt builder
 	// keeps as many of them as fit.
 	chatMemoryTurns = 6
@@ -50,17 +48,20 @@ type analyticsRecorder interface {
 	RecordChat(ctx context.Context, input analytics.RecordChatInput) error
 }
 
+// answerPlanner selects the AI models that answer a question.
+type answerPlanner interface {
+	Plan(ctx context.Context) assistant.Plan
+}
+
 type personalizationProvider interface {
 	Personalize(ctx context.Context, question string) (embedding.PersonalizationResult, error)
 }
 
 // ChatHandlerConfig lists the dependencies of ChatHandler. Knowledge and
-// Provider are required; the rest switches a feature off when nil.
+// Assistant are required; the rest switches a feature off when nil.
 type ChatHandlerConfig struct {
 	Knowledge    KnowledgeService
-	Provider     ai.Provider
-	ProviderName string
-	ModelName    string
+	Assistant    answerPlanner
 	History      repos.ChatHistoryRepository
 	Sessions     repos.SessionRepository
 	Analytics    analyticsRecorder
@@ -148,6 +149,7 @@ type exchange struct {
 	base            kb.KnowledgeBase
 	cacheHit        bool
 	personalization embedding.PersonalizationResult
+	plan            assistant.Plan
 	request         ai.Request
 	promptHash      string
 	promptRunes     int
@@ -157,6 +159,8 @@ type exchange struct {
 // outcome is how an exchange ended.
 type outcome struct {
 	answer string
+	// source is the model that answered, or the selected one when none did.
+	source ai.Source
 	// err is a provider failure. A visitor who leaves early is not one.
 	err      error
 	streamed bool
@@ -175,20 +179,17 @@ func (h *ChatHandler) HandleChat(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), h.cfg.AnswerTimeout)
 	defer cancel()
-	resp, err := h.cfg.Provider.Generate(ctx, ex.request)
-	answer := strings.TrimSpace(resp.Text)
-	if err == nil && answer == "" {
-		err = errEmptyAnswer
-	}
+	resp, err := ex.plan.Provider.Generate(ctx, ex.request)
+	result := outcome{answer: resp.Text, source: ex.sourceOr(resp.Source), err: err}
 	if err != nil {
-		answer = fallbackAnswer(ex)
+		result.answer = fallbackAnswer(ex)
 	}
-	h.finish(c, ex, outcome{answer: answer, err: err})
+	h.finish(c, ex, result)
 
 	c.JSON(http.StatusOK, ChatResponse{
 		ChatID:   ex.chatID.String(),
-		Answer:   answer,
-		Model:    h.cfg.ModelName,
+		Answer:   result.answer,
+		Model:    result.source.Model,
 		Fallback: err != nil,
 	})
 }
@@ -221,8 +222,8 @@ func (h *ChatHandler) HandleChatStream(c *gin.Context) {
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), h.cfg.AnswerTimeout)
 	defer cancel()
-	text, err := h.stream(ctx, ex, func(part string) { send(streamEvent{Text: part}) })
-	result := outcome{answer: text, streamed: true}
+	text, source, err := h.stream(ctx, ex, func(part string) { send(streamEvent{Text: part}) })
+	result := outcome{answer: text, source: ex.sourceOr(source), streamed: true}
 	switch {
 	case c.Request.Context().Err() != nil:
 		// The visitor left. Keep what they saw; there is nobody to answer.
@@ -238,7 +239,7 @@ func (h *ChatHandler) HandleChatStream(c *gin.Context) {
 		result.answer, result.err = fallbackAnswer(ex), err
 		send(streamEvent{Text: result.answer})
 	}
-	send(streamEvent{Done: true, ChatID: ex.chatID.String(), Model: h.cfg.ModelName, Fallback: err != nil})
+	send(streamEvent{Done: true, ChatID: ex.chatID.String(), Model: result.source.Model, Fallback: err != nil})
 	h.finish(c, ex, result)
 }
 
@@ -253,33 +254,26 @@ func chatSource(c *gin.Context) string {
 	return "web"
 }
 
-var errEmptyAnswer = errors.New("provider returned an empty answer")
+// sourceOr returns the model that answered. A provider that never replied has
+// none, so the selected model stands in for it.
+func (ex *exchange) sourceOr(source ai.Source) ai.Source {
+	if source.Provider == "" {
+		return ex.plan.Primary
+	}
+	return source
+}
 
 // stream forwards text to emit and returns everything that was sent.
-func (h *ChatHandler) stream(ctx context.Context, ex *exchange, emit func(string)) (string, error) {
-	provider, ok := h.cfg.Provider.(ai.StreamProvider)
-	if !ok {
-		resp, err := h.cfg.Provider.Generate(ctx, ex.request)
-		text := strings.TrimSpace(resp.Text)
-		if err == nil && text == "" {
-			err = errEmptyAnswer
-		}
-		if err != nil {
-			return "", err
-		}
-		emit(text)
-		return text, nil
-	}
-
-	chunks, err := provider.StreamGenerate(ctx, ex.request)
+func (h *ChatHandler) stream(ctx context.Context, ex *exchange, emit func(string)) (string, ai.Source, error) {
+	chunks, err := ex.plan.Provider.StreamGenerate(ctx, ex.request)
 	if err != nil {
-		return "", err
+		return "", ai.Source{}, err
 	}
 	var text strings.Builder
 	for {
 		select {
 		case <-ctx.Done():
-			return text.String(), ctx.Err()
+			return text.String(), ai.Source{}, ctx.Err()
 		case chunk, open := <-chunks:
 			if chunk.Text != "" {
 				text.WriteString(chunk.Text)
@@ -287,17 +281,17 @@ func (h *ChatHandler) stream(ctx context.Context, ex *exchange, emit func(string
 			}
 			switch {
 			case chunk.Err != nil:
-				return text.String(), chunk.Err
+				return text.String(), chunk.Source, chunk.Err
 			case chunk.Done:
-				if chunk.FinishReason != "" && chunk.FinishReason != "STOP" {
+				if chunk.FinishReason != ai.FinishStop {
 					slog.Warn("chat_stream_finish_reason", "finish_reason", chunk.FinishReason, "chat_id", ex.chatID.String())
 				}
 				if strings.TrimSpace(text.String()) == "" {
-					return "", errEmptyAnswer
+					return "", chunk.Source, ai.ErrEmptyAnswer
 				}
-				return text.String(), nil
+				return text.String(), chunk.Source, nil
 			case !open:
-				return text.String(), ai.ErrStreamIncomplete
+				return text.String(), ai.Source{}, ai.ErrStreamIncomplete
 			}
 		}
 	}
@@ -344,18 +338,20 @@ func (h *ChatHandler) begin(c *gin.Context) (*exchange, bool) {
 		}
 	}
 
+	ex.plan = h.cfg.Assistant.Plan(ctx)
 	ex.request = prompt.Build(prompt.Input{
 		Knowledge:       ex.base,
 		Question:        ex.question,
 		Personalization: ex.personalization,
 		History:         history,
+		ContextTokens:   ex.plan.ContextTokens,
+		MaxTokens:       ex.plan.MaxTokens,
 	})
-	ex.request.MaxTokens = chatMaxOutputTokens
-	ex.request.Temperature = chatTemperature
+	ex.request.Temperature, ex.request.Effort = ex.plan.Temperature, ex.plan.Effort
 	ex.promptHash, ex.promptRunes = fingerprint(ex.request)
 
 	c.Set("kb_cache_hit", ex.cacheHit)
-	c.Set("model", h.cfg.ModelName)
+	c.Set("model", ex.plan.Primary.Model)
 	c.Set("chat_id", ex.chatID.String())
 	c.Set("prompt_length", ex.promptRunes)
 	return ex, true
@@ -404,7 +400,7 @@ func (h *ChatHandler) finish(c *gin.Context, ex *exchange, result outcome) {
 		if _, err := h.cfg.History.Create(ctx, models.ChatHistory{
 			ChatID:    ex.chatID,
 			UserInput: ex.question,
-			Model:     h.cfg.ModelName,
+			Model:     result.source.Model,
 			// Only the prompt's hash and size are kept, for diagnostics.
 			PromptHash:   ex.promptHash,
 			PromptLength: ex.promptRunes,
@@ -438,7 +434,7 @@ func (h *ChatHandler) finish(c *gin.Context, ex *exchange, result outcome) {
 	if err := h.cfg.Analytics.RecordChat(ctx, analytics.RecordChatInput{
 		Timestamp: time.Now(),
 		Source:    chatSource(c),
-		Provider:  h.cfg.ProviderName,
+		Provider:  result.source.Provider,
 		Duration:  latency,
 		Success:   result.err == nil,
 		UserAgent: prompt.TruncateRunes(c.Request.UserAgent(), maxUserAgentRunes),

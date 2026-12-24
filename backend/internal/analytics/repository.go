@@ -29,6 +29,17 @@ type RangeFilter struct {
 	Provider string
 }
 
+// withDefaults limits an open range to the last seven days.
+func (f RangeFilter) withDefaults() RangeFilter {
+	if f.End.IsZero() {
+		f.End = time.Now()
+	}
+	if f.Start.IsZero() {
+		f.Start = f.End.AddDate(0, 0, -7)
+	}
+	return f
+}
+
 // ProviderAggregate summarises KPI per provider.
 type ProviderAggregate struct {
 	Provider          string  `db:"provider"`

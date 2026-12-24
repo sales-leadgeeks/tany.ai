@@ -325,7 +325,7 @@ func (a *Aggregator) fetchServices(ctx context.Context) ([]Service, error) {
 			Description:   deref(row.Description),
 			Currency:      deref(row.Currency),
 			DurationLabel: deref(row.DurationLabel),
-			PriceRange:    formatPriceRange(row.PriceMin, row.PriceMax, deref(row.Currency)),
+			PriceRange:    PriceRange(row.PriceMin, row.PriceMax, deref(row.Currency)),
 			Order:         row.Order,
 		})
 	}
@@ -511,7 +511,9 @@ func deref[T any](ptr *T) T {
 	return *ptr
 }
 
-func formatPriceRange(min, max *float64, currency string) []string {
+// PriceRange renders the lowest and highest price, e.g. "IDR 5000000". Equal prices
+// are listed once.
+func PriceRange(min, max *float64, currency string) []string {
 	if min == nil && max == nil {
 		return nil
 	}

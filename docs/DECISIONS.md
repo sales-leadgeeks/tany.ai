@@ -32,3 +32,10 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-24 | The sample profile and projects have no image URLs. | Host sample images. | The old URLs returned HTTP 400 on every fresh install. Initials are shown instead. |
 | 2026-12-24 | No second factor for admins in v2.0.0. | TOTP with recovery codes. | It needs an enrolment and a recovery process that the owner has to want and run. The [security review](SECURITY-REVIEW.md) lists it as open with its mitigations. |
 | 2026-12-24 | The API accepts only `application/json` bodies. | Ignore the header as before. | Other types can be sent across origins without a preflight request. |
+| 2026-12-24 | Talk to the AI providers over plain HTTP. | Four official SDKs. | One request and one event format each, held to one contract test. See [ADR 015](ADR/015-ai-provider-platform.md). |
+| 2026-12-24 | All other configured providers are fallbacks unless an admin deselects them. | Only the ones listed explicitly. | The brief asks for "the next configured provider". The panel and the privacy document say who can receive questions. |
+| 2026-12-24 | Without a key, visitors get the knowledge-base answer instead of the mock. | Keep the silent switch to the mock. | "Mock response" on a public site looks broken and hides the missing key. |
+| 2026-12-24 | The default Claude model is the current Opus, the others are small models. | A small Claude model. | It is the provider's recommended default. The model is one field in the panel, where the costs are visible as well. |
+| 2026-12-24 | Reasoning effort and temperature are left to the model by default. | Low effort for speed. | Older and local models reject the parameters, and a wrong value makes every answer fail. |
+| 2026-12-24 | Remove `EMBEDDING_DIM` and `PERSONALIZATION_WEIGHT`. | Keep them for compatibility. | The first allowed one value only; the second was overwritten by the value from the first migration. |
+| 2026-12-24 | Existing embeddings are ignored until the next re-index. | Assume the default model computed them. | A wrong assumption gives random matches without any sign of it. |

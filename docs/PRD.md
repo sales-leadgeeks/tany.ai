@@ -89,7 +89,7 @@ wanted.
 ## 9. Dependencies
 
 - PostgreSQL 16 with `pgvector`.
-- One AI provider for chat and, for personalization, one for embeddings.
+- At least one AI provider for chat and, for personalization, one for embeddings.
 - Supabase Storage or an S3-compatible service.
 - A host for the Next.js app and one for the Go API.
 - GitHub Actions for CI and the scheduled sync.

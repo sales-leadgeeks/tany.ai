@@ -2,7 +2,6 @@ package embedding
 
 import (
 	"bytes"
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,9 +12,7 @@ import (
 
 func TestUpdateWeightAcceptsZero(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	repo := &memoryRepo{}
-	service, err := NewService(context.Background(), repo, &stubProvider{}, Options{Enabled: true, Dimension: 3})
-	require.NoError(t, err)
+	service := newService(t, newStubModels())
 
 	router := gin.New()
 	router.PATCH("/weight", NewHandler(service, nil, nil, nil).UpdateWeight)
@@ -25,5 +22,7 @@ func TestUpdateWeightAcceptsZero(t *testing.T) {
 	router.ServeHTTP(rec, req)
 
 	require.Equal(t, http.StatusOK, rec.Code)
-	require.InDelta(t, 0, service.Weight(), 1e-9)
+	summary, err := service.Summary(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, summary.Weight)
 }

@@ -1,7 +1,6 @@
 package auth_test
 
 import (
-	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -101,9 +100,6 @@ func newTestServer(t *testing.T) (*server.Server, *appauth.TokenService, func())
 
 	dbx := sqlx.NewDb(db, "sqlmock")
 
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT value FROM embedding_config WHERE key = $1")).
-		WithArgs("personalization").
-		WillReturnError(sql.ErrNoRows)
 	// Reached only by requests with a valid signature.
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT session_version FROM users WHERE id = $1")).
 		WillReturnRows(sqlmock.NewRows([]string{"session_version"}).AddRow(0))
@@ -119,7 +115,6 @@ func newTestServer(t *testing.T) (*server.Server, *appauth.TokenService, func())
 		RefreshTokenTTL:   7 * 24 * time.Hour,
 		RefreshCookieName: "__Host-refresh",
 		KnowledgeCacheTTL: time.Minute,
-		ChatModel:         "mock-model",
 		Limits: config.RateLimits{
 			Login:       ratelimit.Per("login", 5, time.Minute, 10),
 			Upload:      ratelimit.Per("upload", 10, time.Minute, 10),
