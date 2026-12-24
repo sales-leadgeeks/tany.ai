@@ -24,9 +24,9 @@ const priceField = (message: string) =>
     );
 
 export const loginSchema = z.object({
-  email: z.string({ required_error: "Email wajib diisi" }).min(1, "Email wajib diisi").email("Email tidak valid"),
+  email: z.string({ error: "Email wajib diisi" }).min(1, "Email wajib diisi").email("Email tidak valid"),
   password: z
-    .string({ required_error: "Password wajib diisi" })
+    .string({ error: "Password wajib diisi" })
     .min(8, "Password minimal 8 karakter"),
 });
 
@@ -83,4 +83,6 @@ export type LoginFormValues = z.infer<typeof loginSchema>;
 export type ProfileFormValues = z.infer<typeof profileSchema>;
 export type SkillFormValues = z.infer<typeof skillSchema>;
 export type ServiceFormValues = z.infer<typeof serviceSchema>;
+export type ServiceFormInput = z.input<typeof serviceSchema>;
 export type ProjectFormValues = z.infer<typeof projectSchema>;
+export type ProjectFormInput = z.input<typeof projectSchema>;

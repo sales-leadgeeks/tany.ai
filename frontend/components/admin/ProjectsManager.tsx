@@ -18,14 +18,15 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { clsx } from "clsx";
-import { useForm, Controller, useFieldArray, useWatch, type FieldArrayPath } from "react-hook-form";
+import { useForm, Controller, useWatch } from "react-hook-form";
 import { GripVertical, Pencil, Star, Trash2 } from "lucide-react";
 
 import type { ActionResult } from "@/lib/action-result";
 import type { Project } from "@/lib/types/admin";
-import { projectSchema, type ProjectFormValues } from "@/lib/validators";
+import { projectSchema, type ProjectFormInput, type ProjectFormValues } from "@/lib/validators";
 
 import { ImageUploader } from "./ImageUploader";
+import { StringListInput } from "./StringListInput";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Switch } from "./ui/switch";
@@ -374,7 +375,7 @@ type ProjectEditorProps = {
 };
 
 function ProjectEditor({ mode, project, onSubmit, onCancel, isPending }: ProjectEditorProps) {
-  const form = useForm<ProjectFormValues>({
+  const form = useForm<ProjectFormInput, unknown, ProjectFormValues>({
     resolver: zodResolver(projectSchema),
     defaultValues: {
       title: project?.title ?? "",
@@ -396,11 +397,6 @@ function ProjectEditor({ mode, project, onSubmit, onCancel, isPending }: Project
     control,
     formState: { errors, isDirty },
   } = form;
-
-  const { fields, append, remove } = useFieldArray<ProjectFormValues>({
-    name: "tech_stack" as FieldArrayPath<ProjectFormValues>,
-    control,
-  });
 
   const previewUrl = useWatch({ control, name: "image_url" });
 
@@ -470,32 +466,23 @@ function ProjectEditor({ mode, project, onSubmit, onCancel, isPending }: Project
               </Field>
             </div>
           </div>
-          <div className="space-y-2">
-            <span className="text-sm font-medium text-foreground">Tech Stack</span>
-            <div className="space-y-2">
-              {fields.map((field, index) => (
-                <div key={field.id} className="flex items-center gap-2">
-                  <Input
-                    placeholder="Contoh: Next.js"
-                    {...register(`tech_stack.${index}` as const)}
-                    invalid={Boolean(errors.tech_stack?.[index])}
-                  />
-                  <Button type="button" variant="ghost" size="sm" onClick={() => remove(index)}>
-                    Hapus
-                  </Button>
-                </div>
-              ))}
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => append("")}
-                className="text-xs"
-              >
-                Tambah Tech
-              </Button>
-            </div>
-          </div>
+          <Controller
+            name="tech_stack"
+            control={control}
+            render={({ field }) => (
+              <StringListInput
+                label="Teknologi"
+                itemLabel="Teknologi"
+                addLabel="Tambah teknologi"
+                placeholder="Contoh: Next.js"
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                errors={Array.isArray(errors.tech_stack) ? errors.tech_stack : undefined}
+                disabled={isPending}
+              />
+            )}
+          />
         </div>
 
         <div className="space-y-4">

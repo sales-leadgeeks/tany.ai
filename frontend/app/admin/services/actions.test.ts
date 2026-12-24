@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api-client";
+import { assertActionFailure, assertActionSuccess } from "@/tests/helpers/action-result";
 
 import {
   createServiceAction,
@@ -39,7 +40,7 @@ describe("services actions", () => {
       is_active: true,
     });
 
-    expect(result.success).toBe(false);
+    assertActionFailure(result);
     expect(result.fieldErrors?.price_max).toBe("Harga maksimal harus >= harga minimal");
     expect(createServiceMock).not.toHaveBeenCalled();
   });
@@ -68,7 +69,7 @@ describe("services actions", () => {
       is_active: true,
     });
 
-    expect(result.success).toBe(true);
+    assertActionSuccess(result);
     expect(result.data).toEqual(service);
     expect(createServiceMock).toHaveBeenCalledWith({
       name: "Consulting",
@@ -86,7 +87,7 @@ describe("services actions", () => {
 
     const result = await toggleServiceAction({ id: "svc-1", is_active: false });
 
-    expect(result.success).toBe(false);
+    assertActionFailure(result);
     expect(result.error).toBe("Tidak ditemukan");
   });
 
@@ -106,7 +107,7 @@ describe("services actions", () => {
 
     const result = await toggleServiceAction({ id: "svc-1", is_active: false });
 
-    expect(result.success).toBe(true);
+    assertActionSuccess(result);
     expect(result.data).toEqual(toggled);
     expect(toggleServiceMock).toHaveBeenCalledWith("svc-1", false);
   });

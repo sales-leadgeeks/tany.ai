@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api-client";
+import { assertActionFailure, assertActionSuccess } from "@/tests/helpers/action-result";
 
 import { updateProfileAction } from "./actions";
 
@@ -31,7 +32,7 @@ describe("updateProfileAction", () => {
       avatar_url: "https://example.com/avatar.png",
     });
 
-    expect(result.success).toBe(false);
+    assertActionFailure(result);
     expect(result.fieldErrors?.email).toBe("Format email tidak valid");
     expect(updateProfileMock).not.toHaveBeenCalled();
   });
@@ -51,7 +52,7 @@ describe("updateProfileAction", () => {
 
     const result = await updateProfileAction(payload);
 
-    expect(result.success).toBe(true);
+    assertActionSuccess(result);
     expect(result.data).toEqual(payload);
     expect(updateProfileMock).toHaveBeenCalledWith({
       name: payload.name,
@@ -77,7 +78,7 @@ describe("updateProfileAction", () => {
       avatar_url: "https://example.com/avatar.png",
     });
 
-    expect(result.success).toBe(false);
+    assertActionFailure(result);
     expect(result.error).toBe("Gagal");
   });
 });

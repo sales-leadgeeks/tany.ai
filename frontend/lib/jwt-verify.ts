@@ -38,7 +38,7 @@ export async function verifyAccessToken(token: string): Promise<JwtPayload | nul
   }
   try {
     const secret = await getJwtSecret();
-    const { payload } = await jwtVerify(token, secret);
+    const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
     const exp = typeof payload?.exp === "number" ? payload.exp : decoded.exp;
     return { ...decoded, exp } satisfies JwtPayload;
   } catch {

@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import type { ComponentProps } from "react";
 
 import type { Job } from "@/lib/admin-api";
 import type { ExternalItem, ExternalSource } from "@/lib/types/admin";
@@ -40,10 +41,12 @@ const runningJob: Job = { id: "job-1", type: "external_sync", status: "running" 
 
 const ok = <T,>(data: T) => ({ success: true as const, data });
 
+type ViewProps = ComponentProps<typeof ExternalIntegrationView>;
+
 type Mocks = {
-  syncSource: ReturnType<typeof vi.fn>;
-  getJobStatus: ReturnType<typeof vi.fn>;
-  toggleItem: ReturnType<typeof vi.fn>;
+  syncSource: Mock<ViewProps["syncSource"]>;
+  getJobStatus: Mock<ViewProps["getJobStatus"]>;
+  toggleItem: Mock<ViewProps["toggleItem"]>;
 };
 
 function setup(

@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
 
 import { ApiError } from "@/lib/api-client";
+import { assertActionFailure, assertActionSuccess } from "@/tests/helpers/action-result";
 
 import { createSkillAction } from "./actions";
 
@@ -24,7 +25,7 @@ describe("createSkillAction", () => {
 
   it("returns validation error when name empty", async () => {
     const result = await createSkillAction({ name: "" });
-    expect(result.success).toBe(false);
+    assertActionFailure(result);
     expect(result.fieldErrors?.name).toBeDefined();
     expect(createSkillMock).not.toHaveBeenCalled();
   });
@@ -35,7 +36,7 @@ describe("createSkillAction", () => {
 
     const result = await createSkillAction({ name: "Prompt Engineering" });
 
-    expect(result.success).toBe(true);
+    assertActionSuccess(result);
     expect(result.data).toEqual(skill);
     expect(createSkillMock).toHaveBeenCalledWith({ name: "Prompt Engineering" });
   });
@@ -45,7 +46,7 @@ describe("createSkillAction", () => {
 
     const result = await createSkillAction({ name: "Duplicate" });
 
-    expect(result.success).toBe(false);
+    assertActionFailure(result);
     expect(result.error).toBe("Nama sudah digunakan");
   });
 });

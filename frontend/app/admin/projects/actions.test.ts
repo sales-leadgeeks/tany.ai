@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api-client";
+import { assertActionFailure, assertActionSuccess } from "@/tests/helpers/action-result";
 
 import {
   createProjectAction,
@@ -42,7 +43,7 @@ describe("projects actions", () => {
       is_featured: false,
     });
 
-    expect(result.success).toBe(false);
+    assertActionFailure(result);
     expect(result.fieldErrors?.title).toBeDefined();
     expect(createProjectMock).not.toHaveBeenCalled();
   });
@@ -77,7 +78,7 @@ describe("projects actions", () => {
       is_featured: false,
     });
 
-    expect(result.success).toBe(true);
+    assertActionSuccess(result);
     expect(createProjectMock).toHaveBeenCalledWith({
       title: "AI Assistant",
       description: "",
@@ -97,7 +98,7 @@ describe("projects actions", () => {
 
     const result = await featureProjectAction({ id: "prj-1", is_featured: true });
 
-    expect(result.success).toBe(false);
+    assertActionFailure(result);
     expect(result.error).toBe("Gagal");
   });
 
@@ -120,7 +121,7 @@ describe("projects actions", () => {
 
     const result = await featureProjectAction({ id: "prj-1", is_featured: true });
 
-    expect(result.success).toBe(true);
+    assertActionSuccess(result);
     expect(result.data).toEqual(featured);
     expect(featureProjectMock).toHaveBeenCalledWith("prj-1", true);
   });

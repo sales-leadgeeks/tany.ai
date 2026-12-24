@@ -24,7 +24,7 @@ import { BadgeCheck, GripVertical, Pencil, Trash2 } from "lucide-react";
 import type { ActionResult } from "@/lib/action-result";
 import type { Service } from "@/lib/types/admin";
 import { formatPriceRange } from "@/lib/format";
-import { serviceSchema, type ServiceFormValues } from "@/lib/validators";
+import { serviceSchema, type ServiceFormInput, type ServiceFormValues } from "@/lib/validators";
 
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -330,7 +330,7 @@ type ServiceEditorProps = {
 };
 
 function ServiceEditor({ mode, service, onSubmit, onCancel, isPending }: ServiceEditorProps) {
-  const form = useForm<ServiceFormValues>({
+  const form = useForm<ServiceFormInput, unknown, ServiceFormValues>({
     resolver: zodResolver(serviceSchema),
     defaultValues: {
       name: service?.name ?? "",
