@@ -3,10 +3,13 @@ include .env
 export $(shell sed -n 's/^\([^#=]*\)=.*/\1/p' .env)
 endif
 
-.PHONY: migrate seed test build dev external-sync
+.PHONY: migrate migrate-down seed test build dev external-sync
 
 migrate:
-	@go run ./cmd/migrate
+	@go run ./cmd/migrate up
+
+migrate-down:
+	@go run ./cmd/migrate down $(or $(STEPS),1)
 
 seed:
 	@go run ./cmd/seed

@@ -10,6 +10,12 @@ import (
 	"time"
 )
 
+var (
+	errNotPositive = errors.New("must be greater than zero")
+	errNegative    = errors.New("must not be negative")
+	errEmptyList   = errors.New("must contain at least one value")
+)
+
 const (
 	defaultAppEnv                = "local"
 	defaultMaxOpenConns          = 10
@@ -26,9 +32,7 @@ const (
 	defaultUploadRateBurst       = 10
 	defaultKBCacheTTLSeconds     = 60
 	defaultKnowledgeRatePer5Min  = 30
-	defaultKnowledgeRateBurst    = 30
 	defaultChatRatePer5Min       = 30
-	defaultChatRateBurst         = 30
 	defaultAIModel               = "gemini-1.5-pro"
 	defaultAnalyticsRetention    = 90
 	minJWTSecretLength           = 32
@@ -80,11 +84,8 @@ var defaultExternalAllowlist = []string{"noahis.me", "www.noahis.me", "noahisme.
 
 // Config contains runtime configuration loaded from environment variables.
 type Config struct {
+	DatabaseConfig
 	AppEnv                   string
-	PostgresURL              string
-	DBMaxOpenConns           int
-	DBMaxIdleConns           int
-	DBConnMaxLifetime        time.Duration
 	JWTSecret                string
 	AccessTokenTTL           time.Duration
 	RefreshTokenTTL          time.Duration
@@ -158,370 +159,151 @@ type UploadConfig struct {
 	AllowSVG    bool
 }
 
+// DatabaseConfig holds the settings needed to connect to PostgreSQL.
+type DatabaseConfig struct {
+	PostgresURL       string
+	DBMaxOpenConns    int
+	DBMaxIdleConns    int
+	DBConnMaxLifetime time.Duration
+}
+
+// LoadDatabase reads only the database settings, for tools such as migrate and
+// seed that must run before storage or AI credentials exist.
+func LoadDatabase() (DatabaseConfig, error) {
+	env := &envReader{}
+	cfg := readDatabase(env)
+	if env.err != nil {
+		return DatabaseConfig{}, env.err
+	}
+	if cfg.PostgresURL == "" {
+		return DatabaseConfig{}, errors.New("POSTGRES_URL is required")
+	}
+	return cfg, nil
+}
+
+func readDatabase(env *envReader) DatabaseConfig {
+	cfg := DatabaseConfig{
+		PostgresURL:       strings.TrimSpace(os.Getenv("POSTGRES_URL")),
+		DBMaxOpenConns:    defaultMaxOpenConns,
+		DBMaxIdleConns:    defaultMaxIdleConns,
+		DBConnMaxLifetime: defaultConnMaxLifetime,
+	}
+	env.integer("DB_MAX_OPEN_CONNS", &cfg.DBMaxOpenConns)
+	env.integer("DB_MAX_IDLE_CONNS", &cfg.DBMaxIdleConns)
+	env.duration("DB_CONN_MAX_LIFETIME", &cfg.DBConnMaxLifetime)
+	return cfg
+}
+
 // Load reads configuration values from the process environment.
 func Load() (Config, error) {
+	database, err := LoadDatabase()
+	if err != nil {
+		return Config{}, err
+	}
+
+	env := &envReader{}
 	cfg := Config{
+		DatabaseConfig:       database,
 		AppEnv:               getEnv("APP_ENV", defaultAppEnv),
-		PostgresURL:          os.Getenv("POSTGRES_URL"),
-		DBMaxOpenConns:       defaultMaxOpenConns,
-		DBMaxIdleConns:       defaultMaxIdleConns,
-		DBConnMaxLifetime:    defaultConnMaxLifetime,
-		AccessTokenTTL:       time.Duration(defaultAccessTTLMin) * time.Minute,
-		RefreshTokenTTL:      time.Duration(defaultRefreshTTLDays) * 24 * time.Hour,
-		RefreshCookieName:    defaultRefreshCookie,
+		JWTSecret:            os.Getenv("JWT_SECRET"),
+		AccessTokenTTL:       defaultAccessTTLMin * time.Minute,
+		RefreshTokenTTL:      defaultRefreshTTLDays * 24 * time.Hour,
+		RefreshCookieName:    getEnv("REFRESH_COOKIE_NAME", defaultRefreshCookie),
 		LoginRateLimitPerMin: defaultLoginPerMin,
 		LoginRateLimitBurst:  defaultLoginBurst,
 		Storage: StorageConfig{
 			Driver: StorageDriver(strings.ToLower(getEnv("STORAGE_DRIVER", defaultStorageDriver))),
 		},
 		Upload: UploadConfig{
-			MaxBytes:    int64(defaultUploadMaxMB) * 1024 * 1024,
 			AllowedMIME: append([]string{}, defaultAllowedMIMEs...),
-			AllowSVG:    false,
 		},
-		UploadRateLimitPerMin:    defaultUploadRatePerMin,
-		UploadRateLimitBurst:     defaultUploadRateBurst,
-		KnowledgeCacheTTL:        time.Duration(defaultKBCacheTTLSeconds) * time.Second,
-		KnowledgeRateLimitPerMin: perMinuteFromWindow(defaultKnowledgeRatePer5Min),
-		KnowledgeRateLimitBurst:  defaultKnowledgeRateBurst,
-		ChatRateLimitPerMin:      perMinuteFromWindow(defaultChatRatePer5Min),
-		ChatRateLimitBurst:       defaultChatRateBurst,
-		ChatModel:                getEnv("GEMINI_MODEL", defaultAIModel),
-		AIProvider:               strings.ToLower(getEnv("AI_PROVIDER", "mock")),
-		GoogleGenAIKey:           strings.TrimSpace(os.Getenv("GOOGLE_GENAI_API_KEY")),
-		EnableAnalytics:          false,
-		AnalyticsRetentionDays:   defaultAnalyticsRetention,
+		UploadRateLimitPerMin:  defaultUploadRatePerMin,
+		UploadRateLimitBurst:   defaultUploadRateBurst,
+		KnowledgeCacheTTL:      defaultKBCacheTTLSeconds * time.Second,
+		ChatModel:              getEnv("AI_MODEL", getEnv("GEMINI_MODEL", defaultAIModel)),
+		AIProvider:             strings.ToLower(getEnv("AI_PROVIDER", "mock")),
+		GoogleGenAIKey:         strings.TrimSpace(os.Getenv("GOOGLE_GENAI_API_KEY")),
+		LeapcellAPIKey:         strings.TrimSpace(os.Getenv("LEAPCELL_API_KEY")),
+		LeapcellProjectID:      strings.TrimSpace(os.Getenv("LEAPCELL_PROJECT_ID")),
+		LeapcellTableID:        strings.TrimSpace(os.Getenv("LEAPCELL_TABLE_ID")),
+		AnalyticsRetentionDays: defaultAnalyticsRetention,
 		External: ExternalConfig{
-			HTTPTimeout:     time.Duration(defaultExternalHTTPTimeoutMS) * time.Millisecond,
+			HTTPTimeout:     defaultExternalHTTPTimeoutMS * time.Millisecond,
 			DomainAllowlist: append([]string{}, defaultExternalAllowlist...),
 			RateLimitRPM:    defaultExternalRateLimitRPM,
+			SourcesDefault:  defaultExternalSources(),
 		},
-		EnablePersonalization: false,
 		EmbeddingProvider:     strings.ToLower(getEnv("EMBEDDING_PROVIDER", defaultEmbeddingProvider)),
 		EmbeddingModel:        getEnv("EMBEDDING_MODEL", defaultEmbeddingModel),
 		EmbeddingDimension:    defaultEmbeddingDimension,
 		EmbeddingCacheTTL:     defaultEmbeddingCacheTTL,
 		PersonalizationWeight: defaultPersonalizationWeight,
 	}
-
-	if cfg.PostgresURL == "" {
-		return Config{}, fmt.Errorf("POSTGRES_URL is required")
-	}
-
-	cfg.JWTSecret = os.Getenv("JWT_SECRET")
 	if len(cfg.JWTSecret) < minJWTSecretLength {
 		return Config{}, errors.New("JWT_SECRET must be at least 32 characters")
 	}
 
-	if v := os.Getenv("DB_MAX_OPEN_CONNS"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid DB_MAX_OPEN_CONNS: %w", err)
-		}
-		cfg.DBMaxOpenConns = parsed
-	}
+	env.units("ACCESS_TOKEN_TTL_MIN", time.Minute, &cfg.AccessTokenTTL)
+	env.units("REFRESH_TOKEN_TTL_DAY", 24*time.Hour, &cfg.RefreshTokenTTL)
+	env.positiveInt("LOGIN_RATE_LIMIT_PER_MIN", &cfg.LoginRateLimitPerMin)
+	env.positiveInt("LOGIN_RATE_LIMIT_BURST", &cfg.LoginRateLimitBurst)
 
-	if v := os.Getenv("DB_MAX_IDLE_CONNS"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid DB_MAX_IDLE_CONNS: %w", err)
-		}
-		cfg.DBMaxIdleConns = parsed
+	uploadMaxMB := defaultUploadMaxMB
+	env.positiveInt("UPLOAD_MAX_MB", &uploadMaxMB)
+	cfg.Upload.MaxBytes = int64(uploadMaxMB) * 1024 * 1024
+	env.list("UPLOAD_ALLOWED_MIME", &cfg.Upload.AllowedMIME)
+	for i, mime := range cfg.Upload.AllowedMIME {
+		cfg.Upload.AllowedMIME[i] = strings.ToLower(mime)
 	}
+	env.boolean("ALLOW_SVG", &cfg.Upload.AllowSVG)
+	env.positiveInt("UPLOAD_RATE_LIMIT_PER_MIN", &cfg.UploadRateLimitPerMin)
+	env.positiveInt("UPLOAD_RATE_LIMIT_BURST", &cfg.UploadRateLimitBurst)
 
-	if v := os.Getenv("DB_CONN_MAX_LIFETIME"); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid DB_CONN_MAX_LIFETIME: %w", err)
-		}
-		cfg.DBConnMaxLifetime = d
-	}
+	env.units("KB_CACHE_TTL_SECONDS", time.Second, &cfg.KnowledgeCacheTTL)
+	cfg.KnowledgeRateLimitPerMin, cfg.KnowledgeRateLimitBurst = readWindowLimit(env, "KB", defaultKnowledgeRatePer5Min)
+	cfg.ChatRateLimitPerMin, cfg.ChatRateLimitBurst = readWindowLimit(env, "CHAT", defaultChatRatePer5Min)
 
-	if v := os.Getenv("ACCESS_TOKEN_TTL_MIN"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid ACCESS_TOKEN_TTL_MIN: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("ACCESS_TOKEN_TTL_MIN must be greater than zero")
-		}
-		cfg.AccessTokenTTL = time.Duration(parsed) * time.Minute
-	}
+	env.boolean("ENABLE_ANALYTICS", &cfg.EnableAnalytics)
+	env.positiveInt("ANALYTICS_RETENTION_DAYS", &cfg.AnalyticsRetentionDays)
 
-	if v := os.Getenv("ENABLE_ANALYTICS"); v != "" {
-		parsed, err := strconv.ParseBool(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid ENABLE_ANALYTICS: %w", err)
-		}
-		cfg.EnableAnalytics = parsed
-	}
+	env.boolean("ENABLE_PERSONALIZATION", &cfg.EnablePersonalization)
+	env.positiveInt("EMBEDDING_DIM", &cfg.EmbeddingDimension)
+	env.duration("EMBEDDING_CACHE_TTL", &cfg.EmbeddingCacheTTL)
+	env.fraction("PERSONALIZATION_WEIGHT", &cfg.PersonalizationWeight)
 
-	if v := os.Getenv("ANALYTICS_RETENTION_DAYS"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid ANALYTICS_RETENTION_DAYS: %w", err)
-		}
-		if parsed > 0 {
-			cfg.AnalyticsRetentionDays = parsed
-		}
-	}
-
-	if v := os.Getenv("ENABLE_PERSONALIZATION"); v != "" {
-		parsed, err := strconv.ParseBool(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid ENABLE_PERSONALIZATION: %w", err)
-		}
-		cfg.EnablePersonalization = parsed
-	}
-
-	if v := os.Getenv("EMBEDDING_PROVIDER"); v != "" {
-		cfg.EmbeddingProvider = strings.ToLower(strings.TrimSpace(v))
-	}
-
-	if v := os.Getenv("EMBEDDING_MODEL"); v != "" {
-		cfg.EmbeddingModel = strings.TrimSpace(v)
-	}
-
-	if v := os.Getenv("EMBEDDING_DIM"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid EMBEDDING_DIM: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("EMBEDDING_DIM must be greater than zero")
-		}
-		cfg.EmbeddingDimension = parsed
-	}
-
-	if v := os.Getenv("EMBEDDING_CACHE_TTL"); v != "" {
-		ttl, err := time.ParseDuration(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid EMBEDDING_CACHE_TTL: %w", err)
-		}
-		if ttl <= 0 {
-			return Config{}, errors.New("EMBEDDING_CACHE_TTL must be greater than zero")
-		}
-		cfg.EmbeddingCacheTTL = ttl
-	}
-
-	if v := os.Getenv("PERSONALIZATION_WEIGHT"); v != "" {
-		parsed, err := strconv.ParseFloat(v, 64)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid PERSONALIZATION_WEIGHT: %w", err)
-		}
-		switch {
-		case parsed < 0:
-			cfg.PersonalizationWeight = 0
-		case parsed > 1:
-			cfg.PersonalizationWeight = 1
-		default:
-			cfg.PersonalizationWeight = parsed
-		}
-	}
-
-	if v := os.Getenv("REFRESH_TOKEN_TTL_DAY"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid REFRESH_TOKEN_TTL_DAY: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("REFRESH_TOKEN_TTL_DAY must be greater than zero")
-		}
-		cfg.RefreshTokenTTL = time.Duration(parsed) * 24 * time.Hour
-	}
-
-	if v := os.Getenv("REFRESH_COOKIE_NAME"); v != "" {
-		cfg.RefreshCookieName = v
-	}
-
-	if v := os.Getenv("LOGIN_RATE_LIMIT_PER_MIN"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid LOGIN_RATE_LIMIT_PER_MIN: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("LOGIN_RATE_LIMIT_PER_MIN must be greater than zero")
-		}
-		cfg.LoginRateLimitPerMin = parsed
-	}
-
-	if v := os.Getenv("LOGIN_RATE_LIMIT_BURST"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid LOGIN_RATE_LIMIT_BURST: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("LOGIN_RATE_LIMIT_BURST must be greater than zero")
-		}
-		cfg.LoginRateLimitBurst = parsed
-	}
-
-	if v := os.Getenv("UPLOAD_MAX_MB"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid UPLOAD_MAX_MB: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("UPLOAD_MAX_MB must be greater than zero")
-		}
-		cfg.Upload.MaxBytes = int64(parsed) * 1024 * 1024
-	}
-
-	if v := os.Getenv("UPLOAD_ALLOWED_MIME"); v != "" {
-		tokens := strings.Split(v, ",")
-		allowed := make([]string, 0, len(tokens))
-		for _, token := range tokens {
-			trimmed := strings.TrimSpace(token)
-			if trimmed != "" {
-				allowed = append(allowed, strings.ToLower(trimmed))
-			}
-		}
-		if len(allowed) == 0 {
-			return Config{}, errors.New("UPLOAD_ALLOWED_MIME must contain at least one mime type")
-		}
-		cfg.Upload.AllowedMIME = allowed
-	}
-
-	if v := os.Getenv("ALLOW_SVG"); v != "" {
-		enabled, err := strconv.ParseBool(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid ALLOW_SVG: %w", err)
-		}
-		cfg.Upload.AllowSVG = enabled
-	}
-
-	if v := os.Getenv("UPLOAD_RATE_LIMIT_PER_MIN"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid UPLOAD_RATE_LIMIT_PER_MIN: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("UPLOAD_RATE_LIMIT_PER_MIN must be greater than zero")
-		}
-		cfg.UploadRateLimitPerMin = parsed
-	}
-
-	if v := os.Getenv("UPLOAD_RATE_LIMIT_BURST"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid UPLOAD_RATE_LIMIT_BURST: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("UPLOAD_RATE_LIMIT_BURST must be greater than zero")
-		}
-		cfg.UploadRateLimitBurst = parsed
-	}
-
-	if v := os.Getenv("KB_CACHE_TTL_SECONDS"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid KB_CACHE_TTL_SECONDS: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("KB_CACHE_TTL_SECONDS must be greater than zero")
-		}
-		cfg.KnowledgeCacheTTL = time.Duration(parsed) * time.Second
-	}
-
-	if v := os.Getenv("KB_RATE_LIMIT_PER_5MIN"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid KB_RATE_LIMIT_PER_5MIN: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("KB_RATE_LIMIT_PER_5MIN must be greater than zero")
-		}
-		cfg.KnowledgeRateLimitPerMin = perMinuteFromWindow(parsed)
-		cfg.KnowledgeRateLimitBurst = parsed
-	}
-
-	if v := os.Getenv("KB_RATE_LIMIT_BURST"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid KB_RATE_LIMIT_BURST: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("KB_RATE_LIMIT_BURST must be greater than zero")
-		}
-		cfg.KnowledgeRateLimitBurst = parsed
-	}
-
-	if v := os.Getenv("CHAT_RATE_LIMIT_PER_5MIN"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid CHAT_RATE_LIMIT_PER_5MIN: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("CHAT_RATE_LIMIT_PER_5MIN must be greater than zero")
-		}
-		cfg.ChatRateLimitPerMin = perMinuteFromWindow(parsed)
-		cfg.ChatRateLimitBurst = parsed
-	}
-
-	if v := os.Getenv("CHAT_RATE_LIMIT_BURST"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid CHAT_RATE_LIMIT_BURST: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("CHAT_RATE_LIMIT_BURST must be greater than zero")
-		}
-		cfg.ChatRateLimitBurst = parsed
-	}
-
-	if v := os.Getenv("AI_MODEL"); v != "" {
-		cfg.ChatModel = v
-	}
-
-	timeoutMS := defaultExternalHTTPTimeoutMS
-	if v := os.Getenv("HTTP_TIMEOUT_MS"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid HTTP_TIMEOUT_MS: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("HTTP_TIMEOUT_MS must be greater than zero")
-		}
-		timeoutMS = parsed
-	}
-	cfg.External.HTTPTimeout = time.Duration(timeoutMS) * time.Millisecond
-
-	if v := os.Getenv("EXTERNAL_RATE_LIMIT_RPM"); v != "" {
-		parsed, err := strconv.Atoi(v)
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid EXTERNAL_RATE_LIMIT_RPM: %w", err)
-		}
-		if parsed <= 0 {
-			return Config{}, errors.New("EXTERNAL_RATE_LIMIT_RPM must be greater than zero")
-		}
-		cfg.External.RateLimitRPM = parsed
-	}
-
-	if v := os.Getenv("EXTERNAL_DOMAIN_ALLOWLIST"); strings.TrimSpace(v) != "" {
-		cfg.External.DomainAllowlist = splitAndTrim(v)
-	}
-
-	defaults := defaultExternalSources()
-	if raw := strings.TrimSpace(os.Getenv("EXTERNAL_SOURCES_DEFAULT")); raw != "" {
+	env.units("HTTP_TIMEOUT_MS", time.Millisecond, &cfg.External.HTTPTimeout)
+	env.positiveInt("EXTERNAL_RATE_LIMIT_RPM", &cfg.External.RateLimitRPM)
+	env.list("EXTERNAL_DOMAIN_ALLOWLIST", &cfg.External.DomainAllowlist)
+	parse(env, "EXTERNAL_SOURCES_DEFAULT", &cfg.External.SourcesDefault, func(raw string) ([]ExternalSourceSeed, error) {
 		var seeds []ExternalSourceSeed
 		if err := json.Unmarshal([]byte(raw), &seeds); err != nil {
-			return Config{}, fmt.Errorf("invalid EXTERNAL_SOURCES_DEFAULT: %w", err)
+			return nil, err
 		}
-		if len(seeds) > 0 {
-			defaults = seeds
+		if len(seeds) == 0 {
+			return defaultExternalSources(), nil
 		}
+		return seeds, nil
+	})
+	if env.err != nil {
+		return Config{}, env.err
 	}
-	cfg.External.SourcesDefault = defaults
 
 	if err := ValidateEmbeddingConfig(cfg.EmbeddingProvider, cfg.EmbeddingModel, cfg.EmbeddingDimension); err != nil {
 		return Config{}, err
 	}
-
 	if err := populateStorageConfig(&cfg); err != nil {
 		return Config{}, err
 	}
-
 	return cfg, nil
+}
+
+// readWindowLimit reads <prefix>_RATE_LIMIT_PER_5MIN and <prefix>_RATE_LIMIT_BURST.
+// The burst defaults to the window size.
+func readWindowLimit(env *envReader, prefix string, per5Min int) (perMinute, burst int) {
+	env.positiveInt(prefix+"_RATE_LIMIT_PER_5MIN", &per5Min)
+	burst = per5Min
+	env.positiveInt(prefix+"_RATE_LIMIT_BURST", &burst)
+	return perMinuteFromWindow(per5Min), burst
 }
 
 func perMinuteFromWindow(per5min int) int {
