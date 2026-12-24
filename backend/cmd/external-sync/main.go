@@ -53,7 +53,7 @@ func run(ctx context.Context) error {
 		Items:   repos.NewExternalItemRepository(database),
 		Fetcher: ingest.NewService(external.HTTPTimeout, external.RateLimitRPM, external.DomainAllowlist),
 		Invalidate: func() {
-			if err := knowledge.InvalidateContext(context.WithoutCancel(ctx)); err != nil {
+			if err := knowledge.Invalidate(context.WithoutCancel(ctx)); err != nil {
 				slog.WarnContext(ctx, "knowledge_invalidation_failed", "error", err)
 			}
 		},

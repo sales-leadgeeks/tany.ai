@@ -77,3 +77,20 @@ test("one request ID connects the web server and the API", async ({ adminPage: p
   expect(id).toMatch(/^[0-9a-f-]{36}$/);
   expect((await seenByApi())["POST /api/admin/skills"]).toBe(id);
 });
+
+test("caches can keep static files forever, but no page", async ({ page, request }) => {
+  const caching = async (path: string) => (await request.get(path)).headers()["cache-control"];
+  // Every page carries a nonce for its own response.
+  for (const path of ["/", "/en", "/login"]) {
+    expect(await caching(path), path).toMatch(/no-store/);
+  }
+  await page.goto("/");
+  const files = await page.evaluate(() =>
+    performance.getEntriesByType("resource").map((entry) => new URL(entry.name).pathname).filter((path) => path.startsWith("/_next/static/")),
+  );
+  expect(files.length).toBeGreaterThan(3);
+  for (const file of files.slice(0, 3)) {
+    expect(await caching(file), file).toBe("public, max-age=31536000, immutable");
+  }
+  expect(await caching("/card/en")).toMatch(/^public, max-age=3600/);
+});

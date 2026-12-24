@@ -106,7 +106,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	})
 	jobManager := jobs.NewManager(database)
 	invalidateKnowledge := func() {
-		if err := aggregator.InvalidateContext(context.Background()); err != nil {
+		if err := aggregator.Invalidate(context.Background()); err != nil {
 			slog.Error("knowledge_invalidation_failed", "error", err)
 		}
 	}

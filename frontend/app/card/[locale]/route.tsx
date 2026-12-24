@@ -42,6 +42,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ loc
         <div style={{ fontSize: 32, color: "#94a3b8" }}>{t("site.card.tagline")}</div>
       </div>
     ),
-    { ...CARD_SIZE, headers: { "Cache-Control": "public, max-age=3600" } },
+    { ...CARD_SIZE, headers: { "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400" } },
   );
 }

@@ -6,10 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -494,18 +494,12 @@ func (h *ChatHandler) HandleKnowledgeBase(c *gin.Context) {
 	}
 	middleware.AddLogAttrs(c, slog.Bool("cache_hit", cacheHit))
 
-	maxAge := int(h.cfg.Knowledge.CacheTTL().Seconds())
-	if maxAge <= 0 {
-		maxAge = 60
-	}
-	c.Header("Cache-Control", "public, max-age="+strconv.Itoa(maxAge))
+	// After max-age a CDN may answer once more with the old version while it asks
+	// for the new one, and keep the site alive for a day when the API is down.
+	c.Header("Cache-Control", fmt.Sprintf("public, max-age=%d, stale-while-revalidate=300, stale-if-error=86400", max(int(h.cfg.Knowledge.CacheTTL().Seconds()), 1)))
 	c.Header("ETag", etag)
-	if cacheHit {
-		c.Header("X-Cache", "HIT")
-	} else {
-		c.Header("X-Cache", "MISS")
-	}
-	if match := c.GetHeader("If-None-Match"); match != "" && match == etag {
+	c.Header("X-Cache", map[bool]string{true: "HIT", false: "MISS"}[cacheHit])
+	if httpapi.NotModified(c, etag) {
 		c.Status(http.StatusNotModified)
 		return
 	}

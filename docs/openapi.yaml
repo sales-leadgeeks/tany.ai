@@ -2034,11 +2034,13 @@ components:
       schema:
         type: integer
     ETag:
-      description: Weak entity tag for the current knowledge-base representation.
+      description: Entity tag of the current knowledge base.
       schema:
         type: string
     CacheControl:
-      description: Public cache directive using the configured knowledge-base TTL.
+      description: |
+        `public` with the configured TTL. A CDN may use an old version for five minutes
+        while it asks for a new one, and for a day when the API is down.
       schema:
         type: string
     XCache:

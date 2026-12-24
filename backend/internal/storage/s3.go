@@ -69,6 +69,7 @@ func (s *S3Storage) Put(ctx context.Context, key string, content []byte, content
 		Key:           aws.String(key),
 		Body:          bytes.NewReader(content),
 		ContentType:   aws.String(contentType),
+		CacheControl:  aws.String(cacheControl),
 		ContentLength: aws.Int64(int64(len(content))),
 		ACL:           types.ObjectCannedACLPublicRead,
 	})

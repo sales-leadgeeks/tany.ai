@@ -179,3 +179,18 @@ func Search(c *gin.Context) string {
 	query := []rune(strings.TrimSpace(c.Query("q")))
 	return strings.TrimSpace(string(query[:min(len(query), maxSearchRunes)]))
 }
+
+// NotModified reports whether the client already has the version with this ETag.
+// Proxies that compress a response mark its ETag as weak, which makes no
+// difference here.
+func NotModified(c *gin.Context, etag string) bool {
+	for _, header := range c.Request.Header.Values("If-None-Match") {
+		for candidate := range strings.SplitSeq(header, ",") {
+			candidate = strings.TrimPrefix(strings.TrimSpace(candidate), "W/")
+			if candidate == "*" || candidate == strings.TrimPrefix(etag, "W/") {
+				return true
+			}
+		}
+	}
+	return false
+}

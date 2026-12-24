@@ -50,6 +50,7 @@ func (s *SupabaseStorage) Put(ctx context.Context, key string, content []byte, c
 	}
 	req.Header.Set("Authorization", "Bearer "+s.serviceKey)
 	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Cache-Control", cacheControl)
 	req.Header.Set("x-upsert", "false")
 	req.ContentLength = int64(len(content))
 

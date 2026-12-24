@@ -59,6 +59,9 @@ func TestS3StoragePut(t *testing.T) {
 	if got := captured.header.Get("Content-Type"); got != "image/png" {
 		t.Fatalf("unexpected content type %q", got)
 	}
+	if got := captured.header.Get("Cache-Control"); got != cacheControl {
+		t.Fatalf("unexpected cache control %q", got)
+	}
 }
 
 func TestS3StorageDefaultPublicURL(t *testing.T) {
@@ -90,7 +93,7 @@ func TestSupabaseStoragePut(t *testing.T) {
 	if captured.path != "/storage/v1/object/assets/uploads/a.png" || captured.body != "png-bytes" {
 		t.Fatalf("unexpected request %s %q", captured.path, captured.body)
 	}
-	if captured.header.Get("Authorization") != "Bearer service-role" || captured.header.Get("x-upsert") != "false" {
+	if captured.header.Get("Authorization") != "Bearer service-role" || captured.header.Get("x-upsert") != "false" || captured.header.Get("Cache-Control") != cacheControl {
 		t.Fatalf("unexpected headers %v", captured.header)
 	}
 }

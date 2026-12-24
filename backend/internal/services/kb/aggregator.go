@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,201 +18,123 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
 	"github.com/tanydotai/tanyai/backend/internal/models"
+	"golang.org/x/sync/singleflight"
 )
 
+// loadTimeout bounds a load, which continues when the request that started it
+// has gone: others may be waiting for the same data.
+const loadTimeout = 10 * time.Second
+
 type cacheEntry struct {
-	data    KnowledgeBase
-	etag    string
+	data KnowledgeBase
+	etag string
+	// version is that of the data when loading began.
+	version int64
 	expires time.Time
 }
 
-// Aggregator loads and caches knowledge base data from the database.
+// Aggregator loads the knowledge base from the database and keeps it in memory.
+// Every change advances a version in the database. Get compares it each time, so
+// a change made through any API instance is visible on all of them at once.
 type Aggregator struct {
-	db  *sqlx.DB
-	ttl time.Duration
+	db    *sqlx.DB
+	ttl   time.Duration
+	load  func(context.Context) (KnowledgeBase, error)
+	loads singleflight.Group
 
-	mu                    sync.RWMutex
-	cache                 *cacheEntry
-	refreshing            bool
-	refreshDone           chan struct{}
-	generation            uint64
-	distributedVersion    int64
-	hasDistributedVersion bool
-	nextVersionCheck      time.Time
-	versionCheckInterval  time.Duration
+	mu    sync.Mutex
+	cache *cacheEntry
 }
 
-// NewAggregator constructs a new Aggregator with the provided cache TTL.
+// NewAggregator constructs a new Aggregator. The TTL bounds how long changes stay
+// invisible that nobody announced, such as edits made directly in the database.
 func NewAggregator(db *sqlx.DB, ttl time.Duration) *Aggregator {
 	if ttl <= 0 {
 		ttl = time.Minute
 	}
-	versionCheckInterval := ttl / 2
-	if versionCheckInterval <= 0 {
-		versionCheckInterval = time.Second
-	}
-	return &Aggregator{
-		db:                   db,
-		ttl:                  ttl,
-		versionCheckInterval: versionCheckInterval,
-	}
+	a := &Aggregator{db: db, ttl: ttl}
+	a.load = a.query
+	return a
 }
 
-// Get retrieves the knowledge base, optionally serving it from cache.
-// It returns the data, the computed ETag and a boolean indicating a cache hit.
+// Get returns the knowledge base, its ETag and whether it came from memory.
 func (a *Aggregator) Get(ctx context.Context) (KnowledgeBase, string, bool, error) {
-	for {
-		now := time.Now()
-		a.mu.RLock()
-		entry := a.cache
-		fresh := entry != nil && now.Before(entry.expires)
-		versionDue := fresh && a.db != nil && !now.Before(a.nextVersionCheck)
-		if fresh && !versionDue {
-			data := entry.data
-			etag := entry.etag
-			a.mu.RUnlock()
-			return data, etag, true, nil
-		}
-		a.mu.RUnlock()
-
-		if fresh && versionDue && a.claimVersionCheck(now) {
-			changed, err := a.distributedVersionChanged(ctx)
-			if err == nil && changed {
-				continue
-			}
-			// A version lookup failure should not turn an otherwise healthy
-			// cache into an outage. Retry the lookup on the next interval.
-			a.mu.RLock()
-			entry = a.cache
-			if entry != nil && time.Now().Before(entry.expires) {
-				data := entry.data
-				etag := entry.etag
-				a.mu.RUnlock()
-				return data, etag, true, nil
-			}
-			a.mu.RUnlock()
-		}
-
-		a.mu.Lock()
-		now = time.Now()
-		if entry = a.cache; entry != nil && now.Before(entry.expires) {
-			data := entry.data
-			etag := entry.etag
-			a.mu.Unlock()
-			return data, etag, true, nil
-		}
-		if a.refreshing {
-			done := a.refreshDone
-			a.mu.Unlock()
-			select {
-			case <-done:
-				continue
-			case <-ctx.Done():
-				return KnowledgeBase{}, "", false, ctx.Err()
-			}
-		}
-		a.refreshing = true
-		a.refreshDone = make(chan struct{})
-		done := a.refreshDone
-		generation := a.generation
-		a.mu.Unlock()
-
-		data, err := a.load(ctx)
-		var etag string
-		if err == nil {
-			etag, err = computeETag(data)
-		}
-
-		a.mu.Lock()
-		staleDuringLoad := generation != a.generation
-		if err == nil && !staleDuringLoad {
-			now = time.Now()
-			a.cache = &cacheEntry{data: data, etag: etag, expires: now.Add(a.ttl)}
-			a.nextVersionCheck = now.Add(a.versionCheckInterval)
-		}
-		a.refreshing = false
-		close(done)
-		a.mu.Unlock()
-
-		if err != nil {
+	version, err := a.version(ctx)
+	entry := a.cached()
+	if err != nil {
+		if entry == nil {
 			return KnowledgeBase{}, "", false, err
 		}
-		if staleDuringLoad {
-			// A write invalidated the cache while the database read was in
-			// flight. Do not publish the stale result; reload once under the
-			// normal single-flight path.
-			continue
+		// Slightly old data is better than none while the database is away.
+		slog.WarnContext(ctx, "knowledge_version_failed", "error", err)
+		return entry.data, entry.etag, true, nil
+	}
+	if entry != nil && entry.version == version && time.Now().Before(entry.expires) {
+		return entry.data, entry.etag, true, nil
+	}
+
+	// Requests that need the same version share one load.
+	loading := a.loads.DoChan(strconv.FormatInt(version, 10), func() (any, error) {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
+		defer cancel()
+		return a.refresh(ctx, version)
+	})
+	select {
+	case <-ctx.Done():
+		return KnowledgeBase{}, "", false, ctx.Err()
+	case result := <-loading:
+		if result.Err != nil {
+			return KnowledgeBase{}, "", false, result.Err
 		}
-		return data, etag, false, nil
+		loaded := result.Val.(*cacheEntry)
+		return loaded.data, loaded.etag, false, nil
 	}
 }
 
-// Invalidate clears the in-memory cache so subsequent Get calls refetch data.
-func (a *Aggregator) Invalidate() {
-	a.mu.Lock()
-	a.cache = nil
-	a.generation++
-	a.nextVersionCheck = time.Now().Add(a.versionCheckInterval)
-	a.mu.Unlock()
-}
-
-// InvalidateContext invalidates this instance and advances a database-backed
-// version used by other instances. In-memory invalidation remains effective if
-// the version table is temporarily unavailable.
-func (a *Aggregator) InvalidateContext(ctx context.Context) error {
-	a.Invalidate()
-	if a.db == nil {
-		return nil
-	}
-
-	var version int64
-	err := a.db.GetContext(ctx, &version, `
-UPDATE knowledge_base_cache_version
-SET version = version + 1, updated_at = NOW()
-WHERE id = TRUE
-RETURNING version`)
+// refresh loads the data. A change during the load advances the version, so the
+// next request finds this result outdated and loads again.
+func (a *Aggregator) refresh(ctx context.Context, version int64) (*cacheEntry, error) {
+	data, err := a.load(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	a.mu.Lock()
-	a.distributedVersion = version
-	a.hasDistributedVersion = true
-	a.nextVersionCheck = time.Now().Add(a.versionCheckInterval)
-	a.mu.Unlock()
-	return nil
-}
-
-func (a *Aggregator) claimVersionCheck(now time.Time) bool {
+	etag, err := computeETag(data)
+	if err != nil {
+		return nil, err
+	}
+	entry := &cacheEntry{data: data, etag: etag, version: version, expires: time.Now().Add(a.ttl)}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.db == nil || now.Before(a.nextVersionCheck) {
-		return false
+	if a.cache == nil || a.cache.version <= version {
+		a.cache = entry
 	}
-	a.nextVersionCheck = now.Add(a.versionCheckInterval)
-	return true
+	return entry, nil
 }
 
-func (a *Aggregator) distributedVersionChanged(ctx context.Context) (bool, error) {
+func (a *Aggregator) cached() *cacheEntry {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.cache
+}
+
+func (a *Aggregator) version(ctx context.Context) (int64, error) {
 	var version int64
-	if err := a.db.GetContext(ctx, &version, `SELECT version FROM knowledge_base_cache_version WHERE id = TRUE`); err != nil {
-		return false, err
-	}
+	err := a.db.GetContext(ctx, &version, `SELECT version FROM knowledge_base_cache_version WHERE id = TRUE`)
+	return version, err
+}
 
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if !a.hasDistributedVersion {
-		a.distributedVersion = version
-		a.hasDistributedVersion = true
-		return false, nil
+// Invalidate announces a change to all API instances. Call it after the change
+// was committed.
+func (a *Aggregator) Invalidate(ctx context.Context) error {
+	_, err := a.db.ExecContext(ctx, `INSERT INTO knowledge_base_cache_version (id, version) VALUES (TRUE, 1)
+ON CONFLICT (id) DO UPDATE SET version = knowledge_base_cache_version.version + 1, updated_at = NOW()`)
+	if err != nil {
+		// At least this instance must not go on with the old data.
+		a.mu.Lock()
+		a.cache = nil
+		a.mu.Unlock()
 	}
-	if a.distributedVersion == version {
-		return false, nil
-	}
-	a.distributedVersion = version
-	a.cache = nil
-	a.generation++
-	return true, nil
+	return err
 }
 
 // CacheTTL returns the configured cache duration.
@@ -219,7 +142,7 @@ func (a *Aggregator) CacheTTL() time.Duration {
 	return a.ttl
 }
 
-func (a *Aggregator) load(ctx context.Context) (KnowledgeBase, error) {
+func (a *Aggregator) query(ctx context.Context) (KnowledgeBase, error) {
 	profile, err := a.fetchProfile(ctx)
 	if err != nil {
 		return KnowledgeBase{}, err

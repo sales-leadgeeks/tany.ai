@@ -288,19 +288,58 @@ panggilan AI, dan job. Atur jumlah sampel dengan variabel standar, misalnya
 Nilai parameter query, pertanyaan, dan alamat klien tidak ikut dikirim. Baris log
 berisi `trace_id` kalau request-nya direkam.
 
-## 9. Beberapa instance API
+## 9. Skala
 
-Semua instance harus memakai database yang sama. Set `RATE_LIMIT_STORE=postgres`
-supaya batas request dihitung bersama.
+### Beberapa instance API
 
-- Cache knowledge base diinvalidasi lewat tabel `knowledge_base_cache_version`.
+API tidak menyimpan data sendiri, jadi instance bisa ditambah dan dihentikan kapan
+saja. Semuanya memakai database dan `JWT_SECRET` yang sama, tanpa sticky session.
+
+| Yang ada di memori | Dengan beberapa instance |
+| --- | --- |
+| Cache basis pengetahuan | Versinya diperiksa di database setiap kali dibaca, jadi perubahan langsung terlihat di semua instance |
+| Hitungan rate limit | Set `RATE_LIMIT_STORE=postgres`. Tanpa itu, setiap instance menghitung sendiri |
+| Jawaban yang sedang dibuat (`CHAT_MAX_CONCURRENT`) | Batas per instance |
+| Status storage dan penyedia AI | Diperiksa oleh setiap instance |
+| Cache embedding pertanyaan | Hanya mempercepat; tidak pernah basi setelah reindex |
+
 - Job (sinkronisasi, reindex, retensi) dikunci lewat PostgreSQL, jadi tidak
   pernah berjalan dua kali bersamaan. `POSTGRES_URL` harus mengarah langsung ke
   PostgreSQL atau ke pooler mode **session**. Mode *transaction* (port 6543 di
   Supabase) merusak kunci ini.
+- Jumlah koneksi: instance × `DB_MAX_OPEN_CONNS` (default 10) harus di bawah
+  `max_connections` PostgreSQL (default 100), dengan sisa untuk backup dan migrasi.
 
 **Menghentikan instance.** Setelah menerima `SIGTERM`, API menolak koneksi baru,
 `/readyz` menjawab `503`, lalu jawaban chat dan job yang sedang berjalan diberi
 waktu `SHUTDOWN_TIMEOUT` (default 20 detik) ditambah maksimal 5 detik untuk
 menyimpan hasilnya. Pastikan platform menunggu minimal 30 detik sebelum mematikan
 paksa prosesnya.
+
+### Beberapa instance frontend
+
+Frontend menyimpan salinan basis pengetahuan selama `KNOWLEDGE_CACHE_SECONDS`
+(default 60). Perubahan dari panel admin langsung menghapus salinan itu, tetapi
+hanya di instance yang melayani admin; yang lain menyusul setelah waktunya habis. Set
+`KNOWLEDGE_CACHE_SECONDS=0` kalau itu terlalu lama. Di Vercel, salinannya dipakai
+bersama dan masalah ini tidak ada.
+
+### CDN
+
+CDN di depan situs dan API bekerja tanpa pengaturan khusus, asalkan mengikuti
+`Cache-Control` dari server:
+
+| Alamat | Cache |
+| --- | --- |
+| `/_next/static/*` | Satu tahun, `immutable`; namanya berubah setiap build |
+| `/card/<bahasa>` (gambar pratinjau) | Satu jam |
+| `/api/v1/knowledge-base` | `KB_CACHE_TTL_SECONDS` (default 60 detik), dengan ETag. Versi lama tetap dipakai sampai sehari kalau API mati |
+| Gambar yang diunggah | Satu tahun, `immutable`; setiap upload mendapat nama baru |
+| Halaman, chat, dan panel admin | Tidak pernah |
+
+Halaman tidak bisa di-cache karena Content Security Policy-nya memakai nonce yang
+berbeda di setiap respons. Jangan memaksanya lewat aturan CDN.
+
+CDN juga mengubah alamat klien yang terlihat oleh server. Masukkan jaringannya ke
+[`trusted_proxies` Caddy](https://caddyserver.com/docs/caddyfile/options#trusted-proxies)
+atau ke `TRUSTED_PROXIES` API; kalau tidak, semua pengunjung berbagi satu rate limit.

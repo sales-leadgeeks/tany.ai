@@ -49,6 +49,8 @@ tagged.
 - `scripts/restore-db.sh`, `scripts/restore-drill.sh`, `scripts/smoke-test.sh` and
   `scripts/stack-test.sh`; `docs/RUNBOOKS.md` and alert rules for Prometheus.
 - `api reset-password` for an admin who lost the password.
+- CDNs can serve the public knowledge base during an outage, and uploaded images
+  forever.
 - One request ID connects the log lines of the web server, the API and its jobs.
 
 ### Changed
@@ -82,6 +84,8 @@ tagged.
   had no effect. The weight is set in the panel.
 
 ### Fixed
+- An edit made through one API instance is visible on all others at once. It used to
+  take up to a minute.
 - A form submitted before its scripts had loaded sent its values as part of the
   address, including the password on the login page. Signing in now works without
   scripts, and other forms wait for them. Input typed early is no longer lost.

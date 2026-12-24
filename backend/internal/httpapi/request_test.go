@@ -118,3 +118,17 @@ func TestPageClampsTheRange(t *testing.T) {
 		require.Equal(t, want, [2]int{page, limit}, query)
 	}
 }
+
+func TestNotModified(t *testing.T) {
+	const etag = `"abc"`
+	for header, want := range map[string]bool{
+		``: false, `"abc"`: true, `W/"abc"`: true, `"x", W/"abc"`: true, `*`: true, `"abcd"`: false, `abc`: false,
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		if header != "" {
+			c.Request.Header.Set("If-None-Match", header)
+		}
+		require.Equal(t, want, httpapi.NotModified(c, etag), header)
+	}
+}

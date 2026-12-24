@@ -12,5 +12,9 @@ type ObjectStorage interface {
 	Check(ctx context.Context) error
 }
 
+// cacheControl lets browsers and CDNs keep a file forever. Every upload gets a
+// new random name, so the content behind an address never changes.
+const cacheControl = "public, max-age=31536000, immutable"
+
 // ErrUnsupportedDriver is returned when the configured storage driver is unknown.
 var ErrUnsupportedDriver = errors.New("storage: unsupported driver")
