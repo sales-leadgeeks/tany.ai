@@ -22,6 +22,7 @@ import (
 	authhandlers "github.com/tanydotai/tanyai/backend/internal/handlers/auth"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
 	"github.com/tanydotai/tanyai/backend/internal/jobs"
+	"github.com/tanydotai/tanyai/backend/internal/metrics"
 	"github.com/tanydotai/tanyai/backend/internal/middleware"
 	"github.com/tanydotai/tanyai/backend/internal/ratelimit"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
@@ -75,7 +76,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 		return nil, err
 	}
 	engine.RemoteIPHeaders = []string{"X-Forwarded-For"}
-	engine.Use(middleware.RequestID(), middleware.RequestLogger(), middleware.RecoverWithLog(), middleware.SecurityHeaders(), middleware.CORS(cfg.FrontendOrigins))
+	engine.Use(middleware.RequestID(), middleware.Observe(), middleware.RecoverWithLog(), middleware.SecurityHeaders(), middleware.CORS(cfg.FrontendOrigins))
 
 	var counters ratelimit.Store = ratelimit.NewMemory()
 	if cfg.RateLimitStore == config.RateLimitStorePostgres {
@@ -171,6 +172,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	engine.GET("/healthz", healthHandler.HandleHealth)
 	engine.GET("/livez", healthHandler.HandleLiveness)
 	engine.GET("/readyz", healthHandler.HandleReadiness)
+	engine.GET("/metrics", gin.WrapH(metrics.Handler(database.DB, cfg.MetricsToken)))
 
 	perAddress := func(rule ratelimit.Rule) gin.HandlerFunc {
 		return middleware.RateLimit(limiter, rule, middleware.ClientAddress)

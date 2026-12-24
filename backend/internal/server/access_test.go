@@ -27,6 +27,7 @@ func TestEveryOtherRouteNeedsTheRightAccount(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	database := testdb.New(t)
 	cfg := testConfig(t)
+	cfg.MetricsToken = "scrape-token-0123456789"
 	server, err := New(database, cfg)
 	require.NoError(t, err)
 	user := uuid.New()
@@ -55,9 +56,14 @@ func TestEveryOtherRouteNeedsTheRightAccount(t *testing.T) {
 		protected++
 		require.Equal(t, http.StatusUnauthorized, call(route, ""), name)
 		require.Equal(t, http.StatusUnauthorized, call(route, "x"+editor), name)
-		if strings.HasPrefix(route.Path, "/api/admin/") {
+		switch {
+		case strings.HasPrefix(route.Path, "/api/admin/"):
 			require.Equal(t, http.StatusForbidden, call(route, editor), name)
-		} else {
+		case name == "GET /metrics":
+			// Its own token; the account of a person does not open it.
+			require.Equal(t, http.StatusUnauthorized, call(route, editor), name)
+			require.Equal(t, http.StatusOK, call(route, cfg.MetricsToken), name)
+		default:
 			require.True(t, strings.HasPrefix(route.Path, "/api/auth/"), "unexpected route %s", name)
 		}
 	}

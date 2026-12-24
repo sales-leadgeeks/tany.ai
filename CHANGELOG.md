@@ -40,6 +40,8 @@ tagged.
 - The assistant answers in the language of the question. Answers without an AI
   provider follow the page (`locale` in the chat request).
 
+- Prometheus metrics at `/metrics` when `METRICS_TOKEN` is set, and OpenTelemetry
+  traces when an OTLP endpoint is configured.
 - One request ID connects the log lines of the web server, the API and its jobs.
 
 ### Changed

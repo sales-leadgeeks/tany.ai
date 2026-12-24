@@ -10,7 +10,10 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/analytics"
 	"github.com/tanydotai/tanyai/backend/internal/config"
 	"github.com/tanydotai/tanyai/backend/internal/embedding"
+	"github.com/tanydotai/tanyai/backend/internal/metrics"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
+	"github.com/tanydotai/tanyai/backend/internal/tracing"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // recordTimeout bounds writes that must finish after the visitor has left.
@@ -226,6 +229,19 @@ func (s *Service) observe(task analytics.Task) func(context.Context, ai.Attempt)
 			attributes = append(attributes, "error", attempt.Err)
 		}
 		slog.Log(ctx, level, "ai_call", append(attributes, "status", status)...)
+		cost := s.cost(attempt)
+		metrics.AI(metrics.AICall{
+			Task: string(task), Provider: attempt.Source.Provider, Model: attempt.Source.Model, Status: string(status),
+			Duration: attempt.Duration, CostUSD: cost,
+			Input: attempt.Usage.PromptTokens, CachedInput: attempt.Usage.CachedTokens,
+			Output: attempt.Usage.CompletionTokens, Reasoning: attempt.Usage.ThoughtTokens,
+		})
+		tracing.Record(ctx, "ai "+string(task)+" "+attempt.Source.Provider, attempt.Duration, attempt.Err,
+			attribute.String("gen_ai.provider.name", attempt.Source.Provider),
+			attribute.String("gen_ai.request.model", attempt.Source.Model),
+			attribute.Int("gen_ai.usage.input_tokens", attempt.Usage.PromptTokens),
+			attribute.Int("gen_ai.usage.output_tokens", attempt.Usage.CompletionTokens+attempt.Usage.ThoughtTokens),
+		)
 
 		record, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
 		defer cancel()
@@ -235,7 +251,7 @@ func (s *Service) observe(task analytics.Task) func(context.Context, ai.Attempt)
 			Status:  status,
 			Usage:   attempt.Usage,
 			Latency: attempt.Duration,
-			CostUSD: s.cost(attempt),
+			CostUSD: cost,
 		}); err != nil {
 			slog.ErrorContext(ctx, "ai_usage_failed", "error", err)
 		}

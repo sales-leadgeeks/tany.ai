@@ -9,6 +9,7 @@ import (
 	"regexp"
 
 	"github.com/tanydotai/tanyai/backend/internal/requestid"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // New returns a logger that adds the request ID found in the context, which is
@@ -22,6 +23,9 @@ type handler struct{ slog.Handler }
 func (h handler) Handle(ctx context.Context, record slog.Record) error {
 	if id := requestid.FromContext(ctx); id != "" {
 		record.AddAttrs(slog.String("request_id", id))
+	}
+	if span := trace.SpanContextFromContext(ctx); span.IsSampled() {
+		record.AddAttrs(slog.String("trace_id", span.TraceID().String()))
 	}
 	return h.Handler.Handle(ctx, record)
 }

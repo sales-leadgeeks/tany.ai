@@ -4,18 +4,21 @@ import (
 	"context"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/jmoiron/sqlx"
+	"github.com/tanydotai/tanyai/backend/internal/tracing"
 )
 
 // Open establishes a PostgreSQL connection using the pgx driver and applies
 // connection pool parameters. It validates the connection with a ping.
 func Open(ctx context.Context, dsn string, maxOpenConns, maxIdleConns int, connMaxLifetime time.Duration) (*sqlx.DB, error) {
-	database, err := sqlx.Open("pgx", dsn)
+	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, err
 	}
-
+	cfg.Tracer = tracing.Queries{}
+	database := sqlx.NewDb(stdlib.OpenDB(*cfg), "pgx")
 	database.SetMaxOpenConns(maxOpenConns)
 	database.SetMaxIdleConns(maxIdleConns)
 	database.SetConnMaxLifetime(connMaxLifetime)

@@ -16,6 +16,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/db"
 	"github.com/tanydotai/tanyai/backend/internal/logging"
 	"github.com/tanydotai/tanyai/backend/internal/server"
+	"github.com/tanydotai/tanyai/backend/internal/tracing"
 )
 
 func main() {
@@ -39,6 +40,20 @@ func run() error {
 	}
 	if cfg.AppEnv != "local" && os.Getenv(gin.EnvGinMode) == "" {
 		gin.SetMode(gin.ReleaseMode)
+	}
+
+	if cfg.Tracing {
+		sendRemaining, err := tracing.Setup(context.Background())
+		if err != nil {
+			return fmt.Errorf("set up tracing: %w", err)
+		}
+		defer func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := sendRemaining(ctx); err != nil {
+				slog.Warn("tracing_shutdown_failed", "error", err)
+			}
+		}()
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

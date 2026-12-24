@@ -45,3 +45,6 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-24 | Validation messages no longer repeat the field name. | "Nama minimal 2 karakter" per field. | The message is already next to its field and is linked to it for screen readers. |
 | 2026-12-24 | Mask personal data in the log handler itself, by pattern. | Trust every call site. | Messages of databases and other services can quote user input, and one forgotten call would be enough. |
 | 2026-12-24 | The user agent is no longer logged for chat requests. | Keep it. | It identifies devices and served no alert; the analytics table keeps it with a retention period. |
+| 2026-12-24 | Add `prometheus/client_golang` and the OpenTelemetry SDK. | Write the text format by hand; send metrics over OTLP as well. | Both are the reference implementations of formats that every monitoring system reads. Pulling metrics needs no collector on a small setup. |
+| 2026-12-24 | Our own few lines of tracing for requests and queries. | `otelgin` and `otelpgx`. | They record client addresses, user agents and optionally query arguments, which this project keeps out of its telemetry. |
+| 2026-12-24 | `/metrics` answers 404 until a token is set. | Open by default; a second port. | The numbers show how busy a business is and what it spends. Container platforms usually expose one port. |

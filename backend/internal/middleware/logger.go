@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tanydotai/tanyai/backend/internal/metrics"
+	"github.com/tanydotai/tanyai/backend/internal/tracing"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 const (
@@ -17,13 +20,19 @@ const (
 // probeRoutes are called every few seconds by machines.
 var probeRoutes = []string{"/livez", "/readyz", "/healthz", "/metrics"}
 
-// RequestLogger writes one line per request. It names the route instead of the
-// address, which can hold IDs and search terms.
-func RequestLogger() gin.HandlerFunc {
+// Observe logs, counts and traces every request. It names the route instead of
+// the address, which can hold IDs and search terms.
+func Observe() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
+		if !isProbe(c) {
+			ctx, end := tracing.StartRequest(c.Request.Context(), propagation.HeaderCarrier(c.Request.Header), c.Request.Method)
+			c.Request = c.Request.WithContext(ctx)
+			defer func() { end(route(c), c.Writer.Status()) }()
+		}
 		c.Next()
 
+		metrics.Request(c.Request.Method, route(c), c.Writer.Status(), time.Since(start))
 		attrs := []slog.Attr{
 			slog.String("method", c.Request.Method),
 			slog.String("route", route(c)),
@@ -37,15 +46,20 @@ func RequestLogger() gin.HandlerFunc {
 }
 
 func requestLevel(c *gin.Context) slog.Level {
+	failed := c.Writer.Status() >= http.StatusInternalServerError
 	switch {
-	case c.Writer.Status() >= http.StatusInternalServerError:
-		return slog.LevelError
-	case slices.Contains(probeRoutes, c.FullPath()):
+	case isProbe(c) && failed:
+		return slog.LevelWarn // expected while an instance starts or stops
+	case isProbe(c):
 		return slog.LevelDebug
+	case failed:
+		return slog.LevelError
 	default:
 		return slog.LevelInfo
 	}
 }
+
+func isProbe(c *gin.Context) bool { return slices.Contains(probeRoutes, c.FullPath()) }
 
 func route(c *gin.Context) string {
 	if path := c.FullPath(); path != "" {

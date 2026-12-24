@@ -21,6 +21,7 @@ import (
 	"github.com/tanydotai/tanyai/backend/internal/assistant"
 	"github.com/tanydotai/tanyai/backend/internal/embedding"
 	"github.com/tanydotai/tanyai/backend/internal/httpapi"
+	"github.com/tanydotai/tanyai/backend/internal/metrics"
 	"github.com/tanydotai/tanyai/backend/internal/middleware"
 	"github.com/tanydotai/tanyai/backend/internal/models"
 	"github.com/tanydotai/tanyai/backend/internal/repos"
@@ -103,9 +104,11 @@ func NewChatHandler(cfg ChatHandlerConfig) *ChatHandler {
 func (h *ChatHandler) occupy(c *gin.Context) (release func(), ok bool) {
 	select {
 	case h.slots <- struct{}{}:
-		return func() { <-h.slots }, true
+		done := metrics.ChatStarted()
+		return func() { <-h.slots; done() }, true
 	default:
 		slog.WarnContext(c.Request.Context(), "chat_busy", "limit", cap(h.slots))
+		metrics.Chat(metrics.ChatRefused)
 		c.Header("Retry-After", busyRetryAfter)
 		httpapi.RespondError(c, http.StatusServiceUnavailable, httpapi.ErrorCodeInternal, "too many answers in progress", nil)
 		return nil, false
@@ -183,7 +186,14 @@ func (h *ChatHandler) HandleChat(c *gin.Context) {
 	defer cancel()
 	resp, err := ex.plan.Provider.Generate(ctx, ex.request)
 	result := outcome{answer: resp.Text, source: ex.sourceOr(resp.Source), err: err}
-	if err != nil {
+	switch {
+	case err == nil:
+		metrics.Chat(metrics.ChatAnswered)
+	case c.Request.Context().Err() != nil:
+		metrics.Chat(metrics.ChatAbandoned)
+		result.answer = fallbackAnswer(ex)
+	default:
+		metrics.Chat(metrics.ChatFallback)
 		result.answer = fallbackAnswer(ex)
 	}
 	h.finish(c, ex, result)
@@ -229,18 +239,23 @@ func (h *ChatHandler) HandleChatStream(c *gin.Context) {
 	switch {
 	case c.Request.Context().Err() != nil:
 		// The visitor left. Keep what they saw; there is nobody to answer.
+		metrics.Chat(metrics.ChatAbandoned)
 		if text != "" {
 			h.finish(c, ex, result)
 		}
 		return
 	case err != nil && text != "":
 		// Store only the apology: half an answer would confuse later turns.
+		metrics.Chat(metrics.ChatInterrupted)
 		apology := prompt.Interrupted(ex.language)
 		send(streamEvent{Text: "\n\n" + apology})
 		result.answer, result.err = apology, err
 	case err != nil:
+		metrics.Chat(metrics.ChatFallback)
 		result.answer, result.err = fallbackAnswer(ex), err
 		send(streamEvent{Text: result.answer})
+	default:
+		metrics.Chat(metrics.ChatAnswered)
 	}
 	send(streamEvent{Done: true, ChatID: ex.chatID.String(), Model: result.source.Model, Fallback: err != nil})
 	h.finish(c, ex, result)

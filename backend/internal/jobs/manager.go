@@ -18,7 +18,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
+	"github.com/tanydotai/tanyai/backend/internal/metrics"
 	"github.com/tanydotai/tanyai/backend/internal/requestid"
+	"github.com/tanydotai/tanyai/backend/internal/tracing"
 )
 
 // Status describes the lifecycle state of a background job.
@@ -229,7 +231,9 @@ func (m *Manager) execute(ctx context.Context, conn *sqlx.Conn, job Job, work Wo
 	defer stop(nil)
 	go watchLock(ctx, conn, stop)
 
+	ctx, end := tracing.Start(ctx, "job "+string(job.Kind))
 	result, err := guard(ctx, work)
+	end(err)
 	if err != nil && ctx.Err() != nil {
 		err = fmt.Errorf("%w (%w)", context.Cause(ctx), err)
 	}
@@ -260,6 +264,7 @@ func (m *Manager) record(ctx context.Context, job Job, result any, err error) {
 	} else {
 		log.InfoContext(ctx, "job_succeeded")
 	}
+	metrics.Job(string(job.Kind), string(status), status == StatusSucceeded, time.Since(job.CreatedAt))
 
 	ctx, cancel := context.WithTimeout(ctx, recordTimeout)
 	defer cancel()

@@ -2,6 +2,8 @@ package config
 
 import (
 	"log/slog"
+	"os"
+	"strconv"
 	"strings"
 )
 
@@ -10,6 +12,16 @@ type LogConfig struct {
 	Level slog.Level
 	// File also receives the log lines, for development.
 	File string
+}
+
+// minMetricsToken keeps the token from being guessed.
+const minMetricsToken = 16
+
+// tracingEnabled reports whether spans have somewhere to go. The OpenTelemetry
+// SDK reads the other OTEL_* variables itself.
+func tracingEnabled() bool {
+	disabled, _ := strconv.ParseBool(os.Getenv("OTEL_SDK_DISABLED"))
+	return !disabled && (os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" || os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") != "")
 }
 
 const developmentLogFile = "logs/api.log"

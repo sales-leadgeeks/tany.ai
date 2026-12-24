@@ -85,12 +85,16 @@ type Config struct {
 	// after the server was told to stop.
 	ShutdownTimeout time.Duration
 	// MaxConcurrentChats bounds the answers being generated at one time.
-	MaxConcurrentChats     int
-	Storage                StorageConfig
-	Upload                 UploadConfig
-	KnowledgeCacheTTL      time.Duration
-	AI                     AIConfig
-	External               ExternalConfig
+	MaxConcurrentChats int
+	Storage            StorageConfig
+	Upload             UploadConfig
+	KnowledgeCacheTTL  time.Duration
+	AI                 AIConfig
+	External           ExternalConfig
+	// MetricsToken protects /metrics, which does not exist without one.
+	MetricsToken string
+	// Tracing is on when an OTLP endpoint is configured.
+	Tracing                bool
 	EnableAnalytics        bool
 	AnalyticsRetentionDays int
 	ChatRetentionDays      int
@@ -253,12 +257,18 @@ func Load() (Config, error) {
 		LeadRetentionDays:      defaultLeadRetention,
 		External:               readExternal(env),
 		EmbeddingCacheTTL:      defaultEmbeddingCacheTTL,
+		MetricsToken:           os.Getenv("METRICS_TOKEN"),
+		Tracing:                tracingEnabled(),
 	}
 	if len(cfg.JWTSecret) < minJWTSecretLength {
 		return Config{}, errors.New("JWT_SECRET must be at least 32 characters")
 	}
 	if cfg.AppEnv == "production" && cfg.JWTSecret == exampleJWTSecret {
 		return Config{}, errors.New("JWT_SECRET is the public example value; generate one with: openssl rand -hex 32")
+	}
+
+	if cfg.MetricsToken != "" && len(cfg.MetricsToken) < minMetricsToken {
+		return Config{}, fmt.Errorf("METRICS_TOKEN must be at least %d characters", minMetricsToken)
 	}
 
 	env.duration("SHUTDOWN_TIMEOUT", &cfg.ShutdownTimeout)

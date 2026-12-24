@@ -187,6 +187,37 @@ mengatur banyaknya log API; `debug` juga mencatat health check.
 - Error yang tidak tertangani di frontend muncul sebagai `request_failed` dengan
   `digest`. Itu kode kesalahan yang dilihat pengguna.
 
+### Metrik
+
+Set `METRICS_TOKEN` (minimal 16 karakter) supaya `GET /metrics` tersedia untuk
+Prometheus. Tanpa variabel itu, rutenya menjawab `404`.
+
+```yaml
+scrape_configs:
+  - job_name: tanyai-api
+    authorization: { credentials_file: /etc/prometheus/tanyai-token }
+    static_configs: [{ targets: ["api:8080"] }]
+```
+
+| Metrik | Isi |
+| --- | --- |
+| `tanyai_http_requests_total`, `tanyai_http_request_duration_seconds` | Request per rute dan status |
+| `tanyai_chat_answers_total` | Jawaban menurut hasil: `answered`, `fallback`, `interrupted`, `abandoned`, `refused` |
+| `tanyai_chats_in_progress` | Jawaban yang sedang dibuat di instance ini |
+| `tanyai_ai_calls_total`, `tanyai_ai_call_duration_seconds` | Panggilan ke penyedia AI |
+| `tanyai_ai_tokens_total`, `tanyai_ai_cost_usd_total` | Token dan perkiraan biaya per model |
+| `tanyai_job_duration_seconds`, `tanyai_job_last_success_timestamp_seconds` | Job sinkronisasi, reindex, dan retensi |
+| `go_sql_*`, `go_*`, `process_*` | Koneksi database, runtime, dan proses |
+
+### Trace
+
+Tracing nonaktif secara bawaan. Set `OTEL_EXPORTER_OTLP_ENDPOINT` ke collector
+OpenTelemetry (OTLP lewat HTTP) untuk melihat durasi setiap request, query,
+panggilan AI, dan job. Atur jumlah sampel dengan variabel standar, misalnya
+`OTEL_TRACES_SAMPLER=parentbased_traceidratio` dan `OTEL_TRACES_SAMPLER_ARG=0.1`.
+Nilai parameter query, pertanyaan, dan alamat klien tidak ikut dikirim. Baris log
+berisi `trace_id` kalau request-nya direkam.
+
 ## 9. Beberapa instance API
 
 Semua instance harus memakai database yang sama. Set `RATE_LIMIT_STORE=postgres`

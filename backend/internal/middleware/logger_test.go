@@ -12,6 +12,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tanydotai/tanyai/backend/internal/logging"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
 // captureLog replaces the default logger for the duration of a test.
@@ -32,11 +36,11 @@ func captureLog(t *testing.T, level slog.Level) func() []map[string]any {
 	}
 }
 
-func TestRequestLogger(t *testing.T) {
+func TestObserveLogsRequests(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	lines := captureLog(t, slog.LevelInfo)
 	engine := gin.New()
-	engine.Use(RequestID(), RequestLogger(), RecoverWithLog())
+	engine.Use(RequestID(), Observe(), RecoverWithLog())
 	engine.GET("/leads/:id", func(c *gin.Context) {
 		AddLogAttrs(c, slog.Bool("cache_hit", true))
 		AddLogAttrs(c, slog.String("chat_id", "c1"))
@@ -73,4 +77,21 @@ func TestRequestLogger(t *testing.T) {
 	for _, secret := range []string{"sari", "token=abc", "203.0.113.77"} {
 		require.NotContains(t, string(all), secret)
 	}
+}
+
+func TestHealthChecksAreNotTraced(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	traced := map[string]bool{}
+	handler := func(c *gin.Context) { traced[c.FullPath()] = trace.SpanFromContext(c.Request.Context()).IsRecording() }
+	engine.GET("/readyz", Observe(), handler)
+	engine.GET("/api/v1/knowledge-base", Observe(), handler)
+
+	provider := sdktrace.NewTracerProvider()
+	otel.SetTracerProvider(provider)
+	t.Cleanup(func() { otel.SetTracerProvider(noop.NewTracerProvider()) })
+	for path := range map[string]bool{"/readyz": true, "/api/v1/knowledge-base": true} {
+		engine.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+	}
+	require.Equal(t, map[string]bool{"/readyz": false, "/api/v1/knowledge-base": true}, traced)
 }

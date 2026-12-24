@@ -91,6 +91,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/HealthFailureResponse'
 
+  /metrics:
+    get:
+      tags: [Health]
+      operationId: getMetrics
+      summary: Prometheus metrics
+      description: |
+        Requests, AI calls with tokens and estimated costs, chat answers, background jobs
+        and the database pool of this instance. Exists only when `METRICS_TOKEN` is set.
+      security:
+        - MetricsToken: []
+      responses:
+        '200':
+          description: Metrics in the format the client asked for.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: The token is missing or wrong.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: '`METRICS_TOKEN` is not set.'
+          content:
+            text/plain:
+              schema:
+                type: string
+
   /api/v1/chat:
     parameters:
       - $ref: '#/components/parameters/VisitorToken'
@@ -1985,6 +2015,10 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Access JWT issued by `/api/auth/login` or `/api/auth/refresh`; admin routes also require the `admin` role.
+    MetricsToken:
+      type: http
+      scheme: bearer
+      description: The value of METRICS_TOKEN.
     RefreshCookie:
       type: apiKey
       in: cookie
