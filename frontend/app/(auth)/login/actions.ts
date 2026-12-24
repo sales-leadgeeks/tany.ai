@@ -2,7 +2,7 @@
 
 import { loginRequest } from "@/lib/auth-api";
 import { ApiError, isApiError } from "@/lib/api-client";
-import { applySetCookieHeaders, getSetCookieValue } from "@/lib/auth-cookies";
+import { applySetCookieHeaders } from "@/lib/auth-cookies";
 import { clearAccessTokenCookie, setAccessTokenCookie } from "@/lib/auth";
 import { loginSchema } from "@/lib/validators";
 
@@ -28,11 +28,7 @@ export async function loginAction(formData: FormData): Promise<LoginActionResult
   try {
     const response = await loginRequest(parsed.data.email, parsed.data.password);
     await applySetCookieHeaders(response.setCookies);
-    const accessToken = getSetCookieValue(response.setCookies, "ta_access");
-    if (!accessToken) {
-      throw new Error("login response did not include an access token cookie");
-    }
-    await setAccessTokenCookie(accessToken);
+    await setAccessTokenCookie(response.data.accessToken);
     return { success: true };
   } catch (error) {
     await clearAccessTokenCookie();

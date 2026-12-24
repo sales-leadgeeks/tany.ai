@@ -11,19 +11,27 @@ import { resolveApiUrl } from "@/lib/env";
 import { verifyAccessToken } from "@/lib/jwt-verify";
 
 const ADMIN_PREFIX = "/admin";
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function requestHost(request: NextRequest): string {
+  const forwarded = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  return forwarded || request.headers.get("host") || request.nextUrl.host;
+}
 
 export async function middleware(request: NextRequest) {
   // Generate nonce untuk CSP
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   
-  // HTTPS redirect di production
+  // HTTPS redirect di production. Loopback hosts are exempt so `npm run start`
+  // and the container healthcheck work without a TLS proxy in front.
   if (
     process.env.NODE_ENV === "production" &&
     request.headers.get("x-forwarded-proto") !== "https"
   ) {
-    const url = request.nextUrl.clone();
-    url.protocol = "https:";
-    return NextResponse.redirect(url);
+    const host = requestHost(request);
+    if (!LOOPBACK_HOSTS.has(host.replace(/:\d+$/, ""))) {
+      return NextResponse.redirect(`https://${host}${request.nextUrl.pathname}${request.nextUrl.search}`);
+    }
   }
 
   const { pathname } = request.nextUrl;

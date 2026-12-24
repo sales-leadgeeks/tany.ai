@@ -36,18 +36,6 @@ export function appendSetCookieHeaders(response: NextResponse, setCookies: strin
   }
 }
 
-export function getSetCookieValue(setCookies: string[], name: string): string | null {
-  for (const header of setCookies) {
-    const [pair] = header.split(";");
-    const separator = pair.indexOf("=");
-    if (separator <= 0 || pair.slice(0, separator).trim() !== name) {
-      continue;
-    }
-    return pair.slice(separator + 1).trim();
-  }
-  return null;
-}
-
 export async function applySetCookieHeaders(setCookies: string[]): Promise<void> {
   if (setCookies.length === 0) {
     return;
@@ -76,10 +64,6 @@ export function setAccessTokenCookieOnResponse(response: NextResponse, token: st
     path: "/",
     ...(maxAge === undefined ? {} : { maxAge }),
   });
-}
-
-export function clearAccessTokenCookieOnResponse(response: NextResponse): void {
-  response.cookies.delete("ta_access");
 }
 
 function parseSetCookie(header: string): ForwardedCookie | null {

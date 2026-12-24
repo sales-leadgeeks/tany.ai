@@ -1,10 +1,11 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 
 import { ApiError } from "./api-client";
 import { getSetCookieHeaders } from "./auth-cookies";
+import { resolveApiUrl } from "./env";
 
 export type LoginResponse = {
-  accessToken?: string;
+  accessToken: string;
   user: {
     id: string;
     email: string;
@@ -49,7 +50,9 @@ async function requestAuth<T>(path: string, init: { method: string; body?: unkno
     requestHeaders.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${await resolveSameOrigin()}${path}`, {
+  // Call the API directly. Looping back through this app would derive the target
+  // from the request's Host header, which the client controls.
+  const response = await fetch(resolveApiUrl(path), {
     method: init.method,
     headers: requestHeaders,
     body: requestBody,
@@ -68,16 +71,4 @@ async function requestAuth<T>(path: string, init: { method: string; body?: unkno
   }
 
   return { data: payload as T, setCookies: getSetCookieHeaders(response) };
-}
-
-async function resolveSameOrigin(): Promise<string> {
-  const requestHeaders = await headers();
-  const host = requestHeaders.get("x-forwarded-host")?.split(",")[0]?.trim() ?? requestHeaders.get("host");
-  if (host) {
-    const protocol = requestHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim()
-      ?? (process.env.NODE_ENV === "production" ? "https" : "http");
-    return `${protocol}://${host}`;
-  }
-
-  return process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? "http://localhost:3000";
 }

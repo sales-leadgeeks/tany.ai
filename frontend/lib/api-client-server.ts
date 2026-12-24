@@ -1,7 +1,7 @@
 "use server";
 
 import { refreshRequest } from "./auth-api";
-import { applySetCookieHeaders, getSetCookieValue } from "./auth-cookies";
+import { applySetCookieHeaders } from "./auth-cookies";
 import { setAccessTokenCookie } from "./auth";
 import { decodeJwt } from "./jwt";
 
@@ -21,12 +21,9 @@ export async function accessTokenNeedsRefresh(token: string): Promise<boolean> {
 export async function refreshServerAuthToken(): Promise<string | null> {
   try {
     const response = await refreshRequest();
-    const accessToken = getSetCookieValue(response.setCookies, "ta_access");
-    if (!accessToken) {
-      return null;
-    }
+    const { accessToken } = response.data;
 
-    // The BFF returns the rotated refresh cookie. Cookie writes can fail while
+    // The API returns the rotated refresh cookie. Cookie writes can fail while
     // rendering a Server Component, but the new access token is still useful
     // for the current request and middleware will persist it on navigation.
     try {
