@@ -28,7 +28,7 @@ if [[ -z "${WEB_IMAGE:-}" ]]; then
   docker build --tag "$WEB_IMAGE" --build-arg "NEXT_PUBLIC_API_URL=$api" --build-arg "NEXT_PUBLIC_SITE_URL=$site" "$root"
 fi
 
-compose() { docker compose --project-directory "$work" --file "$work/compose.yml" "$@"; }
+compose() { docker compose --project-directory "$work" --file "$work/compose.yml" --file "$work/local.yml" "$@"; }
 secret() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
 
 cleanup() {
@@ -41,6 +41,13 @@ cleanup() {
 trap cleanup EXIT
 
 cp -R "$root/deploy/compose.yml" "$root/deploy/caddy" "$work/"
+# Only on 127.0.0.1. On the machines of GitHub another program listens on 127.0.0.2:443 at
+# times, and then nobody else can have the port on all addresses.
+cat >"$work/local.yml" <<'YML'
+services:
+  caddy:
+    ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443", "127.0.0.1:443:443/udp"]
+YML
 password="$(secret)"
 cat >"$work/.env" <<ENV
 COMPOSE_PROFILES=web
@@ -74,6 +81,8 @@ start() {
     fi
     grep -q 'address already in use' "$work/start" || return 1
     printf 'attempt %s: a port is in use by\n%s\n' "$attempt" "$(port_users)"
+    # Started again, the same container says that it has its ports, but nothing answers there.
+    compose rm --stop --force caddy
     sleep 5
   done
   return 1
