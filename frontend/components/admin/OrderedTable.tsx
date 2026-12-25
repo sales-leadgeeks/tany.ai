@@ -95,7 +95,7 @@ export function OrderedTable<T extends { id: string }>(props: OrderedTableProps<
                   {column.header}
                 </th>
               ))}
-              <th scope="col" className="w-52 px-4 py-3 text-right font-semibold">
+              <th scope="col" className="w-56 px-4 py-3 text-right font-semibold">
                 {t("admin.table.actions")}
               </th>
             </tr>
@@ -178,7 +178,7 @@ function OrderedRow<T extends { id: string }>({
         </td>
       ))}
       <td className="block px-4 pb-3 pt-1 md:table-cell md:py-3">
-        <div className="flex flex-wrap gap-1 md:justify-end">
+        <div className="flex flex-wrap gap-1 md:flex-nowrap md:justify-end">
           <IconButton label={t("admin.table.up", { name })} disabled={busy || !previousId} onClick={() => previousId && onMove(item.id, previousId)}>
             <ArrowUp aria-hidden="true" className="h-4 w-4" />
           </IconButton>

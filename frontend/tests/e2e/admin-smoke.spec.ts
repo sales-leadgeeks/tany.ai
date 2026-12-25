@@ -236,3 +236,13 @@ test("signing out everywhere ends this session too", async ({ adminPage: page })
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/login/);
 });
+
+test("the buttons of a table row stay on one line", async ({ adminPage: page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const route of ["/admin/skills", "/admin/services", "/admin/projects"]) {
+    await page.goto(route);
+    const boxes = await page.getByRole("row").nth(1).getByRole("button", { name: /^(Pindahkan|Edit|Hapus)/ }).evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+    expect(boxes, route).toHaveLength(4);
+    expect(new Set(boxes).size, route).toBe(1);
+  }
+});

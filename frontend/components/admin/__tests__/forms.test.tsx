@@ -2,6 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fireEvent, render, screen, waitFor } from "@/tests/helpers/render";
+import { Form } from "@/components/ui/Form";
 import type { ActionResult } from "@/lib/action-result";
 import type { AIOverview, AITestResult, Profile, Site } from "@/lib/types/admin";
 
@@ -18,6 +19,12 @@ beforeEach(() => vi.stubGlobal("confirm", confirm));
 afterEach(() => {
   vi.unstubAllGlobals();
   confirm.mockReset().mockReturnValue(true);
+});
+
+it("a form arranges its fields the way its classes say", () => {
+  render(<Form className="space-y-4"><input aria-label="Satu" /></Form>);
+  // Margins between children only reach the element right around them.
+  expect(screen.getByLabelText("Satu").parentElement).toHaveClass("space-y-4");
 });
 
 describe("ProfileForm", () => {
