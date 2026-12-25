@@ -16,9 +16,8 @@ import { ImageUploader } from "./ImageUploader";
 import { OrderedTable } from "./OrderedTable";
 import { SaveBar } from "./SaveBar";
 import { StringListInput } from "./StringListInput";
-import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
+import { Section } from "./ui/section";
 import { EmptyState } from "./ui/empty-state";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
@@ -79,8 +78,7 @@ export function ProjectsManager({
           }}
           onSubmit={(values, onFieldErrors) => {
             const done = (saved: Project) => {
-              if (project) list.replace(saved);
-              else list.append(saved);
+              list.put(saved);
               setEditor(null);
             };
             list.run(() => (project ? updateProject({ id: project.id, values }) : createProject(values)), done, onFieldErrors);
@@ -115,26 +113,22 @@ export function ProjectsManager({
       ) : (
         <OrderedTable
           id="projects"
+          kind="project"
           items={visible}
           allItems={list.items}
           itemName={(project) => project.title}
           primaryHeader={t("content.projects.header")}
-          primary={(project) => (
-            <div className="space-y-1">
-              <p className="break-words font-semibold text-foreground">{project.title}</p>
-              {project.description ? (
-                <p className="line-clamp-2 text-xs text-muted-foreground">{project.description}</p>
-              ) : null}
-              {project.tech_stack?.length ? (
-                <p className="text-xs text-muted-foreground">{project.tech_stack.join(" · ")}</p>
-              ) : null}
+          savedId={list.savedId}
+          detail={(project) => (
+            <div className="max-w-[34rem] text-small text-ink-2">
+              {project.description ? <p className="line-clamp-2">{project.description}</p> : null}
+              {project.tech_stack?.length ? <p>{project.tech_stack.join(", ")}</p> : null}
             </div>
           )}
           columns={[
             {
               header: t("content.projects.category"),
-              cell: (project) =>
-                project.category ? <Badge>{project.category}</Badge> : <span className="text-muted-foreground">–</span>,
+              cell: (project) => project.category || "–",
             },
             {
               header: t("content.projects.featured"),
@@ -148,7 +142,7 @@ export function ProjectsManager({
                     disabled={list.busy}
                     aria-label={t("content.projects.feature", { name: project.title })}
                   />
-                  <span className="text-xs text-muted-foreground">{project.is_featured ? t("content.projects.featured") : t("content.projects.regular")}</span>
+                  <span className="text-ink-2">{project.is_featured ? t("content.projects.featured") : t("content.projects.regular")}</span>
                 </span>
               ),
             },
@@ -204,48 +198,15 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
         onSubmit(values, (fieldErrors) => applyFieldErrors(setError, Object.keys(defaultValues), fieldErrors)),
       )}
     >
-      <Card title={project ? t("content.projects.edit") : t("content.projects.new")}>
-        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-          <div className="space-y-4">
+      <div className="space-y-12">
+        <Section layout="side" title={project ? t("content.projects.edit") : t("content.projects.new")}>
+          <div className="max-w-[40rem] space-y-5">
             <Field label={t("content.projects.title")} required error={errors.title?.message}>
               <Input placeholder={t("content.projects.titleExample")} {...register("title")} />
             </Field>
             <Field label={t("content.projects.description")} error={errors.description?.message}>
               <Textarea placeholder={t("content.projects.descriptionExample")} {...register("description")} />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t("content.projects.category")} error={errors.category?.message}>
-                <Input placeholder={t("content.projects.categoryExample")} {...register("category")} />
-              </Field>
-              <Field label={t("content.projects.duration")} error={errors.duration_label?.message}>
-                <Input placeholder={t("content.projects.durationExample")} {...register("duration_label")} />
-              </Field>
-              <Field label={t("content.projects.price")} error={errors.price_label?.message}>
-                <Input placeholder={t("content.projects.priceExample")} {...register("price_label")} />
-              </Field>
-              <Field label={t("content.projects.budget")} error={errors.budget_label?.message}>
-                <Input placeholder={t("content.projects.budgetExample")} {...register("budget_label")} />
-              </Field>
-            </div>
-            <Controller
-              name="tech_stack"
-              control={control}
-              render={({ field }) => (
-                <StringListInput
-                  label={t("content.projects.technology")}
-                  itemLabel={t("content.projects.technology")}
-                  addLabel={t("content.projects.addTechnology")}
-                  placeholder={t("content.projects.technologyExample")}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={field.onBlur}
-                  errors={Array.isArray(errors.tech_stack) ? errors.tech_stack : undefined}
-                  disabled={busy}
-                />
-              )}
-            />
-          </div>
-          <div className="space-y-4">
             <Field label={t("content.projects.url")} error={errors.project_url?.message}>
               <Input type="url" placeholder="https://" {...register("project_url")} />
             </Field>
@@ -278,8 +239,43 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
               />
             </Field>
           </div>
-        </div>
-      </Card>
+        </Section>
+        <Section layout="side" title={t("content.projects.facts")} description={t("content.projects.factsHint")}>
+          <div className="max-w-[40rem] space-y-5">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label={t("content.projects.category")} error={errors.category?.message}>
+                <Input placeholder={t("content.projects.categoryExample")} {...register("category")} />
+              </Field>
+              <Field label={t("content.projects.duration")} error={errors.duration_label?.message}>
+                <Input placeholder={t("content.projects.durationExample")} {...register("duration_label")} />
+              </Field>
+              <Field label={t("content.projects.price")} error={errors.price_label?.message}>
+                <Input placeholder={t("content.projects.priceExample")} {...register("price_label")} />
+              </Field>
+              <Field label={t("content.projects.budget")} error={errors.budget_label?.message}>
+                <Input placeholder={t("content.projects.budgetExample")} {...register("budget_label")} />
+              </Field>
+            </div>
+            <Controller
+              name="tech_stack"
+              control={control}
+              render={({ field }) => (
+                <StringListInput
+                  label={t("content.projects.technology")}
+                  itemLabel={t("content.projects.technology")}
+                  addLabel={t("content.projects.addTechnology")}
+                  placeholder={t("content.projects.technologyExample")}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  errors={Array.isArray(errors.tech_stack) ? errors.tech_stack : undefined}
+                  disabled={busy}
+                />
+              )}
+            />
+          </div>
+        </Section>
+      </div>
       <SaveBar dirty={isDirty} saving={busy} submitLabel={t("content.projects.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
     </Form>
   );

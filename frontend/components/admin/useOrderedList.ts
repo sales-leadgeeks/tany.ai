@@ -13,6 +13,8 @@ export function useOrderedList<T extends { id: string }>(initial: T[], reorder: 
   const [items, setItems] = useState(initial);
   const [status, setStatus] = useState<Status>(null);
   const [busy, startTransition] = useTransition();
+  /** The line that was saved last, so the list can point at it. */
+  const [savedId, setSavedId] = useState<string | null>(null);
 
   /** Runs an action, reports the result and applies the change on success. */
   const run = useCallback(<R,>(
@@ -57,8 +59,16 @@ export function useOrderedList<T extends { id: string }>(initial: T[], reorder: 
   const replace = useCallback((updated: T) => {
     setItems((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
   }, []);
-  const append = useCallback((created: T) => setItems((current) => [...current, created]), []);
+  /** Adds a new line or replaces an old one, and marks it. */
+  const put = useCallback((saved: T) => {
+    setItems((current) =>
+      current.some(({ id }) => id === saved.id)
+        ? current.map((item) => (item.id === saved.id ? { ...item, ...saved } : item))
+        : [...current, saved],
+    );
+    setSavedId(saved.id);
+  }, []);
   const remove = useCallback((id: string) => setItems((current) => current.filter((item) => item.id !== id)), []);
 
-  return { items, status, setStatus, busy, run, move, replace, append, remove };
+  return { items, status, setStatus, busy, run, move, replace, put, remove, savedId };
 }

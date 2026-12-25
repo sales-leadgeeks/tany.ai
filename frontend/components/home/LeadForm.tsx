@@ -70,7 +70,7 @@ export function LeadForm() {
   };
 
   return (
-    <form ref={formRef} method="post" onSubmit={handleSubmit} noValidate className="space-y-4">
+    <form ref={formRef} method="post" onSubmit={handleSubmit} noValidate className="relative space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("site.contact.name")} required error={errors.name}>
           <Input name="name" autoComplete="name" required maxLength={120} />

@@ -17,7 +17,6 @@ export default async function ForbiddenPage() {
   const { t } = await getI18n();
   return (
     <StandalonePage
-      code="403"
       title={t("common.forbidden.title")}
       description={t("common.forbidden.description")}
       actions={

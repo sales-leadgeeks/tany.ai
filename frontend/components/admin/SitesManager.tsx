@@ -13,9 +13,8 @@ import type { Site } from "@/lib/types/admin";
 import { newSiteSchema, siteSchema, type NewSiteFormValues, type SiteFormValues } from "@/lib/validators";
 
 import { StringListInput } from "./StringListInput";
-import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
+import { Section } from "./ui/section";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
 import { PasswordInput } from "./ui/password-input";
@@ -67,7 +66,7 @@ export function SitesManager({ sites, createSite, updateSite, deleteSite }: Site
           {t("admin.sites.add")}
         </Button>
       )}
-      <ul className="space-y-4">
+      <ul>
         {sites.map((site) => (
           <li key={site.id}>
             {typeof editing === "object" && editing?.id === site.id ? (
@@ -80,44 +79,38 @@ export function SitesManager({ sites, createSite, updateSite, deleteSite }: Site
                 }
               />
             ) : (
-              <Card>
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="min-w-0 space-y-1">
-                    <h2 className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
-                      {site.name} {site.isDefault ? <Badge>{t("admin.sites.first")}</Badge> : null}
-                    </h2>
-                    <p className="break-words text-sm text-foreground">
-                      {site.domains.length ? site.domains.join(", ") : t("admin.sites.noDomain")}
-                    </p>
-                    <p className="break-words text-xs text-muted-foreground">
-                      {t("admin.sites.admins", { emails: site.admins.join(", ") })} ·{" "}
-                      {t("admin.sites.since", { date: format.date(site.createdAt) })}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-t border-rule py-5">
+                <div className="min-w-0 space-y-0.5">
+                  <h2 className="font-semibold break-words">{site.name}</h2>
+                  <p className="break-words">{site.domains.length ? site.domains.join(", ") : t("admin.sites.noDomain")}</p>
+                  <p className="text-small break-words text-ink-2">
+                    {site.isDefault ? `${t("admin.sites.first")}. ` : null}
+                    {t("admin.sites.admins", { emails: site.admins.join(", ") })}, {t("admin.sites.since", { date: format.date(site.createdAt) })}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-label={`${t("admin.sites.change")}: ${site.name}`}
+                    onClick={() => setEditing(site)}
+                    disabled={busy || editing !== null}
+                  >
+                    {t("admin.sites.change")}
+                  </Button>
+                  {site.isDefault ? null : (
                     <Button
                       size="sm"
-                      variant="secondary"
-                      aria-label={`${t("admin.sites.change")}: ${site.name}`}
-                      onClick={() => setEditing(site)}
-                      disabled={busy || editing !== null}
+                      variant="danger"
+                      aria-label={`${t("admin.sites.delete")}: ${site.name}`}
+                      onClick={() => remove(site)}
+                      disabled={busy}
                     >
-                      {t("admin.sites.change")}
+                      {t("admin.sites.delete")}
                     </Button>
-                    {site.isDefault ? null : (
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        aria-label={`${t("admin.sites.delete")}: ${site.name}`}
-                        onClick={() => remove(site)}
-                        disabled={busy}
-                      >
-                        {t("admin.sites.delete")}
-                      </Button>
-                    )}
-                  </div>
+                  )}
                 </div>
-              </Card>
+              </div>
             )}
           </li>
         ))}
@@ -152,9 +145,9 @@ function SiteEditor({ site, busy, onSubmit, onCancel }: SiteEditorProps) {
 
   return (
     <Form onSubmit={handleSubmit((values) => onSubmit(values, (problems) => applyFieldErrors(setError, Object.keys(defaultValues), problems)))}>
-      <Card title={site ? t("admin.sites.edit") : t("admin.sites.add")}>
-        <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+      <Section layout="side" title={site ? t("admin.sites.edit") : t("admin.sites.add")} className="mb-10">
+        <div className="max-w-[40rem] space-y-5">
+          <div className="grid gap-5 sm:grid-cols-2">
             <Field label={t("admin.sites.name")} required error={errors.name?.message} hint={site ? undefined : t("admin.sites.nameHint")}>
               <Input autoFocus {...register("name")} />
             </Field>
@@ -175,16 +168,16 @@ function SiteEditor({ site, busy, onSubmit, onCancel }: SiteEditorProps) {
                   />
                 )}
               />
-              <p className="text-xs text-muted-foreground">{t("admin.sites.domainHint")}</p>
+              <p className="text-fine text-ink-2">{t("admin.sites.domainHint")}</p>
               {errors.domains?.message ?? errors.domains?.root?.message ? (
-                <p role="alert" className="text-xs font-medium text-destructive">
+                <p role="alert" className="text-fine font-semibold text-danger">
                   {errors.domains?.message ?? errors.domains?.root?.message}
                 </p>
               ) : null}
             </div>
           </div>
           {site ? null : (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-5 sm:grid-cols-2">
               <Field label={t("admin.sites.adminEmail")} required error={errors.adminEmail?.message}>
                 <Input type="email" autoComplete="off" {...register("adminEmail")} />
               </Field>
@@ -197,12 +190,12 @@ function SiteEditor({ site, busy, onSubmit, onCancel }: SiteEditorProps) {
             <Button type="submit" disabled={busy}>
               {site ? t("admin.sites.save") : t("admin.sites.create")}
             </Button>
-            <Button variant="ghost" onClick={onCancel} disabled={busy}>
+            <Button variant="quiet" onClick={onCancel} disabled={busy}>
               {t("admin.sites.cancel")}
             </Button>
           </div>
         </div>
-      </Card>
+      </Section>
     </Form>
   );
 }

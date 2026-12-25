@@ -39,7 +39,7 @@ export function StringListInput({
 
   return (
     <fieldset className="space-y-2" disabled={disabled}>
-      <legend className="text-sm font-medium text-foreground">{label}</legend>
+      <legend className="text-small font-semibold">{label}</legend>
       {value.map((item, index) => (
         // Items have no identity beyond their position.
         <div key={index} className="space-y-1">
@@ -54,7 +54,7 @@ export function StringListInput({
             />
             <Button
               type="button"
-              variant="ghost"
+              variant="quiet"
               size="sm"
               aria-label={t("content.list.removeItem", { label: itemLabel, n: index + 1 })}
               onClick={() => onChange(value.filter((_, position) => position !== index))}
@@ -63,7 +63,7 @@ export function StringListInput({
             </Button>
           </div>
           {errors?.[index]?.message ? (
-            <p className="text-xs text-destructive" role="alert">
+            <p className="text-fine font-semibold text-danger" role="alert">
               {errors[index]?.message}
             </p>
           ) : null}

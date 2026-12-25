@@ -1,8 +1,7 @@
 "use client";
 
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { SendHorizontal } from "lucide-react";
-
+import { buttonClass } from "@/components/admin/ui/button";
 import { useI18n } from "@/lib/i18n/client";
 import { useHydrated } from "@/lib/use-hydrated";
 
@@ -102,24 +101,24 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setShowShortcuts(false);
           }}
-          className="absolute inset-x-0 bottom-full z-30 mb-2 space-y-2 rounded-2xl border border-border bg-popover p-4 shadow-xl"
+          className="absolute inset-x-0 bottom-full z-30 mb-2 rounded-control border border-ink bg-sheet px-4 pt-3 pb-1 shadow-float transition-[opacity,transform] duration-(--t-state) motion-safe:starting:translate-y-1.5 starting:opacity-0"
         >
-          <p id="chat-shortcuts" className="text-xs font-semibold text-muted-foreground">
+          <p id="chat-shortcuts" className="pb-2 text-fine text-ink-2">
             {t("chat.shortcuts.title")}
           </p>
-          <ul ref={menuRef} aria-labelledby="chat-shortcuts" className="space-y-2">
+          <ul ref={menuRef} aria-labelledby="chat-shortcuts">
             {SHORTCUTS.map((shortcut) => (
-              <li key={shortcut}>
+              <li key={shortcut} className="border-t border-rule">
                 <button
                   type="button"
                   onClick={() => {
                     write(t(`chat.shortcuts.${shortcut}.question`));
                     closeShortcuts();
                   }}
-                  className="flex w-full flex-col gap-0.5 rounded-xl border border-border px-4 py-2.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex w-full items-baseline gap-3 py-2.5 text-left hover:underline hover:underline-offset-4"
                 >
-                  <span className="text-sm font-semibold">{t(`chat.shortcuts.${shortcut}.label`)}</span>
-                  <span className="text-xs text-muted-foreground">{t(`chat.shortcuts.${shortcut}.description`)}</span>
+                  <span className="w-24 shrink-0 text-small font-semibold">{t(`chat.shortcuts.${shortcut}.label`)}</span>
+                  <span className="text-small text-ink-2">{t(`chat.shortcuts.${shortcut}.description`)}</span>
                 </button>
               </li>
             ))}
@@ -132,7 +131,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           event.preventDefault();
           void send();
         }}
-        className="flex w-full items-end gap-2 rounded-3xl border border-input bg-card p-2 pl-4 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40"
+        className="flex w-full items-end gap-2 rounded-control border border-ink bg-ask-field p-1 pl-4 outline-ink focus-within:outline-2"
       >
         <textarea
           ref={textareaRef}
@@ -143,20 +142,16 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           maxLength={MAX_LENGTH}
           enterKeyHint="send"
           disabled={busy}
-          className="max-h-40 min-h-11 flex-1 resize-none self-center bg-transparent py-2.5 text-base leading-6 text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground sm:text-sm"
+          className="max-h-40 min-h-11 min-w-0 flex-1 resize-none self-center bg-transparent py-2.5 text-text leading-6 outline-none [field-sizing:content] placeholder:text-ink-2"
         />
         <button
           type="submit"
           disabled={!hydrated || busy}
-          className="btn-accent inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
+          className={buttonClass({ className: "min-w-20 md:min-h-11" })}
         >
-          <SendHorizontal className="h-4 w-4" aria-hidden="true" />
           {busy ? t("chat.input.answering") : t("chat.input.send")}
         </button>
       </form>
-      <p className="mt-2 hidden px-4 text-xs text-muted-foreground sm:block">
-        {t("chat.input.hint")}
-      </p>
     </div>
   );
 }

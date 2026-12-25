@@ -14,7 +14,7 @@ export function ThemeToggle() {
   const Icon = isDark ? Moon : Sun;
   const label = t(!resolvedTheme ? "common.theme.toggle" : isDark ? "common.theme.toLight" : "common.theme.toDark");
   return (
-    <Button variant="ghost" size="sm" aria-label={label} onClick={() => setTheme(isDark ? "light" : "dark")}>
+    <Button variant="quiet" size="sm" aria-label={label} onClick={() => setTheme(isDark ? "light" : "dark")}>
       <Icon aria-hidden="true" className="h-4 w-4" />
     </Button>
   );

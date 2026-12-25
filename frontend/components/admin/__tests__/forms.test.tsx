@@ -199,7 +199,7 @@ describe("AISettingsForm", () => {
     await user.selectOptions(chatProvider(), "openai");
     await press(user, "Kirim uji coba");
     expect(await screen.findByText("Halo, saya asisten.")).toBeInTheDocument();
-    expect(screen.getByText(/120 token · biaya tidak diketahui/)).toBeInTheDocument();
+    expect(screen.getByText(/120 token, biaya tidak diketahui/)).toBeInTheDocument();
     expect(test).toHaveBeenCalledWith(expect.objectContaining({ chat: expect.objectContaining({ provider: "openai" }) }));
     expect(save).not.toHaveBeenCalled();
   });

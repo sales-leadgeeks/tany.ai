@@ -12,18 +12,18 @@ describe("ChatInput", () => {
     render(<ChatInput onSend={handleSend} />);
 
     const textarea = screen.getByPlaceholderText(
-      /tanyakan layanan, harga/i,
+      /tanya harga/i,
     ) as HTMLTextAreaElement;
     await user.type(textarea, "Apa layanan andalanmu?");
 
-    await user.click(screen.getByRole("button", { name: /kirim/i }));
+    await user.click(screen.getByRole("button", { name: "Tanya" }));
 
     expect(handleSend).toHaveBeenCalledWith("Apa layanan andalanmu?");
     expect(textarea.value).toBe("");
   });
 
   const getTextarea = () =>
-    screen.getByPlaceholderText(/tanyakan layanan, harga/i) as HTMLTextAreaElement;
+    screen.getByPlaceholderText(/tanya harga/i) as HTMLTextAreaElement;
 
   it("tidak fokus pada render awal", () => {
     render(<ChatInput onSend={vi.fn()} />);
@@ -108,10 +108,10 @@ describe("ChatInput", () => {
     const textarea = getTextarea();
     await user.click(textarea);
     await user.keyboard("/");
-    expect(screen.getByText("Perintah cepat")).toBeTruthy();
+    expect(screen.getByText("Pertanyaan siap pakai")).toBeTruthy();
     expect(textarea.value).toBe("");
     await user.keyboard("{Escape}");
-    expect(screen.queryByText("Perintah cepat")).toBeNull();
+    expect(screen.queryByText("Pertanyaan siap pakai")).toBeNull();
     expect(document.activeElement).toBe(textarea);
   });
 
@@ -126,7 +126,7 @@ describe("ChatInput", () => {
 
     await user.clear(textarea);
     await user.keyboard("/b");
-    expect(screen.queryByText("Perintah cepat")).toBeNull();
+    expect(screen.queryByText("Pertanyaan siap pakai")).toBeNull();
     expect(textarea.value).toBe("b");
   });
 });

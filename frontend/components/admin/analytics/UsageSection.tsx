@@ -7,9 +7,8 @@ import type { I18n } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
 import type { AIUsageSummary, AIUsageTotals } from "@/lib/types/admin";
 
-import { ButtonLink } from "../ui/button";
-import { Card } from "../ui/card";
-import { CELL, ChartCard, HEAD, Metric, NO_DATA, TableFrame, TimeSeriesChart } from "./parts";
+import { Section } from "../ui/section";
+import { CELL, ChartFrame, Figure, HEAD, More, NO_DATA, Numbers, ROW, TableFrame, TimeSeriesChart } from "./parts";
 import { buildCostSeries, type CostPoint } from "./utils";
 
 function formatCost({ t, format }: I18n, { costUsd, unpriced, calls }: AIUsageTotals): string {
@@ -31,63 +30,55 @@ export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionPr
   const output = totals.completionTokens + totals.thoughtTokens;
 
   return (
-    <section aria-labelledby="ai-usage" className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="ai-usage" className="text-lg font-semibold text-foreground">
-            {t("insights.usage.title")}
-          </h2>
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            {t("insights.usage.description")}
-          </p>
+    <Section
+      title={t("insights.usage.title")}
+      description={t("insights.usage.description")}
+      actions={canChangeModel ? <More href="/admin/ai">{t("insights.usage.change")}</More> : null}
+    >
+      <div className="space-y-10">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-6 xl:grid-cols-4">
+          <Figure
+            label={t("insights.usage.cost")}
+            value={formatCost(i18n, totals)}
+            detail={totals.unpriced > 0 ? t("insights.usage.unpriced", { count: totals.unpriced }) : undefined}
+          />
+          <Figure
+            label={t("insights.usage.calls")}
+            value={format.number(totals.calls)}
+            detail={totals.calls > 0 ? t("insights.usage.failedShare", { count: format.number(totals.failed), share: format.percent(totals.failed / totals.calls) }) : undefined}
+          />
+          <Figure
+            label={t("insights.usage.input")}
+            value={format.number(input)}
+            detail={input > 0 ? t("insights.usage.cached", { share: format.percent(totals.cachedTokens / input) }) : undefined}
+          />
+          <Figure
+            label={t("insights.usage.output")}
+            value={format.number(output)}
+            detail={output > 0 ? t("insights.usage.reasoning", { share: format.percent(totals.thoughtTokens / output) }) : undefined}
+          />
+        </dl>
+
+        <div>
+          <ChartFrame title={t("insights.usage.perDay")} empty={charged.length === 0}>
+            <TimeSeriesChart
+              data={points}
+              series={charged.map((provider) => ({
+                dataKey: `costs.${provider}`,
+                name: providerLabel(t, provider),
+                color: providerColor(provider),
+              }))}
+              kind="bar"
+              formatValue={format.usd}
+            />
+          </ChartFrame>
+          <DailyCosts points={points} providers={providers} />
         </div>
-        {canChangeModel ? (
-          <ButtonLink href="/admin/ai" variant="secondary" size="sm">
-            {t("insights.usage.change")}
-          </ButtonLink>
-        ) : null}
-      </div>
 
-      <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric
-          label={t("insights.usage.cost")}
-          value={formatCost(i18n, totals)}
-          detail={totals.unpriced > 0 ? t("insights.usage.unpriced", { count: totals.unpriced }) : undefined}
-        />
-        <Metric
-          label={t("insights.usage.calls")}
-          value={format.number(totals.calls)}
-          detail={totals.calls > 0 ? t("insights.usage.failedShare", { count: format.number(totals.failed), share: format.percent(totals.failed / totals.calls) }) : undefined}
-        />
-        <Metric
-          label={t("insights.usage.input")}
-          value={format.number(input)}
-          detail={input > 0 ? t("insights.usage.cached", { share: format.percent(totals.cachedTokens / input) }) : undefined}
-        />
-        <Metric
-          label={t("insights.usage.output")}
-          value={format.number(output)}
-          detail={output > 0 ? t("insights.usage.reasoning", { share: format.percent(totals.thoughtTokens / output) }) : undefined}
-        />
-      </dl>
-
-      <ChartCard title={t("insights.usage.perDay")} empty={charged.length === 0}>
-        <TimeSeriesChart
-          data={points}
-          series={charged.map((provider) => ({
-            dataKey: `costs.${provider}`,
-            name: providerLabel(t, provider),
-            color: providerColor(provider),
-          }))}
-          kind="bar"
-          formatValue={format.usd}
-        />
-      </ChartCard>
-      <DailyCosts points={points} providers={providers} />
-
-      <Card title={t("insights.usage.perModel")}>
+        <div className="space-y-3">
+          <h3 className="font-semibold">{t("insights.usage.perModel")}</h3>
         {models.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("insights.usage.none")}</p>
+          <p className="text-ink-2">{t("insights.usage.none")}</p>
         ) : (
           <TableFrame label={t("insights.usage.perModelTable")}>
             <thead>
@@ -99,12 +90,12 @@ export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionPr
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody>
               {models.map((row) => (
-                <tr key={`${row.provider}/${row.model}/${row.task}`}>
-                  <th scope="row" className={`${CELL} text-left font-medium`}>
+                <tr className={ROW} key={`${row.provider}/${row.model}/${row.task}`}>
+                  <th scope="row" className={`${CELL} text-left font-semibold`}>
                     {row.model}
-                    <span className="block text-xs font-normal text-muted-foreground">{providerLabel(t, row.provider)}</span>
+                    <span className="block text-fine font-normal text-ink-2">{providerLabel(t, row.provider)}</span>
                   </th>
                   <td className={CELL}>{t(`insights.usage.tasks.${row.task}`)}</td>
                   <td className={CELL}>{format.number(row.calls)}</td>
@@ -117,8 +108,9 @@ export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionPr
             </tbody>
           </TableFrame>
         )}
-      </Card>
-    </section>
+        </div>
+      </div>
+    </Section>
   );
 }
 
@@ -127,9 +119,7 @@ function DailyCosts({ points, providers }: { points: CostPoint[]; providers: str
   const { t, format } = useI18n();
   if (providers.length === 0) return null;
   return (
-    <details className="rounded-2xl border border-border bg-card px-4 py-3 shadow-sm sm:px-6">
-      <summary className="cursor-pointer text-sm font-semibold text-foreground">{t("insights.usage.showDaily")}</summary>
-      <div className="mt-3">
+    <Numbers summary={t("insights.usage.showDaily")}>
         <TableFrame label={t("insights.usage.daily")}>
           <thead>
             <tr>
@@ -140,9 +130,9 @@ function DailyCosts({ points, providers }: { points: CostPoint[]; providers: str
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody>
             {points.map((point) => (
-              <tr key={point.date}>
+              <tr key={point.date} className={ROW}>
                 <th scope="row" className={`${CELL} text-left font-normal`}>
                   {format.day(point.date)}
                 </th>
@@ -157,7 +147,6 @@ function DailyCosts({ points, providers }: { points: CostPoint[]; providers: str
             ))}
           </tbody>
         </TableFrame>
-      </div>
-    </details>
+    </Numbers>
   );
 }

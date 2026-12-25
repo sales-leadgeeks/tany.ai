@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { notFound } from "next/navigation";
 import { ImageResponse } from "next/og";
 
@@ -10,6 +13,12 @@ import { MESSAGES } from "@/messages";
 // The profile can change at any time and the API is not reachable during a build.
 export const dynamic = "force-dynamic";
 
+/** The two voices of the site. ImageResponse cannot read variable fonts or WOFF2. */
+const FONTS = Promise.all([
+  readFile(join(process.cwd(), "assets/fonts/special-gothic-question.ttf")),
+  readFile(join(process.cwd(), "assets/fonts/special-gothic-answer.ttf")),
+]);
+
 /** The image that chats and social networks show for a link to the site. */
 export async function GET(_request: Request, { params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -19,6 +28,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ loc
     (base) => base.profile,
     () => ({}),
   );
+  const [question, answer] = await FONTS;
+  const name = (profile.name || "tany.ai").slice(0, 60);
+  // Up to three lines of a long name fit above the rule.
+  const nameSize = name.length > 36 ? 96 : name.length > 18 ? 128 : 168;
   return new ImageResponse(
     (
       <div
@@ -27,21 +40,29 @@ export async function GET(_request: Request, { params }: { params: Promise<{ loc
           height: "100%",
           display: "flex",
           flexDirection: "column",
-          justifyContent: "center",
-          gap: 28,
-          padding: 88,
-          color: "#f1f5f9",
-          backgroundColor: "#0d101c",
-          backgroundImage: "radial-gradient(circle at 85% 10%, #3b3a8f, transparent 55%)",
+          justifyContent: "space-between",
+          padding: "64px 72px",
+          color: "#191a1e",
+          backgroundColor: "#f2bfc8",
+          fontFamily: "answer",
         }}
       >
-        <div style={{ fontSize: 84, fontWeight: 700, lineHeight: 1.1 }}>{(profile.name || "tany.ai").slice(0, 60)}</div>
-        {profile.title ? (
-          <div style={{ fontSize: 40, color: "#a5b4fc" }}>{profile.title.slice(0, 90)}</div>
-        ) : null}
-        <div style={{ fontSize: 32, color: "#94a3b8" }}>{t("site.card.tagline")}</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+          <div style={{ fontFamily: "question", fontSize: nameSize, lineHeight: 0.92 }}>{name}</div>
+          {profile.title ? <div style={{ fontSize: 44, lineHeight: 1.25 }}>{profile.title.slice(0, 90)}</div> : null}
+        </div>
+        <div style={{ borderTop: "2px solid #8f5561", paddingTop: 24, fontFamily: "question", fontSize: 52, lineHeight: 1.1 }}>
+          {t("site.card.tagline")}
+        </div>
       </div>
     ),
-    { ...CARD_SIZE, headers: { "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400" } },
+    {
+      ...CARD_SIZE,
+      fonts: [
+        { name: "question", data: question },
+        { name: "answer", data: answer },
+      ],
+      headers: { "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400" },
+    },
   );
 }

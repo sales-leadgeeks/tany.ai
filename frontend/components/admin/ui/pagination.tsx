@@ -1,7 +1,5 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
-
 import { useI18n } from "@/lib/i18n/client";
 
 import { Button } from "./button";
@@ -24,20 +22,20 @@ export function Pagination({ page, limit, total, onPageChange, disabled = false,
   const last = Math.min(page * limit, total);
 
   return (
-    <nav aria-label={t("admin.pages.label", { items: itemLabel })} className="flex flex-wrap items-center justify-between gap-3 text-sm">
-      <p className="text-muted-foreground" aria-live="polite">
+    <nav aria-label={t("admin.pages.label", { items: itemLabel })} className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4 text-small">
+      <p className="text-ink-2" aria-live="polite">
         {t("admin.pages.range", { first: format.number(first), last: format.number(last), total: format.number(total), items: itemLabel })}
       </p>
       {pages > 1 ? (
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="sm" disabled={disabled || page <= 1} onClick={() => onPageChange(page - 1)}>
-            <ChevronLeft aria-hidden="true" className="h-4 w-4" /> {t("admin.pages.previous")}
+            {t("admin.pages.previous")}
           </Button>
-          <span className="text-muted-foreground">
+          <span className="text-ink-2">
             {page} / {pages}
           </span>
           <Button variant="secondary" size="sm" disabled={disabled || page >= pages} onClick={() => onPageChange(page + 1)}>
-            {t("admin.pages.next")} <ChevronRight aria-hidden="true" className="h-4 w-4" />
+            {t("admin.pages.next")}
           </Button>
         </div>
       ) : null}

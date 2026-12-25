@@ -17,11 +17,11 @@ import { Form } from "@/components/ui/Form";
 import { SaveBar } from "./SaveBar";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
+import { Section } from "./ui/section";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
 import { Select } from "./ui/select";
-import { StatusMessage, STATUS_TONES, type Status } from "./ui/status-message";
+import { Notice, StatusMessage, type Status } from "./ui/status-message";
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
 import { useUnsavedChanges } from "./useUnsavedChanges";
@@ -114,8 +114,9 @@ export function AISettingsForm({ overview: initial, save, resetToDefaults, test 
   return (
     <Form onSubmit={handleSubmit(submit)}>
       <StatusMessage status={status} className="mb-4" />
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Card
+      <div className="space-y-12">
+        <Section
+          layout="side"
           title={t("insights.ai.chatTitle")}
           description={
             overview.updatedAt
@@ -130,35 +131,32 @@ export function AISettingsForm({ overview: initial, save, resetToDefaults, test 
             ) : null
           }
         >
-          <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t("insights.ai.provider")} required error={errors.chat?.provider?.message}>
-                <ProviderSelect
-                  providers={providers.filter((provider) => provider.chatModel)}
-                  {...register("chat.provider", { onChange: (event) => chooseChatProvider(event.target.value) })}
-                />
-              </Field>
-              <Field label={t("insights.ai.model")} required error={errors.chat?.model?.message}>
-                <Input spellCheck={false} autoComplete="off" {...register("chat.model")} />
-              </Field>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label={t("insights.ai.maxTokens")}
-                required
-                hint={t("insights.ai.maxTokensHint")}
-                error={errors.chat?.maxTokens?.message}
-              >
-                <Input type="number" inputMode="numeric" step={1} min={AI_MAX_TOKENS.min} max={AI_MAX_TOKENS.max} {...register("chat.maxTokens")} />
-              </Field>
-              <Field label={t("insights.ai.temperature.label")} hint={t(temperatureHint(chatProvider))} error={errors.chat?.temperature?.message}>
-                <Input type="number" inputMode="decimal" step={0.1} min={0} max={2} placeholder={t("insights.ai.effort.default")} {...register("chat.temperature")} />
-              </Field>
-            </div>
+          <div className="grid max-w-[40rem] gap-5 sm:grid-cols-2">
+            <Field label={t("insights.ai.provider")} required error={errors.chat?.provider?.message}>
+              <ProviderSelect
+                providers={providers.filter((provider) => provider.chatModel)}
+                {...register("chat.provider", { onChange: (event) => chooseChatProvider(event.target.value) })}
+              />
+            </Field>
+            <Field label={t("insights.ai.model")} required error={errors.chat?.model?.message}>
+              <Input spellCheck={false} autoComplete="off" {...register("chat.model")} />
+            </Field>
+            <Field
+              label={t("insights.ai.maxTokens")}
+              required
+              hint={t("insights.ai.maxTokensHint")}
+              error={errors.chat?.maxTokens?.message}
+            >
+              <Input type="number" inputMode="numeric" step={1} min={AI_MAX_TOKENS.min} max={AI_MAX_TOKENS.max} {...register("chat.maxTokens")} />
+            </Field>
+            <Field label={t("insights.ai.temperature.label")} hint={t(temperatureHint(chatProvider))} error={errors.chat?.temperature?.message}>
+              <Input type="number" inputMode="decimal" step={0.1} min={0} max={2} placeholder={t("insights.ai.effort.default")} {...register("chat.temperature")} />
+            </Field>
             <Field
               label={t("insights.ai.effort.label")}
               hint={t("insights.ai.effort.hint")}
               error={errors.chat?.effort?.message}
+              className="sm:col-span-2"
             >
               <Select {...register("chat.effort")}>
                 {Object.entries(EFFORT_LABELS).map(([value, label]) => (
@@ -168,88 +166,84 @@ export function AISettingsForm({ overview: initial, save, resetToDefaults, test 
                 ))}
               </Select>
             </Field>
-
-            <fieldset className="space-y-3 border-t border-border pt-4">
-              <legend className="float-left mb-1 w-full text-sm font-medium text-foreground">{t("insights.ai.backups")}</legend>
-              {backups.length === 0 ? (
-                <p className="clear-both text-sm text-muted-foreground">
-                  {t("insights.ai.noBackups")}
-                </p>
-              ) : (
-                <Controller
-                  name="chat.fallbacks"
-                  control={control}
-                  render={({ field }) => (
-                    <div className="clear-both space-y-3">
-                      {backups.map((provider) => (
-                        <Field key={provider.name} label={`${providerLabel(t, provider.name)} (${provider.chatModel})`} inline className="[&>div]:justify-between">
-                          <Switch
-                            checked={field.value.includes(provider.name)}
-                            onChange={(event) =>
-                              field.onChange(
-                                // Keeps the order in which the server asks them.
-                                backups
-                                  .map(({ name }) => name)
-                                  .filter((name) => (name === provider.name ? event.target.checked : field.value.includes(name))),
-                              )
-                            }
-                          />
-                        </Field>
-                      ))}
-                      <p className="text-xs text-muted-foreground">
-                        {t("insights.ai.backupsPrivacy")}
-                      </p>
-                    </div>
-                  )}
-                />
-              )}
-              {errors.chat?.fallbacks ? (
-                <p role="alert" className="text-xs font-medium text-destructive">
-                  {errors.chat.fallbacks.message}
-                </p>
-              ) : null}
-            </fieldset>
           </div>
-        </Card>
+        </Section>
 
-        <div className="space-y-6">
-          <TestCard run={runTest} />
-          <Card
-            title={t("insights.ai.embeddingTitle")}
-            description={
-              overview.personalization
-                ? t("insights.ai.embeddingDescription")
-                : t("insights.ai.embeddingUnused")
-            }
-          >
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t("insights.ai.embeddingProvider")} required error={errors.embeddings?.provider?.message}>
-                <ProviderSelect
-                  providers={providers.filter((provider) => provider.embeddingModel)}
-                  {...register("embeddings.provider", {
-                    onChange: (event) =>
-                      setValue("embeddings.model", defaultModel(event.target.value, "embeddingModel"), { shouldDirty: true, shouldValidate: true }),
-                  })}
-                />
-              </Field>
-              <Field label={t("insights.ai.embeddingModel")} required error={errors.embeddings?.model?.message}>
-                <Input spellCheck={false} autoComplete="off" {...register("embeddings.model")} />
-              </Field>
-            </div>
-            {embeddingChanged ? (
-              <p className="mt-3 text-sm text-muted-foreground" role="note">
-                {rich(t("insights.ai.embeddingChanged"), {
-                  link: (content) => (
-                    <Link href="/admin/personalization" className="font-medium text-primary underline underline-offset-4">
-                      {content}
-                    </Link>
-                  ),
+        <TestSection run={runTest} />
+
+        <Section
+          layout="side"
+          title={t("insights.ai.backups")}
+          description={backups.length === 0 ? t("insights.ai.noBackups") : t("insights.ai.backupsPrivacy")}
+        >
+          <Controller
+            name="chat.fallbacks"
+            control={control}
+            render={({ field }) => (
+              <div className="max-w-[40rem]">
+                {backups.map((provider) => (
+                  <Field
+                    key={provider.name}
+                    label={`${providerLabel(t, provider.name)} (${provider.chatModel})`}
+                    inline
+                    className="border-b border-rule py-3 first:pt-0 [&>div]:justify-between"
+                  >
+                    <Switch
+                      checked={field.value.includes(provider.name)}
+                      onChange={(event) =>
+                        field.onChange(
+                          // Keeps the order in which the server asks them.
+                          backups
+                            .map(({ name }) => name)
+                            .filter((name) => (name === provider.name ? event.target.checked : field.value.includes(name))),
+                        )
+                      }
+                    />
+                  </Field>
+                ))}
+              </div>
+            )}
+          />
+          {errors.chat?.fallbacks ? (
+            <p role="alert" className="text-fine font-semibold text-danger">
+              {errors.chat.fallbacks.message}
+            </p>
+          ) : null}
+        </Section>
+
+        <Section
+          layout="side"
+          title={t("insights.ai.embeddingTitle")}
+          description={overview.personalization ? t("insights.ai.embeddingDescription") : t("insights.ai.embeddingUnused")}
+        >
+          <div className="grid max-w-[40rem] gap-5 sm:grid-cols-2">
+            <Field label={t("insights.ai.embeddingProvider")} required error={errors.embeddings?.provider?.message}>
+              <ProviderSelect
+                providers={providers.filter((provider) => provider.embeddingModel)}
+                {...register("embeddings.provider", {
+                  onChange: (event) =>
+                    setValue("embeddings.model", defaultModel(event.target.value, "embeddingModel"), { shouldDirty: true, shouldValidate: true }),
                 })}
-              </p>
-            ) : null}
-          </Card>
-          <ProviderStatus providers={providers} />
-        </div>
+              />
+            </Field>
+            <Field label={t("insights.ai.embeddingModel")} required error={errors.embeddings?.model?.message}>
+              <Input spellCheck={false} autoComplete="off" {...register("embeddings.model")} />
+            </Field>
+          </div>
+          {embeddingChanged ? (
+            <p className="mt-4 max-w-[40rem] text-small" role="note">
+              {rich(t("insights.ai.embeddingChanged"), {
+                link: (content) => (
+                  <Link href="/admin/personalization" className="font-semibold underline underline-offset-4">
+                    {content}
+                  </Link>
+                ),
+              })}
+            </p>
+          ) : null}
+        </Section>
+
+        <ProviderStatus providers={providers} />
       </div>
       <SaveBar dirty={isDirty} saving={saving} onDiscard={() => reset()} discardNeedsChanges />
     </Form>
@@ -274,7 +268,8 @@ function ProviderSelect({
   );
 }
 
-function TestCard({ run }: { run: (prompt: string) => Promise<ActionResult<AITestResult> | null> }) {
+/** Asks the chosen model something, before the visitors do. */
+function TestSection({ run }: { run: (prompt: string) => Promise<ActionResult<AITestResult> | null> }) {
   const { t } = useI18n();
   const [prompt, setPrompt] = useState(t("insights.ai.testExample"));
   const [result, setResult] = useState<ActionResult<AITestResult> | null>(null);
@@ -292,38 +287,38 @@ function TestCard({ run }: { run: (prompt: string) => Promise<ActionResult<AITes
   };
 
   return (
-    <Card title={t("insights.ai.testTitle")} description={t("insights.ai.testDescription")}>
-      <div className="space-y-4">
+    <Section layout="side" title={t("insights.ai.testTitle")} description={t("insights.ai.testDescription")}>
+      <div className="max-w-[40rem] space-y-4">
         <Field label={t("insights.ai.testPrompt")}>
           <Textarea rows={2} maxLength={2000} value={prompt} onChange={(event) => setPrompt(event.target.value)} />
         </Field>
         <Button variant="secondary" onClick={start} disabled={testing || prompt.trim() === ""}>
           {testing ? t("insights.ai.testWaiting") : t("insights.ai.testSend")}
         </Button>
-        <div role="status" aria-live="polite" className="text-sm">
-          {result && !result.success ? <p className={`rounded-md border px-3 py-2 ${STATUS_TONES.error}`}>{result.error}</p> : null}
+        <div role="status" aria-live="polite">
+          {result && !result.success ? <Notice tone="error">{result.error}</Notice> : null}
           {result?.success ? <TestAnswer result={result.data} /> : null}
         </div>
       </div>
-    </Card>
+    </Section>
   );
 }
 
 function TestAnswer({ result }: { result: AITestResult }) {
   const { t, format } = useI18n();
   const facts = [
-    `${providerLabel(t, result.provider)} · ${result.model}`,
+    `${providerLabel(t, result.provider)} ${result.model}`,
     format.duration(result.latencyMs),
     t("insights.ai.tokens", { count: format.number(result.promptTokens + result.completionTokens + result.thoughtTokens) }),
     result.costUsd === null ? t("insights.ai.costUnknown") : t("insights.ai.costAbout", { cost: format.usd(result.costUsd) }),
   ];
   return (
-    <div className="space-y-2 rounded-xl border border-border bg-muted p-4 text-sm text-foreground">
+    <div className="space-y-2 bg-shade p-4">
       <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words" tabIndex={0} role="region" aria-label={t("insights.ai.testAnswer")}>
         {result.answer}
       </p>
-      {result.finishReason === "length" ? <p className="font-medium">{t("insights.ai.testCut")}</p> : null}
-      <p className="text-xs text-muted-foreground">{facts.join(" · ")}</p>
+      {result.finishReason === "length" ? <p className="font-semibold">{t("insights.ai.testCut")}</p> : null}
+      <p className="text-fine text-ink-2">{facts.join(", ")}</p>
     </div>
   );
 }
@@ -331,20 +326,20 @@ function TestAnswer({ result }: { result: AITestResult }) {
 function ProviderStatus({ providers }: { providers: AIProviderInfo[] }) {
   const { t } = useI18n();
   return (
-    <Card title={t("insights.ai.keysTitle")} description={t("insights.ai.keysDescription")}>
-      <ul className="divide-y divide-border">
+    <Section layout="side" title={t("insights.ai.keysTitle")} description={t("insights.ai.keysDescription")}>
+      <ul className="max-w-[40rem]">
         {providers
           .filter((provider) => provider.setting)
           .map((provider) => (
-            <li key={provider.name} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm first:pt-0 last:pb-0">
+            <li key={provider.name} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-rule py-3 first:pt-0">
               <div>
-                <p className="font-medium text-foreground">{providerLabel(t, provider.name)}</p>
-                <p className="break-all font-mono text-xs text-muted-foreground">{provider.setting}</p>
+                <p className="font-semibold">{providerLabel(t, provider.name)}</p>
+                <p className="font-mono text-fine break-all text-ink-2">{provider.setting}</p>
               </div>
               <Badge tone={provider.configured ? "success" : "info"}>{provider.configured ? t("insights.ai.configured") : t("insights.ai.missing")}</Badge>
             </li>
           ))}
       </ul>
-    </Card>
+    </Section>
   );
 }

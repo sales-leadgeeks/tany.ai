@@ -1,5 +1,4 @@
 {
-  "panel": "Panel Admin",
   "title": "{page} · Admin tany.ai",
   "signedInAs": "Masuk sebagai",
   "publicSite": "Lihat situs publik",
@@ -8,12 +7,17 @@
     "label": "Menu admin",
     "open": "Buka navigasi",
     "close": "Tutup navigasi",
-    "drawer": "Navigasi admin"
+    "drawer": "Navigasi admin",
+    "groups": {
+      "visitors": "Dari pengunjung",
+      "answers": "Bahan jawaban",
+      "assistant": "Asisten"
+    }
   },
   "nav": {
     "dashboard": {
       "label": "Dasbor",
-      "description": "Ringkasan data yang dipakai asisten AI Anda."
+      "description": "Yang baru ditanyakan pengunjung, dan bahan jawaban asisten AI."
     },
     "profile": {
       "label": "Profil",
@@ -108,26 +112,13 @@
     "delete": "Hapus {name}"
   },
   "dashboard": {
-    "activeServices": "Layanan aktif",
     "countOf": "{count} dari {total}",
-    "editProfile": "Edit profil",
     "fillProfile": "Isi profil",
     "noProfile": "Profil belum diisi. Situs dan asisten AI membutuhkannya.",
-    "name": "Nama",
-    "jobTitle": "Jabatan",
-    "email": "Email",
-    "location": "Lokasi",
-    "updated": "Diperbarui",
-    "latestLeads": "Lead terbaru",
-    "allLeads": "Semua lead",
     "noLeads": "Belum ada lead.",
-    "topServices": "Layanan teratas",
-    "manageServices": "Kelola layanan",
     "noServices": "Belum ada layanan aktif.",
-    "topProjects": "Proyek teratas",
-    "manageProjects": "Kelola proyek",
     "noProjects": "Belum ada proyek.",
-    "noCategory": "Tanpa kategori"
+    "material": "Yang dipakai asisten untuk menjawab"
   },
   "leads": {
     "items": "lead",

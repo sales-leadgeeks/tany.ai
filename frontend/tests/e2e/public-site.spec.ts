@@ -4,7 +4,7 @@ import { expect, login, test } from "./fixtures";
 
 test("a contact request reaches the admin and can be exported", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("banner").getByRole("link", { name: "Hubungi" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Kontak" }).click();
   const form = page.locator("#contact form");
   await form.getByRole("button", { name: "Kirim pesan" }).click();
   await expect(form.getByText("Wajib diisi")).toBeVisible();
@@ -68,11 +68,28 @@ test.describe("without JavaScript", () => {
 test.describe("with reduced motion", () => {
   test.use({ contextOptions: { reducedMotion: "reduce" } });
 
-  test("nothing waits for scrolling to appear", async ({ page }) => {
+  test("nothing waits for scrolling to appear, and a question does not travel", async ({ page }) => {
     await page.goto("/");
-    const opacities = await page.locator(".reveal").evaluateAll((elements) => elements.map((el) => getComputedStyle(el).opacity));
-    expect(opacities.length).toBeGreaterThan(3);
+    const opacities = await page.locator(":is(h1, h2, h3, main li)").evaluateAll((elements) => elements.map((el) => getComputedStyle(el).opacity));
+    expect(opacities.length).toBeGreaterThan(8);
     expect(new Set(opacities)).toEqual(new Set(["1"]));
+
+    // Every movement goes through one of these, so none may start.
+    await page.evaluate(() => {
+      const moved: string[] = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        moved.push(this.textContent ?? "");
+        return animate.apply(this, args);
+      };
+      document.addEventListener("transitionstart", (event) => {
+        if (/transform|translate|background-size/.test(event.propertyName) && event.elapsedTime >= 0) moved.push(event.propertyName);
+      });
+      Object.assign(window, { moved });
+    });
+    await page.getByRole("button", { name: "Berapa harga layanannya?" }).click();
+    await expect(page.locator("#services [data-marked]").first()).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { moved: string[] }).moved)).toEqual([]);
   });
 });
 

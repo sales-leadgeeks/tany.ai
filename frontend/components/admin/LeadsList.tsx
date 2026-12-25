@@ -5,11 +5,11 @@ import { Trash2 } from "lucide-react";
 
 import type { ActionResult } from "@/lib/action-result";
 import { useI18n } from "@/lib/i18n/client";
+import { useListMotion } from "@/lib/use-list-motion";
 import type { Lead, PaginatedResponse } from "@/lib/types/admin";
 
 import { ListToolbar } from "./ListToolbar";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
 import { EmptyState } from "./ui/empty-state";
 import { Pagination } from "./ui/pagination";
 import { StatusMessage, type Status } from "./ui/status-message";
@@ -26,6 +26,7 @@ export function LeadsList({ leads, deleteLead }: LeadsListProps) {
   const [status, setStatus] = useState<Status>(null);
   const [deleting, startTransition] = useTransition();
   const query = params.get("q");
+  const { listRef } = useListMotion<HTMLUListElement>(leads.items.map(({ id }) => id));
 
   const handleDelete = (lead: Lead) => {
     if (!window.confirm(t("admin.leads.confirmDelete", { name: lead.name || lead.email || t("admin.leads.thisSender") }))) return;
@@ -48,38 +49,39 @@ export function LeadsList({ leads, deleteLead }: LeadsListProps) {
           {query ? null : t("admin.leads.emptyHint")}
         </EmptyState>
       ) : (
-        <ul className="space-y-4">
+        <ul ref={listRef} className="relative">
           {leads.items.map((lead) => (
-            <li key={lead.id}>
-              <Card>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="break-words font-semibold text-foreground">{lead.name || t("admin.leads.noName")}</h2>
-                    <p className="text-sm text-muted-foreground">
-                      {lead.email ? (
-                        <a href={`mailto:${lead.email}`} className="break-all text-link underline underline-offset-2">
-                          {lead.email}
-                        </a>
-                      ) : (
-                        t("admin.leads.noEmail")
-                      )}
-                      {" · "}
-                      <time dateTime={lead.createdAt}>{format.dateTime(lead.createdAt)}</time>
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="shrink-0 text-destructive"
-                    aria-label={t("admin.leads.delete", { name: lead.name || lead.email || t("admin.leads.thisSender") })}
-                    disabled={deleting}
-                    onClick={() => handleDelete(lead)}
-                  >
-                    <Trash2 aria-hidden="true" className="h-4 w-4" />
-                  </Button>
-                </div>
-                <p className="mt-3 whitespace-pre-wrap break-words text-sm text-foreground">{lead.message}</p>
-              </Card>
+            <li
+              key={lead.id}
+              data-line={lead.id}
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 border-t border-rule py-5 lg:grid-cols-[16rem_minmax(0,1fr)_auto] lg:gap-x-10"
+            >
+              <div className="min-w-0">
+                <h2 className="font-semibold break-words">{lead.name || t("admin.leads.noName")}</h2>
+                <p className="text-small break-all">
+                  {lead.email ? (
+                    <a href={`mailto:${lead.email}`} className="underline decoration-control underline-offset-4 hover:decoration-ink">
+                      {lead.email}
+                    </a>
+                  ) : (
+                    t("admin.leads.noEmail")
+                  )}
+                </p>
+                <time dateTime={lead.createdAt} className="text-fine text-ink-2">
+                  {format.dateTime(lead.createdAt)}
+                </time>
+              </div>
+              <p className="col-span-2 max-w-[62ch] break-words whitespace-pre-wrap lg:col-span-1 lg:col-start-2 lg:row-start-1">{lead.message}</p>
+              <Button
+                variant="quiet"
+                size="sm"
+                className="col-start-2 row-start-1 -mr-2.5 text-ink-2 hover:text-danger lg:col-start-3"
+                aria-label={t("admin.leads.delete", { name: lead.name || lead.email || t("admin.leads.thisSender") })}
+                disabled={deleting}
+                onClick={() => handleDelete(lead)}
+              >
+                <Trash2 aria-hidden="true" className="h-4 w-4" />
+              </Button>
             </li>
           ))}
         </ul>

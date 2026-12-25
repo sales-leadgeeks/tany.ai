@@ -25,6 +25,7 @@ function isAmount(value: number | null | undefined): value is number {
 export function createFormat(locale: Locale, t: Translate) {
   const tag = LANGUAGE_TAGS[locale];
   const numbers = new Intl.NumberFormat(tag, { maximumFractionDigits: 2 });
+  const compact = new Intl.NumberFormat(tag, { notation: "compact", maximumFractionDigits: 1 });
   const relative = new Intl.RelativeTimeFormat(tag, { numeric: "auto" });
   // 24 hours in every language: browsers disagree about the space before AM and PM.
   const clock = { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TIME_ZONE } as const;
@@ -54,6 +55,9 @@ export function createFormat(locale: Locale, t: Translate) {
     time: dateFormatter(dates.time),
     day: dateFormatter(dates.day),
     number,
+
+    /** "20 jt", "20M". For the axis of a scale, where the exact number stands next to it. */
+    compact: (value: number) => compact.format(value),
 
     percent: (fraction: number) => `${decimals(fraction * 100, 0, 1)}%`,
 

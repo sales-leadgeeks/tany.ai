@@ -2,54 +2,78 @@
 
 import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 
 import { useI18n } from "@/lib/i18n/client";
-
-import { Card } from "../ui/card";
 
 export const NO_DATA = "–";
 
 // The chart library is large and only this page needs it.
 export const TimeSeriesChart = dynamic(() => import("./TimeSeriesChart"), {
   ssr: false,
-  loading: () => <div className="h-full animate-pulse rounded-xl bg-muted motion-reduce:animate-none" />,
+  loading: () => <div className="h-full bg-shade" />,
 });
 
-export function Metric({ label, value, detail }: { label: string; value: string; detail?: string }) {
+/** Numbers that belong together, in one line between two rules. */
+export function Figures({ children }: { children: ReactNode }) {
+  return <dl className="grid grid-cols-2 gap-x-6 gap-y-6 border-t border-ink pt-5 xl:grid-cols-4">{children}</dl>;
+}
+
+export function Figure({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="mt-2 text-2xl font-semibold text-foreground">{value}</dd>
-      {detail ? <dd className="mt-1 text-xs text-muted-foreground">{detail}</dd> : null}
+    <div>
+      <dt className="text-small text-ink-2">{label}</dt>
+      <dd className="q-3 mt-1">{value}</dd>
+      {detail ? <dd className="mt-1 text-fine text-ink-2">{detail}</dd> : null}
     </div>
   );
 }
 
-export function ChartCard({ title, empty, actions, children }: { title: string; empty: boolean; actions?: ReactNode; children: ReactNode }) {
+export function ChartFrame({ title, empty, actions, children }: { title: string; empty: boolean; actions?: ReactNode; children: ReactNode }) {
   const { t } = useI18n();
   return (
-    <Card title={title} actions={actions}>
-      <div className="h-52 w-full min-w-0">
-        {empty ? (
-          <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
-            {t("insights.analytics.noData")}
-          </div>
-        ) : (
-          children
-        )}
+    <section className="min-w-0 space-y-3">
+      <div className="flex min-h-8 items-baseline justify-between gap-4">
+        <h3 className="font-semibold">{title}</h3>
+        {actions}
       </div>
-    </Card>
+      {empty ? (
+        <p className="border-t border-rule py-4 text-small text-ink-2">{t("insights.analytics.noData")}</p>
+      ) : (
+        <div className="h-52 w-full min-w-0">{children}</div>
+      )}
+    </section>
   );
 }
 
-export const CELL = "px-3 py-2";
-export const HEAD = `${CELL} text-left font-semibold text-muted-foreground`;
+export const CELL = "py-2.5 pr-6 align-top";
+export const HEAD = "py-2 pr-6 text-left text-fine font-normal text-ink-2";
+export const ROW = "border-t border-rule";
 
 export function TableFrame({ label, children }: { label: string; children: ReactNode }) {
   return (
     // Focusable so keyboard users can scroll it sideways on narrow screens.
-    <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <table className="min-w-full text-sm text-foreground">{children}</table>
+    <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto -outline-offset-2">
+      <table className="min-w-full text-small">{children}</table>
     </div>
+  );
+}
+
+/** The numbers behind a chart, for anyone who cannot read them off it. */
+export function Numbers({ summary, children }: { summary: string; children: ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4 md:min-h-8">{summary}</summary>
+      <div className="mt-3">{children}</div>
+    </details>
+  );
+}
+
+/** The page that has more about a group of numbers. */
+export function More({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4 md:min-h-0">
+      {children}
+    </Link>
   );
 }

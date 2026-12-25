@@ -1,7 +1,9 @@
 import { render, screen, within } from "@/tests/helpers/render";
 import { describe, expect, it } from "vitest";
 
-import { Markdown } from "./Markdown";
+import { createMarker } from "@/lib/marks";
+
+import { Markdown, settleMarkdown } from "./Markdown";
 
 function html(text: string): string {
   return render(<Markdown text={text} />).container.innerHTML;
@@ -70,5 +72,35 @@ describe("Markdown", () => {
     const started = performance.now();
     html("**".repeat(4000) + "[".repeat(4000) + "_a".repeat(4000));
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe("names of lines", () => {
+  const mark = createMarker([{ kind: "service", id: "1", name: "Landing Page" }]);
+
+  it("lead to the line, also inside bold text and lists", () => {
+    render(<Markdown text={"- **Landing Page**: 2 minggu"} mark={mark} />);
+    const link = screen.getByRole("link", { name: "Landing Page" });
+    expect(link).toHaveAttribute("href", "#service-1");
+    expect(link).toHaveAttribute("data-kind", "service");
+    expect(link.closest("strong")).not.toBeNull();
+  });
+
+  it("stay plain in code and in links, which lead somewhere else", () => {
+    render(<Markdown text={"`Landing Page` dan [Landing Page](https://example.com)"} mark={mark} />);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link")).toHaveAttribute("href", "https://example.com");
+  });
+});
+
+describe("settleMarkdown", () => {
+  it.each([
+    ["Mulai **IDR 5", "Mulai **IDR 5**"],
+    ["Mulai **", "Mulai "],
+    ["Mulai **IDR 5*", "Mulai **IDR 5**"],
+    ["Mulai *", "Mulai "],
+    ["Mulai **IDR 5** saja", "Mulai **IDR 5** saja"],
+  ])("closes what has not arrived yet: %s", (partial, settled) => {
+    expect(settleMarkdown(partial)).toBe(settled);
   });
 });

@@ -1,5 +1,4 @@
 {
-  "panel": "Admin panel",
   "title": "{page} · tany.ai admin",
   "signedInAs": "Signed in as",
   "publicSite": "View public site",
@@ -8,12 +7,17 @@
     "label": "Admin menu",
     "open": "Open navigation",
     "close": "Close navigation",
-    "drawer": "Admin navigation"
+    "drawer": "Admin navigation",
+    "groups": {
+      "visitors": "From visitors",
+      "answers": "What answers use",
+      "assistant": "Assistant"
+    }
   },
   "nav": {
     "dashboard": {
       "label": "Dashboard",
-      "description": "Overview of the data your AI assistant uses."
+      "description": "What visitors asked recently, and what the AI assistant answers with."
     },
     "profile": {
       "label": "Profile",
@@ -108,26 +112,13 @@
     "delete": "Delete {name}"
   },
   "dashboard": {
-    "activeServices": "Active services",
     "countOf": "{count} of {total}",
-    "editProfile": "Edit profile",
     "fillProfile": "Fill in profile",
     "noProfile": "The profile is empty. The site and the AI assistant need it.",
-    "name": "Name",
-    "jobTitle": "Job title",
-    "email": "Email",
-    "location": "Location",
-    "updated": "Updated",
-    "latestLeads": "Latest leads",
-    "allLeads": "All leads",
     "noLeads": "No leads yet.",
-    "topServices": "Top services",
-    "manageServices": "Manage services",
     "noServices": "No active services yet.",
-    "topProjects": "Top projects",
-    "manageProjects": "Manage projects",
     "noProjects": "No projects yet.",
-    "noCategory": "No category"
+    "material": "What the assistant answers with"
   },
   "leads": {
     "items": "leads",

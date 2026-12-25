@@ -31,10 +31,11 @@
     "locationExample": "Kota, Negara",
     "photo": "Foto profil",
     "saved": "Profil tersimpan.",
-    "saveFailed": "Profil gagal disimpan."
+    "saveFailed": "Profil gagal disimpan.",
+    "about": "Perkenalan",
+    "contact": "Kontak"
   },
   "skills": {
-    "add": "Tambah keahlian",
     "name": "Nama keahlian",
     "submit": "Tambah",
     "example": "Contoh: Prompt Engineering",
@@ -122,6 +123,8 @@
     "created": "Proyek dibuat.",
     "updated": "Proyek diperbarui.",
     "deleted": "Proyek dihapus.",
-    "saveFailed": "Perubahan proyek gagal disimpan."
+    "saveFailed": "Perubahan proyek gagal disimpan.",
+    "facts": "Rincian",
+    "factsHint": "Tampil di samping proyek pada situs. Yang kosong tidak ditampilkan."
   }
 }

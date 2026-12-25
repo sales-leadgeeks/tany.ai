@@ -54,7 +54,8 @@ test("conversations are restored, private to the visitor and can be deleted", as
   await page.keyboard.press("Enter");
   const chat = page.getByRole("region", { name: "Isi percakapan" });
   await expect(chat.getByText("Layanan aktif")).toBeVisible();
-  const history = page.getByRole("complementary", { name: "Riwayat percakapan" });
+  const history = page.getByRole("dialog", { name: "Riwayat percakapan" });
+  await page.getByRole("button", { name: "Riwayat" }).click();
   await expect(history.getByText("Berapa lama prosesnya?")).toBeVisible();
 
   await page.reload();
@@ -65,14 +66,37 @@ test("conversations are restored, private to the visitor and can be deleted", as
   await other.goto(page.url());
   await other.getByRole("textbox", { name: "Pertanyaan Anda" }).fill("Halo");
   await other.keyboard.press("Enter");
-  const otherHistory = other.getByRole("complementary", { name: "Riwayat percakapan" });
+  const otherHistory = other.getByRole("dialog", { name: "Riwayat percakapan" });
+  await other.getByRole("button", { name: "Riwayat" }).click();
   await expect(otherHistory.getByText("Halo")).toBeVisible();
   await expect(otherHistory.getByText("Berapa lama prosesnya?")).toHaveCount(0);
   await other.close();
 
+  await page.getByRole("button", { name: "Riwayat" }).click();
   await history.getByRole("button", { name: "Hapus percakapan Berapa lama prosesnya?" }).click();
   await expect(history.getByText("Belum ada riwayat percakapan.")).toBeVisible();
   await expect(chat.getByText("Layanan aktif")).toHaveCount(0);
+});
+
+test("an answer marks the lines it names, and a line can ask its own question", async ({ page }) => {
+  await page.goto("/");
+  const marked = page.locator("#services [data-marked]");
+  await expect(marked).toHaveCount(0);
+  await page.getByRole("button", { name: "Berapa harga layanannya?" }).click();
+  const chat = page.getByRole("region", { name: "Isi percakapan" });
+  await expect(chat.getByRole("link", { name: "Lihat 2 baris yang ditandai" })).toBeVisible();
+  await expect(marked).toHaveCount(2);
+  await expect(chat.getByRole("link", { name: "Chatbot Optimization" })).toHaveAttribute("href", `#${await marked.nth(1).getAttribute("id")}`);
+
+  const line = page.locator("#services li").first();
+  const name = await line.getByRole("heading").textContent();
+  await line.getByRole("link", { name: /^Tanya soal/ }).click();
+  await expect(chat.locator("[data-question]")).toHaveCount(2);
+  await expect(chat.locator("[data-question]").last()).toContainText(name!);
+
+  // A new conversation has not named anything yet.
+  await page.getByRole("button", { name: "Percakapan baru" }).click();
+  await expect(marked).toHaveCount(0);
 });
 
 test.describe("on a phone", () => {

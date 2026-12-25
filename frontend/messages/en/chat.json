@@ -1,6 +1,6 @@
 {
   "you": "You",
-  "assistant": "Assistant",
+  "assistant": "AI assistant",
   "typing": "The assistant is typing…",
   "answered": "The assistant answered: {answer}",
   "conversation": "Conversation",
@@ -18,13 +18,13 @@
   "copyWhat": "answer",
   "input": {
     "label": "Your question",
-    "placeholder": "Ask about services, prices, …",
-    "send": "Send",
+    "placeholder": "Ask about price, time or projects",
+    "send": "Ask",
     "answering": "Answering…",
-    "hint": "Type / for quick questions, Shift+Enter for a new line."
+    "hint": "Type / for ready-made questions."
   },
   "shortcuts": {
-    "title": "Quick questions",
+    "title": "Ready-made questions",
     "price": {
       "label": "/price",
       "description": "See the packages and what they cost",
@@ -49,5 +49,9 @@
     "open": "That conversation cannot be opened. Try again later.",
     "delete": "The conversation was not deleted. Try again later.",
     "fallback": "The AI service has a problem, so this answer may be incomplete."
+  },
+  "marked": {
+    "one": "See {count} marked line",
+    "other": "See {count} marked lines"
   }
 }

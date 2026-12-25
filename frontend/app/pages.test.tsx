@@ -94,10 +94,18 @@ describe("the dashboard", () => {
     );
     vi.mocked(api.fetchProjects).mockResolvedValue([]);
     vi.mocked(api.fetchLeads).mockResolvedValue({ items: [{ id: "1", name: "", email: "budi@example.com", message: "", source: "", createdAt: "2026-12-01T00:00:00Z" }], page: 1, limit: 3, total: 41 });
+    vi.mocked(api.fetchConversations).mockResolvedValue({
+      items: [{ id: "c1", title: "Berapa harganya?", createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", messageCount: 2 }],
+      page: 1,
+      limit: 6,
+      total: 7,
+    });
     await renderPage(AdminDashboardPage());
     expect(screen.getByRole("link", { name: /Lead\s*41/ })).toHaveAttribute("href", "/admin/leads");
     expect(screen.getByRole("link", { name: /1 dari 2/ })).toHaveAttribute("href", "/admin/services");
     expect(screen.getByText("budi@example.com")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Percakapan\s*7/ })).toHaveAttribute("href", "/admin/chats");
+    expect(screen.getByRole("link", { name: /Berapa harganya/ })).toHaveAttribute("href", "/admin/chats/c1");
     expect(screen.getByText("Layanan 0")).toBeInTheDocument();
     expect(screen.queryByText("Layanan 1")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Isi profil|Lengkapi profil/ })).toHaveAttribute("href", "/admin/profile");

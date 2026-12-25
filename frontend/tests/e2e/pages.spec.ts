@@ -78,8 +78,8 @@ for (const variant of VARIANTS) {
         await expectAccessible(page);
       }
       await page.goto("/");
-      for (const link of ["Mulai chat", "Hubungi"]) {
-        await page.getByRole("link", { name: link, exact: true }).first().hover();
+      for (const button of ["Tanya", "Berapa harga layanannya?", "Riwayat"]) {
+        await page.getByRole("button", { name: button, exact: true }).hover();
         await expectAccessible(page);
       }
     });

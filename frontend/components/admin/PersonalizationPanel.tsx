@@ -14,9 +14,9 @@ import type { PersonalizationSummary } from "@/lib/types/admin";
 
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
+import { Section } from "./ui/section";
 import { Field } from "./ui/field";
-import { StatusMessage, STATUS_TONES, type Status } from "./ui/status-message";
+import { StatusMessage, Notice, type Status } from "./ui/status-message";
 import { useJobPolling, type JobOutcome } from "./useJobPolling";
 
 export type PersonalizationPanelProps = {
@@ -96,48 +96,54 @@ export function PersonalizationPanel({ summary, updateWeight, reindex, reset, ge
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-12">
       <StatusMessage status={status} />
       {disabled ? (
-        <div role="note" className={`space-y-2 rounded-2xl border p-4 text-sm ${STATUS_TONES.warning}`}>
-          <p className="font-semibold">{t("insights.personalization.disabledTitle")}</p>
-          <p>{rich(t("insights.personalization.disabledHint"), { code })}</p>
+        <div role="note">
+          <Notice tone="warning">
+            <p className="font-semibold">{t("insights.personalization.disabledTitle")}</p>
+            <p>{rich(t("insights.personalization.disabledHint"), { code })}</p>
+          </Notice>
         </div>
       ) : null}
-
       {summary.needsReindex && !polling ? (
-        <div role="note" className={`space-y-2 rounded-2xl border p-4 text-sm ${STATUS_TONES.warning}`}>
-          <p className="font-semibold">{t("insights.personalization.staleTitle")}</p>
-          <p>{t("insights.personalization.staleHint")}</p>
+        <div role="note">
+          <Notice tone="warning">
+            <p className="font-semibold">{t("insights.personalization.staleTitle")}</p>
+            <p>{t("insights.personalization.staleHint")}</p>
+          </Notice>
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card title={t("insights.personalization.weightTitle")}>
+      <Section layout="side" title={t("insights.personalization.weightTitle")}>
+        <div className="max-w-[40rem] space-y-4">
           <Field label={t("insights.personalization.weight")} hint={t("insights.personalization.weightHint")}>
             <WeightSlider value={draftPercent} onChange={setDraftPercent} disabled={disabled || busy} />
           </Field>
-          <div className="mt-4 flex items-center justify-between gap-3 text-sm text-muted-foreground">
-            <span>{t("insights.personalization.stored", { value: savedPercent })}</span>
+          <div className="flex items-center gap-4 text-small text-ink-2">
             <Button onClick={handleSaveWeight} disabled={disabled || busy || draftPercent === savedPercent}>
               {t("insights.personalization.save")}
             </Button>
+            <span>{t("insights.personalization.stored", { value: savedPercent })}</span>
           </div>
-        </Card>
+        </div>
+      </Section>
 
-        <Card
-          title={t("insights.personalization.dataTitle")}
-          description={t("insights.personalization.dataDescription")}
-          actions={<Badge tone={summary.enabled ? "success" : "warning"}>{summary.enabled ? t("insights.personalization.on") : t("insights.personalization.off")}</Badge>}
-        >
-          <dl className="space-y-2 text-sm">
+      <Section
+        layout="side"
+        title={t("insights.personalization.dataTitle")}
+        description={t("insights.personalization.dataDescription")}
+        actions={<Badge tone={summary.enabled ? "success" : "warning"}>{summary.enabled ? t("insights.personalization.on") : t("insights.personalization.off")}</Badge>}
+      >
+        <div className="max-w-[40rem] space-y-6">
+          <dl>
             <Row label={t("insights.personalization.count")} value={format.number(summary.count)} />
             <Row label={t("insights.personalization.updated")} value={format.dateTime(summary.lastReindexedAt, t("insights.personalization.never"))} />
             <Row label={t("insights.personalization.deleted")} value={format.dateTime(summary.lastResetAt, t("insights.personalization.never"))} />
             <Row label={t("insights.personalization.provider")} value={summary.provider ? providerLabel(t, summary.provider) : "–"} />
             <Row label={t("insights.personalization.model")} value={summary.model || "–"} />
           </dl>
-          <div className="mt-4 flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3">
             <Button onClick={handleReindex} disabled={disabled || busy}>
               {polling ? t("insights.personalization.updating") : t("insights.personalization.update")}
             </Button>
@@ -145,8 +151,8 @@ export function PersonalizationPanel({ summary, updateWeight, reindex, reset, ge
               {t("insights.personalization.delete")}
             </Button>
           </div>
-        </Card>
-      </div>
+        </div>
+      </Section>
     </div>
   );
 }
@@ -167,18 +173,18 @@ function WeightSlider({ value, onChange, disabled }: WeightSliderProps) {
         aria-label={t("insights.personalization.weight")}
         aria-valuetext={t("insights.personalization.percent", { value })}
         disabled={disabled}
-        className="h-11 flex-1 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-11 flex-1 accent-ink"
       />
-      <output className="w-12 text-right text-sm font-semibold text-foreground">{value}%</output>
+      <output className="q-4 w-14 text-right">{value}%</output>
     </div>
   );
 }
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-4">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="text-right font-medium text-foreground">{value}</dd>
+    <div className="flex justify-between gap-4 border-b border-rule py-2.5 first:pt-0">
+      <dt className="text-small text-ink-2">{label}</dt>
+      <dd className="text-right break-words">{value}</dd>
     </div>
   );
 }

@@ -14,9 +14,8 @@ import { serviceSchema, type ServiceFormInput, type ServiceFormValues } from "@/
 import { Form } from "@/components/ui/Form";
 import { OrderedTable } from "./OrderedTable";
 import { SaveBar } from "./SaveBar";
-import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
+import { Section } from "./ui/section";
 import { EmptyState } from "./ui/empty-state";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
@@ -77,8 +76,7 @@ export function ServicesManager({
           }}
           onSubmit={(values, onFieldErrors) => {
             const done = (saved: Service) => {
-              if (service) list.replace(saved);
-              else list.append(saved);
+              list.put(saved);
               setEditor(null);
             };
             list.run(() => (service ? updateService({ id: service.id, values }) : createService(values)), done, onFieldErrors);
@@ -113,25 +111,20 @@ export function ServicesManager({
       ) : (
         <OrderedTable
           id="services"
+          kind="service"
           items={visible}
           allItems={list.items}
           itemName={(service) => service.name}
           primaryHeader={t("content.services.header")}
-          primary={(service) => (
-            <div className="space-y-1">
-              <p className="break-words font-semibold text-foreground">{service.name}</p>
-              {service.description ? <p className="text-xs text-muted-foreground">{service.description}</p> : null}
-              {service.duration_label ? <Badge>{service.duration_label}</Badge> : null}
-            </div>
-          )}
+          savedId={list.savedId}
+          detail={(service) =>
+            service.description ? <p className="line-clamp-2 max-w-[34rem] text-small text-ink-2">{service.description}</p> : null
+          }
           columns={[
+            { header: t("content.services.duration"), cell: (service) => service.duration_label || "–" },
             {
               header: t("content.services.price"),
-              cell: (service) => (
-                <span className="text-muted-foreground">
-                  {format.priceRange({ min: service.price_min, max: service.price_max, currency: service.currency })}
-                </span>
-              ),
+              cell: (service) => format.priceRange({ min: service.price_min, max: service.price_max, currency: service.currency }),
             },
             {
               header: t("content.services.status"),
@@ -145,7 +138,7 @@ export function ServicesManager({
                     disabled={list.busy}
                     aria-label={t("content.services.show", { name: service.name })}
                   />
-                  <span className="text-xs text-muted-foreground">{service.is_active ? t("content.services.active") : t("content.services.inactive")}</span>
+                  <span className="text-ink-2">{service.is_active ? t("content.services.active") : t("content.services.inactive")}</span>
                 </span>
               ),
             },
@@ -198,8 +191,8 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
         onSubmit(values, (fieldErrors) => applyFieldErrors(setError, Object.keys(defaultValues), fieldErrors)),
       )}
     >
-      <Card title={service ? t("content.services.edit") : t("content.services.new")}>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <Section layout="side" title={service ? t("content.services.edit") : t("content.services.new")}>
+        <div className="grid max-w-[40rem] gap-5 sm:grid-cols-2">
           <Field label={t("content.services.name")} required error={errors.name?.message}>
             <Input placeholder={t("content.services.nameExample")} {...register("name")} />
           </Field>
@@ -252,7 +245,7 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
             />
           </Field>
         </div>
-      </Card>
+      </Section>
       <SaveBar dirty={isDirty} saving={busy} submitLabel={t("content.services.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
     </Form>
   );

@@ -18,8 +18,9 @@ type TimeSeriesChartProps = {
   domain?: [number, number];
 };
 
-const AXIS = { stroke: "hsl(var(--muted-foreground))", fontSize: 12, tickLine: false, axisLine: false } as const;
-const COLOR = "var(--chart-1)";
+const AXIS = { stroke: "var(--ink-2)", fontSize: 13, tickLine: false, axisLine: false } as const;
+/** One series needs no colour of its own. */
+const COLOR = "var(--ink)";
 
 /** One measure over time. Two measures get two charts, never two axes. */
 export default function TimeSeriesChart({ data, series, kind, formatValue, wholeNumbers = false, domain }: TimeSeriesChartProps) {
@@ -29,18 +30,20 @@ export default function TimeSeriesChart({ data, series, kind, formatValue, whole
   return (
     <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 200 }}>
       <Chart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-        <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
+        <CartesianGrid vertical={false} stroke="var(--rule)" />
         <XAxis dataKey="date" tickFormatter={(value) => format.day(value)} minTickGap={16} {...AXIS} />
         <YAxis width={stacked ? 72 : 52} allowDecimals={!wholeNumbers} domain={domain} tickFormatter={formatValue} {...AXIS} />
         <Tooltip
-          cursor={{ fill: "hsl(var(--muted))", stroke: "hsl(var(--border))" }}
+          cursor={{ fill: "var(--shade)", stroke: "var(--rule)" }}
           contentStyle={{
-            borderRadius: 8,
-            background: "hsl(var(--popover))",
-            borderColor: "hsl(var(--border))",
-            color: "hsl(var(--popover-foreground))",
+            borderRadius: 4,
+            background: "var(--sheet)",
+            borderColor: "var(--ink)",
+            color: "var(--ink)",
+            boxShadow: "var(--float)",
+            fontSize: 14,
           }}
-          itemStyle={{ color: "hsl(var(--popover-foreground))" }}
+          itemStyle={{ color: "var(--ink)" }}
           labelFormatter={(value) => format.day(String(value))}
           formatter={(value, name) => [formatValue(Number(value)), name]}
         />
@@ -48,8 +51,8 @@ export default function TimeSeriesChart({ data, series, kind, formatValue, whole
           <Legend
             iconType="square"
             iconSize={10}
-            wrapperStyle={{ fontSize: 12 }}
-            formatter={(name) => <span className="text-foreground">{name}</span>}
+            wrapperStyle={{ fontSize: 13 }}
+            formatter={(name) => <span className="text-ink">{name}</span>}
           />
         ) : null}
         {series.map(({ dataKey, name, color = COLOR }) =>
@@ -61,8 +64,8 @@ export default function TimeSeriesChart({ data, series, kind, formatValue, whole
               fill={color}
               maxBarSize={24}
               isAnimationActive={false}
-              // The outline in the card's colour separates stacked parts.
-              {...(stacked ? { stackId: "total", stroke: "hsl(var(--card))", strokeWidth: 1 } : { radius: [4, 4, 0, 0] })}
+              // The outline in the colour of the ground separates stacked parts.
+              {...(stacked ? { stackId: "total", stroke: "var(--sheet)", strokeWidth: 1 } : { radius: [2, 2, 0, 0] })}
             />
           ) : (
             <Line
@@ -73,7 +76,7 @@ export default function TimeSeriesChart({ data, series, kind, formatValue, whole
               strokeWidth={2}
               connectNulls
               isAnimationActive={false}
-              dot={{ r: 4, fill: color, stroke: "hsl(var(--card))", strokeWidth: 2 }}
+              dot={{ r: 4, fill: color, stroke: "var(--sheet)", strokeWidth: 2 }}
             />
           ),
         )}

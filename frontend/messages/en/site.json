@@ -4,67 +4,59 @@
   "defaultBio": "Ask about services, prices and past projects. The AI assistant answers from data that the owner of this site maintains.",
   "card": {
     "alt": "Digital business card with an AI chat assistant",
-    "tagline": "Ask about services, prices and past work in the chat"
+    "tagline": "Ask about prices, timing and projects in the chat"
   },
   "nav": {
     "main": "Main navigation",
-    "footer": "Footer navigation",
     "chat": "Chat",
     "services": "Services",
     "portfolio": "Portfolio",
-    "contact": "Contact",
-    "contactButton": "Get in touch"
+    "contact": "Contact"
   },
   "hero": {
-    "photo": "Photo of {name}",
-    "startChat": "Start chatting",
-    "sendMessage": "Send a message",
-    "highlight": "Featured project"
+    "photo": "Photo of {name}"
   },
-  "duration": "Duration: {duration}",
   "chat": {
-    "eyebrow": "AI assistant",
-    "title": "Ask anything in the chat",
-    "description": "Ask about services, estimated prices or similar projects. The answers come from the data on this site.",
-    "notice": "Answers are written by AI and can be wrong; confirm prices and dates in person. Conversations are stored so you can continue them, and you can delete them from the history.",
-    "updated": "Profile updated {date}."
+    "notice": "Answered by AI, which can be wrong. Confirm prices and dates by contacting us directly. Conversations are kept so that you can go on later; you can delete them under History."
   },
   "services": {
-    "title": "How I can help",
-    "description": "Every service comes with an estimated duration and price, so they are easy to compare."
+    "title": "What does it cost, and how long does it take?",
+    "duration": "Time",
+    "price": "Price",
+    "ask": "Ask about this"
   },
   "portfolio": {
-    "title": "Projects I have worked on",
-    "description": "Some examples, with the technology behind them.",
-    "featured": "Featured",
-    "technology": "Technology:",
-    "view": "View project"
+    "title": "What have you built before?",
+    "category": "Kind",
+    "duration": "Time",
+    "package": "Package",
+    "budget": "Budget",
+    "technology": "Built with"
+  },
+  "skills": {
+    "title": "What are you good at?"
   },
   "contact": {
-    "title": "Tell me what you need",
-    "description": "Send a short message and you will get an email about the next steps.",
-    "direct": "Prefer to talk directly?",
+    "title": "How do we start?",
+    "description": "Say what you need. The reply comes by email.",
+    "direct": "Or get in touch directly",
     "name": "Name",
     "email": "Email",
     "message": "Message",
-    "messageHint": "Describe what you need, by when, and your budget.",
+    "messageHint": "What you need, by when, and roughly what you want to spend.",
     "send": "Send message",
     "sending": "Sending…",
-    "sent": "Thank you! Your message has arrived and will be answered soon.",
-    "failed": "The message was not sent. Check your connection, then try again."
+    "sent": "Your message has arrived. The reply goes to your email address.",
+    "failed": "The message was not sent. Check your connection and try again."
   },
   "footer": {
-    "explore": "Explore",
-    "contact": "Contact",
-    "whatsApp": "on WhatsApp (opens in a new tab)",
-    "credit": "Chat assistant by tany.ai"
+    "whatsApp": "on WhatsApp (opens a new tab)",
+    "credit": "Chat assistant by tany.ai",
+    "updated": "Profile updated {date}"
   },
   "intro": {
-    "greetingNamed": "Hello! I am the AI assistant of {name}.",
-    "greeting": "Hello! I am the AI assistant of this site.",
-    "topics": "Ask me anything about {topics}.",
-    "help": "How can I help?",
-    "project": "One of the projects: {title}.",
+    "greetingNamed": "Ask about {name} right here. The AI assistant answers from the data on this page.",
+    "greeting": "Ask right here. The AI assistant answers from the data on this page.",
     "askPrice": "What do the services cost?",
     "askDuration": "How long does it take?",
     "askProjects": "Which projects have you done?",

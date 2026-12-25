@@ -4,67 +4,59 @@
   "defaultBio": "Tanyakan layanan, harga, dan contoh proyek. Asisten AI menjawab dari data yang dikelola langsung oleh pemilik situs.",
   "card": {
     "alt": "Kartu nama digital dengan asisten chat AI",
-    "tagline": "Tanya layanan, harga, dan portofolio lewat chat"
+    "tagline": "Tanya harga, waktu, dan proyek lewat chat"
   },
   "nav": {
     "main": "Navigasi utama",
-    "footer": "Navigasi footer",
     "chat": "Chat",
     "services": "Layanan",
     "portfolio": "Portofolio",
-    "contact": "Kontak",
-    "contactButton": "Hubungi"
+    "contact": "Kontak"
   },
   "hero": {
-    "photo": "Foto {name}",
-    "startChat": "Mulai chat",
-    "sendMessage": "Kirim pesan",
-    "highlight": "Sorotan proyek"
+    "photo": "Foto {name}"
   },
-  "duration": "Durasi {duration}",
   "chat": {
-    "eyebrow": "Asisten AI",
-    "title": "Tanya apa saja lewat chat",
-    "description": "Tanyakan paket layanan, estimasi harga, atau contoh proyek yang relevan. Jawabannya bersumber dari data di situs ini.",
-    "notice": "Jawaban dibuat oleh AI dan bisa keliru; pastikan harga dan jadwal lewat kontak langsung. Percakapan disimpan agar bisa Anda lanjutkan, dan bisa Anda hapus dari riwayat.",
-    "updated": "Profil diperbarui {date}."
+    "notice": "Dijawab AI dan bisa keliru. Pastikan harga dan jadwal lewat kontak langsung. Percakapan disimpan agar bisa Anda lanjutkan, dan bisa Anda hapus dari Riwayat."
   },
   "services": {
-    "title": "Yang bisa saya bantu",
-    "description": "Setiap layanan dilengkapi perkiraan durasi dan harga agar mudah dibandingkan."
+    "title": "Berapa harganya, dan berapa lama?",
+    "duration": "Lama",
+    "price": "Harga",
+    "ask": "Tanya soal ini"
   },
   "portfolio": {
-    "title": "Proyek yang pernah dikerjakan",
-    "description": "Beberapa contoh hasil kerja beserta teknologi yang digunakan.",
-    "featured": "Unggulan",
-    "technology": "Teknologi:",
-    "view": "Lihat proyek"
+    "title": "Pernah mengerjakan apa?",
+    "category": "Jenis",
+    "duration": "Lama",
+    "package": "Paket",
+    "budget": "Anggaran",
+    "technology": "Dibuat dengan"
+  },
+  "skills": {
+    "title": "Apa saja yang dikuasai?"
   },
   "contact": {
-    "title": "Ceritakan kebutuhan Anda",
-    "description": "Kirim pesan singkat dan Anda akan dihubungi lewat email untuk langkah berikutnya.",
-    "direct": "Lebih suka langsung?",
+    "title": "Bagaimana memulainya?",
+    "description": "Ceritakan kebutuhan Anda. Balasannya datang lewat email.",
+    "direct": "Atau hubungi langsung",
     "name": "Nama",
     "email": "Email",
     "message": "Pesan",
-    "messageHint": "Ceritakan kebutuhan, target waktu, dan kisaran anggaran Anda.",
+    "messageHint": "Apa yang dibutuhkan, kapan harus selesai, dan kisaran anggarannya.",
     "send": "Kirim pesan",
     "sending": "Mengirim…",
-    "sent": "Terima kasih! Pesan Anda sudah kami terima dan akan segera dibalas.",
+    "sent": "Pesan Anda sudah kami terima. Balasannya dikirim ke email Anda.",
     "failed": "Pesan gagal terkirim. Periksa koneksi Anda, lalu coba lagi."
   },
   "footer": {
-    "explore": "Jelajahi",
-    "contact": "Hubungi",
     "whatsApp": "di WhatsApp (membuka tab baru)",
-    "credit": "Asisten chat oleh tany.ai"
+    "credit": "Asisten chat oleh tany.ai",
+    "updated": "Profil diperbarui {date}"
   },
   "intro": {
-    "greetingNamed": "Halo! Saya asisten AI {name}.",
-    "greeting": "Halo! Saya asisten AI di situs ini.",
-    "topics": "Tanyakan apa saja tentang {topics}.",
-    "help": "Ada yang bisa saya bantu?",
-    "project": "Contoh proyek: {title}.",
+    "greetingNamed": "Tanya langsung soal {name}. Asisten AI menjawab dari data di halaman ini.",
+    "greeting": "Tanya langsung di sini. Asisten AI menjawab dari data di halaman ini.",
     "askPrice": "Berapa harga layanannya?",
     "askDuration": "Berapa lama pengerjaannya?",
     "askProjects": "Apa saja contoh proyeknya?",

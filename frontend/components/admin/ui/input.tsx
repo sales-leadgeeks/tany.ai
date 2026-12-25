@@ -8,9 +8,10 @@ import { useFieldControl } from "./field";
 /** Classes shared by text inputs, textareas and selects. */
 export function controlClass(invalid: boolean, className?: string): string {
   return clsx(
-    "w-full rounded-md border bg-card px-3 py-2 text-sm text-foreground shadow-sm transition-colors duration-200",
-    "placeholder:text-muted-foreground focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60",
-    invalid ? "border-destructive focus:ring-destructive/40" : "border-input focus:border-ring focus:ring-ring/40",
+    // 16px on phones, or iOS zooms into the field.
+    "min-h-11 w-full rounded-control border bg-sheet px-3 py-2 text-text text-ink transition-[border-color] md:min-h-10 md:text-small",
+    "-outline-offset-1 placeholder:text-ink-2 hover:border-ink disabled:cursor-not-allowed disabled:opacity-45",
+    invalid ? "border-danger outline-danger" : "border-control",
     className,
   );
 }

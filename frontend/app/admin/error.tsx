@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 
 import { Button, ButtonLink } from "@/components/admin/ui/button";
-import { Card } from "@/components/admin/ui/card";
+import { Section } from "@/components/admin/ui/section";
 import { useI18n } from "@/lib/i18n/client";
 
 type ErrorPageProps = { error: Error & { digest?: string }; retry: () => void };
@@ -17,8 +17,8 @@ export default function AdminError({ error, retry }: ErrorPageProps) {
   }, [error]);
 
   return (
-    <Card title={t("admin.error.title")}>
-      <div role="alert" className="space-y-4 text-sm text-muted-foreground">
+    <Section title={t("admin.error.title")}>
+      <div role="alert" className="space-y-4 max-w-[34rem]">
         <p>{t("admin.error.description")}</p>
         {error.digest ? <p>{t("common.failure.code", { code: error.digest })}</p> : null}
         <div className="flex flex-wrap gap-3">
@@ -28,6 +28,6 @@ export default function AdminError({ error, retry }: ErrorPageProps) {
           </ButtonLink>
         </div>
       </div>
-    </Card>
+    </Section>
   );
 }

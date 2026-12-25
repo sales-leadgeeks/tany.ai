@@ -25,12 +25,12 @@ export function SaveBar({
 }: SaveBarProps) {
   const { t } = useI18n();
   return (
-    <div className="sticky bottom-0 z-10 -mx-1 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg">
-      <p className="text-sm text-muted-foreground" aria-live="polite">
+    <div className="sticky bottom-0 z-10 mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-ink bg-sheet py-3">
+      <p className="text-small text-ink-2" aria-live="polite">
         {t(saving ? "admin.save.saving" : dirty ? "admin.save.dirty" : "admin.save.clean")}
       </p>
       <div className="flex gap-2">
-        <Button variant="ghost" onClick={onDiscard} disabled={saving || (discardNeedsChanges && !dirty)}>
+        <Button variant="quiet" onClick={onDiscard} disabled={saving || (discardNeedsChanges && !dirty)}>
           {discardLabel ?? t("admin.save.discard")}
         </Button>
         <Button type="submit" disabled={!dirty || saving}>

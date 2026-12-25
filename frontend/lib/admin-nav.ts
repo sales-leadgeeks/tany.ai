@@ -1,46 +1,36 @@
-import {
-  BarChart3,
-  Bot,
-  Brain,
-  BriefcaseBusiness,
-  FolderKanban,
-  Globe,
-  Inbox,
-  LayoutDashboard,
-  MessagesSquare,
-  Plug,
-  Settings,
-  Sparkles,
-  UserRound,
-  type LucideIcon,
-} from "lucide-react";
-
 import type { Messages } from "@/messages";
+
+import type { LineKind } from "./marks";
+
+export type AdminNavGroup = keyof Messages["admin"]["menu"]["groups"];
 
 export type AdminNavItem = {
   href: string;
   /** Selects the label and the description in the messages under "admin.nav". */
   id: keyof Messages["admin"]["nav"];
-  icon: LucideIcon;
+  /** What the page is about: what came in, what answers are made of, or how they are made. */
+  group?: AdminNavGroup;
+  /** Lines of this kind are marked in this colour, wherever an answer names them. */
+  kind?: LineKind;
   /** Concerns the whole installation: hidden from the admin of a single site. */
   installation?: "always" | "multi-tenant";
 };
 
 /** Single source for the admin menu, page headings and page titles. */
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
-  { href: "/admin", id: "dashboard", icon: LayoutDashboard },
-  { href: "/admin/profile", id: "profile", icon: UserRound },
-  { href: "/admin/skills", id: "skills", icon: Sparkles },
-  { href: "/admin/services", id: "services", icon: BriefcaseBusiness },
-  { href: "/admin/projects", id: "projects", icon: FolderKanban },
-  { href: "/admin/leads", id: "leads", icon: Inbox },
-  { href: "/admin/chats", id: "chats", icon: MessagesSquare },
-  { href: "/admin/integrations", id: "integrations", icon: Plug },
-  { href: "/admin/ai", id: "ai", icon: Bot, installation: "always" },
-  { href: "/admin/personalization", id: "personalization", icon: Brain },
-  { href: "/admin/analytics", id: "analytics", icon: BarChart3 },
-  { href: "/admin/sites", id: "sites", icon: Globe, installation: "multi-tenant" },
-  { href: "/admin/settings", id: "settings", icon: Settings },
+  { href: "/admin", id: "dashboard" },
+  { href: "/admin/chats", id: "chats", group: "visitors" },
+  { href: "/admin/leads", id: "leads", group: "visitors" },
+  { href: "/admin/profile", id: "profile", group: "answers" },
+  { href: "/admin/services", id: "services", group: "answers", kind: "service" },
+  { href: "/admin/projects", id: "projects", group: "answers", kind: "project" },
+  { href: "/admin/skills", id: "skills", group: "answers", kind: "skill" },
+  { href: "/admin/integrations", id: "integrations", group: "answers" },
+  { href: "/admin/ai", id: "ai", group: "assistant", installation: "always" },
+  { href: "/admin/personalization", id: "personalization", group: "assistant" },
+  { href: "/admin/analytics", id: "analytics", group: "assistant" },
+  { href: "/admin/sites", id: "sites", installation: "multi-tenant" },
+  { href: "/admin/settings", id: "settings" },
 ];
 
 /** The pages that an account may use. */

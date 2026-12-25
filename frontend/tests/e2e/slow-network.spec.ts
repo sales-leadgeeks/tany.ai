@@ -38,7 +38,7 @@ test("a question typed early can be sent once the chat is ready", async ({ page 
   await page.goto("/", { waitUntil: "commit" });
   const question = page.locator("#chat textarea");
   await question.fill("Berapa harganya?");
-  await expect(page.locator("#chat").getByRole("button", { name: "Kirim" })).toBeDisabled();
+  await expect(page.locator("#chat").getByRole("button", { name: "Tanya", exact: true })).toBeDisabled();
   await expect(page.locator("#contact").getByRole("button", { name: "Kirim pesan" })).toBeDisabled();
   await release();
   await expect(question).toHaveValue("Berapa harganya?");

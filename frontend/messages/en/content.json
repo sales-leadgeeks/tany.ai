@@ -31,10 +31,11 @@
     "locationExample": "City, country",
     "photo": "Profile photo",
     "saved": "Profile saved.",
-    "saveFailed": "The profile was not saved."
+    "saveFailed": "The profile was not saved.",
+    "about": "Introduction",
+    "contact": "Contact"
   },
   "skills": {
-    "add": "Add a skill",
     "name": "Skill name",
     "submit": "Add",
     "example": "For example: Prompt engineering",
@@ -122,6 +123,8 @@
     "created": "Project created.",
     "updated": "Project updated.",
     "deleted": "Project deleted.",
-    "saveFailed": "The project was not saved."
+    "saveFailed": "The project was not saved.",
+    "facts": "Details",
+    "factsHint": "Shown beside the project on the site. Empty ones are left out."
   }
 }

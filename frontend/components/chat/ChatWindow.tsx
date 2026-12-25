@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { History, X } from "lucide-react";
-import { clsx } from "clsx";
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { X } from "lucide-react";
+
+import { Button } from "@/components/admin/ui/button";
+import { Notice as NoticeLine } from "@/components/admin/ui/status-message";
+import { onAsk } from "@/lib/ask-event";
 
 import {
   askAssistantStream,
@@ -18,12 +21,13 @@ import {
 import type { ChatIntro } from "@/lib/chat-intro";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translator";
+import { createMarker, type Line, lineAnchor, namedLines } from "@/lib/marks";
+import { type Origin, originOf, travel } from "@/lib/motion";
 import { hasVisitorToken } from "@/lib/visitor";
-import { STATUS_TONES } from "@/components/admin/ui/status-message";
 
-import { ChatBubble } from "./ChatBubble";
 import { ChatInput } from "./ChatInput";
 import { ChatSessionList } from "./ChatSessionList";
+import { Answer, Question } from "./Turn";
 
 const LAST_SESSION_KEY = "tany_last_session";
 /** Distance from the bottom, in pixels, that still counts as reading the latest message. */
@@ -66,7 +70,18 @@ function describeFailure(error: Error): MessageKey {
   return "chat.error.offline";
 }
 
-export function ChatWindow({ intro }: { intro: ChatIntro }) {
+type ChatWindowProps = {
+  intro: ChatIntro;
+  /** What the page lists; an answer that names one of them gets it marked. */
+  lines?: Line[];
+  /** Who the visitor is talking to. */
+  children?: ReactNode;
+};
+
+const NO_LINES: Line[] = [];
+
+/** The asker's side of the page: who answers, the conversation, and the field to ask in. */
+export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProps) {
   const { t, locale } = useI18n();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isAnswering, setIsAnswering] = useState(false);
@@ -74,12 +89,34 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [sessions, setSessions] = useState<ChatSession[]>([]);
+  /** The answer whose lines are marked on the page. None until the visitor asks or opens something. */
+  const [currentId, setCurrentId] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const stickToBottomRef = useRef(true);
+  const endRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const following = useRef(false);
   const drawerRef = useRef<HTMLDialogElement>(null);
   // Aborts whatever the current conversation is waiting for.
   const requestRef = useRef<AbortController | null>(null);
+  // The question that is about to be shown, and where the visitor saw it last.
+  const travelling = useRef<{ id: string; from: Origin } | null>(null);
+  const endTravel = useRef<() => void>(() => {});
+
+  const mark = useMemo(() => createMarker(lines), [lines]);
+  const current = messages.find(({ id }) => id === currentId);
+  const named = useMemo(
+    () => (current ? namedLines(current.content, mark).map(lineAnchor).join(" ") : ""),
+    [current, mark],
+  );
+
+  // The lines are rendered on the server, so the chat marks them in the document.
+  useEffect(() => {
+    if (!named) return;
+    const elements = named.split(" ").map((id) => document.getElementById(id));
+    elements.forEach((element) => element?.setAttribute("data-marked", ""));
+    return () => elements.forEach((element) => element?.removeAttribute("data-marked"));
+  }, [named]);
 
   const beginRequest = () => {
     requestRef.current?.abort();
@@ -88,7 +125,13 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
     return controller.signal;
   };
 
-  useEffect(() => () => requestRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      requestRef.current?.abort();
+      endTravel.current();
+    },
+    [],
+  );
 
   // Only a returning visitor has something to restore.
   useEffect(() => {
@@ -114,17 +157,28 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
     };
   }, []);
 
-  // Follow the answer while it grows, unless the visitor scrolled up to read.
-  useEffect(() => {
-    const element = scrollRef.current;
-    if (element && stickToBottomRef.current) element.scrollTop = element.scrollHeight;
+  // Follows the answer while it grows, unless the visitor has scrolled away to read. On
+  // wide screens the column scrolls, on phones the page does.
+  useLayoutEffect(() => {
+    const column = scrollRef.current;
+    if (!column) return;
+    if (following.current) {
+      if (scrollsItself(column)) column.scrollTop = column.scrollHeight;
+      else followOnPage(endRef.current, composerRef.current);
+    }
+    const next = travelling.current;
+    const question = next && column.querySelector<HTMLElement>(`[data-question="${next.id}"]`);
+    if (!question) return;
+    travelling.current = null;
+    endTravel.current();
+    endTravel.current = travel(question, next.from);
   }, [messages, notice]);
 
   const refreshSessions = () => {
     listSessions().then(setSessions, () => {});
   };
 
-  const send = async (question: string, replacedIds: string[] = []) => {
+  const send = async (question: string, from?: Origin, replacedIds: string[] = []) => {
     const signal = beginRequest();
     const asked = createMessage("user", question);
     const answer = createMessage("assistant", "", true);
@@ -132,7 +186,9 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
     const updateAnswer = (change: Partial<ChatMessage>) =>
       setMessages((current) => current.map((item) => (item.id === answer.id ? { ...item, ...change } : item)));
 
-    stickToBottomRef.current = true;
+    following.current = true;
+    travelling.current = from ? { id: asked.id, from } : null;
+    setCurrentId(answer.id);
     setNotice(null);
     setIsAnswering(true);
     setAnnouncement(t("chat.typing"));
@@ -176,16 +232,26 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
   };
 
   /** For buttons that disappear once pressed: keyboard focus moves to the conversation. */
-  const sendFromButton = (question: string, replacedIds?: string[]) => {
+  const sendFromButton = (question: string, from?: Origin, replacedIds?: string[]) => {
     scrollRef.current?.focus({ preventScroll: true });
-    void send(question, replacedIds);
+    void send(question, from, replacedIds);
   };
+
+  const askFromPage = useEffectEvent((question: string, from?: Origin) => {
+    const column = scrollRef.current;
+    const beside = column !== null && scrollsItself(column);
+    // On a phone the conversation is somewhere else, so the page goes there instead.
+    if (!beside) document.getElementById("chat")?.scrollIntoView();
+    sendFromButton(question, beside ? from : undefined);
+  });
+  useEffect(() => onAsk(({ question, origin }) => askFromPage(question, origin)), []);
 
   const startNewChat = () => {
     beginRequest();
     setIsAnswering(false);
     setMessages([]);
     setChatId(null);
+    setCurrentId(null);
     setNotice(null);
     setAnnouncement("");
     rememberSession(null);
@@ -200,9 +266,11 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
     try {
       const history = await getSessionMessages(id);
       if (signal.aborted) return;
-      stickToBottomRef.current = true;
+      following.current = true;
+      const restored = toChatMessages(history);
       setChatId(id);
-      setMessages(toChatMessages(history));
+      setMessages(restored);
+      setCurrentId(restored.findLast(({ role }) => role === "assistant")?.id ?? null);
       rememberSession(id);
     } catch {
       if (!signal.aborted) setNotice({ tone: "error", text: t("chat.error.open") });
@@ -222,22 +290,13 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
   };
 
   const retry = notice?.retry;
-  const sessionList = (
-    <ChatSessionList
-      sessions={sessions}
-      activeSessionId={chatId}
-      onSelect={openSession}
-      onNewChat={startNewChat}
-      onDelete={removeSession}
-    />
-  );
 
   return (
-    <div className="flex h-full w-full min-w-0 gap-6">
-      <aside aria-label={t("chat.history")} className="hidden w-64 shrink-0 flex-col gap-3 md:flex">
-        {sessionList}
-      </aside>
-
+    <section
+      id="chat"
+      aria-label={t("site.nav.chat")}
+      className="flex min-h-[calc(100dvh-6rem)] scroll-mt-0 flex-col bg-ask px-5 pb-4 sm:px-8 lg:sticky lg:top-0 lg:h-dvh lg:min-h-0 lg:pb-5"
+    >
       <dialog
         ref={drawerRef}
         aria-label={t("chat.history")}
@@ -245,91 +304,114 @@ export function ChatWindow({ intro }: { intro: ChatIntro }) {
           // A click on the backdrop targets the dialog itself.
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
-        className="m-0 h-dvh max-h-none w-[300px] max-w-[85vw] border-r border-border bg-card text-foreground backdrop:bg-black/60 md:hidden"
+        className="drawer m-0 h-dvh max-h-none w-[22rem] max-w-[88vw] bg-sheet text-ink"
       >
-        <div className="flex h-full flex-col gap-3 p-4">
+        <div className="flex h-full flex-col gap-5 px-5 pt-3 pb-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold">{t("chat.history")}</p>
-            <button
-              type="button"
-              onClick={() => drawerRef.current?.close()}
-              aria-label={t("chat.closeHistory")}
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
+            <p className="q-4">{t("chat.history")}</p>
+            <Button variant="quiet" size="sm" onClick={() => drawerRef.current?.close()} aria-label={t("chat.closeHistory")} className="-mr-2">
               <X className="h-5 w-5" aria-hidden="true" />
-            </button>
+            </Button>
           </div>
-          {sessionList}
+          <ChatSessionList sessions={sessions} activeSessionId={chatId} onSelect={openSession} onDelete={removeSession} />
         </div>
       </dialog>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <button
-          type="button"
-          onClick={() => drawerRef.current?.showModal()}
-          className="inline-flex min-h-11 items-center gap-2 self-start rounded-xl border border-border px-3 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
-        >
-          <History className="h-4 w-4" aria-hidden="true" />
-          {t("chat.historyShort")}
-        </button>
-
-        <div
-          ref={scrollRef}
-          onScroll={(event) => {
-            const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-            stickToBottomRef.current = scrollHeight - scrollTop - clientHeight < STICKY_DISTANCE;
-          }}
-          role="region"
-          aria-label={t("chat.conversation")}
-          tabIndex={0}
-          className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain rounded-3xl border border-border bg-background/60 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
-        >
-          <p className="rounded-3xl border border-border bg-card p-4 text-sm leading-relaxed">{intro.greeting}</p>
-          {messages.length === 0 ? (
-            <div className="flex flex-wrap gap-2">
+      <div
+        ref={scrollRef}
+        onScroll={(event) => {
+          const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+          following.current = scrollHeight - scrollTop - clientHeight < STICKY_DISTANCE;
+        }}
+        role="region"
+        aria-label={t("chat.conversation")}
+        tabIndex={0}
+        className="-mx-5 flex flex-1 flex-col px-5 -outline-offset-2 sm:-mx-8 sm:px-8 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"
+      >
+        {children}
+        {messages.length === 0 ? (
+          <div className="mt-auto pt-12">
+            <p className="max-w-[27em] pb-4">{intro.greeting}</p>
+            <ul>
               {intro.suggestions.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => sendFromButton(suggestion)}
-                  className="min-h-9 rounded-2xl border border-border bg-card px-3.5 py-1.5 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {suggestion}
-                </button>
+                <li key={suggestion} className="border-t border-ask-rule">
+                  <button
+                    type="button"
+                    onClick={(event) => sendFromButton(suggestion, originOf(event.currentTarget))}
+                    className="q-4 min-h-12 w-full py-2.5 text-left hover:underline hover:decoration-2 hover:underline-offset-4"
+                  >
+                    {suggestion}
+                  </button>
+                </li>
               ))}
-            </div>
-          ) : null}
-          {messages.map((message) => (
-            <ChatBubble key={message.id} message={message} />
-          ))}
-        </div>
+            </ul>
+          </div>
+        ) : (
+          <div className="pt-12">
+            {messages.map((message) =>
+              message.role === "user" ? (
+                <Question key={message.id} message={message} />
+              ) : (
+                <Answer key={message.id} message={message} mark={mark} />
+              ),
+            )}
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
 
-        <p role="status" className="sr-only">
-          {announcement}
-        </p>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+      <div ref={composerRef} className="sticky bottom-0 z-20 -mx-5 space-y-2 bg-ask px-5 pt-3 pb-2 sm:-mx-8 sm:px-8 lg:static">
         <div role="alert">
           {notice ? (
-            <div
-              className={clsx(
-                "flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-sm",
-                STATUS_TONES[notice.tone],
-              )}
-            >
-              <span>{notice.text}</span>
+            // Red on pink is too faint to read, so messages get the ground of the page.
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-control bg-sheet px-4 py-2">
+              <NoticeLine tone={notice.tone === "error" ? "error" : "info"} className="bg-transparent px-0 py-1">
+                {notice.text}
+              </NoticeLine>
               {retry ? (
-                <button
-                  type="button"
-                  onClick={() => sendFromButton(retry.question, retry.messageIds)}
-                  className="min-h-9 rounded-lg border border-current px-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
-                >
+                <Button variant="secondary" size="sm" onClick={() => sendFromButton(retry.question, undefined, retry.messageIds)}>
                   {t("common.retry")}
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}
         </div>
-        <ChatInput onSend={send} answering={isAnswering} />
+        <ChatInput
+          onSend={(question) => {
+            const field = composerRef.current?.querySelector("textarea");
+            return send(question, field ? originOf(field) : undefined);
+          }}
+          answering={isAnswering}
+        />
+        <div className="-ml-2.5 flex flex-wrap items-center">
+          <Button variant="quiet" size="sm" className="hover:bg-ask-field" onClick={() => drawerRef.current?.showModal()}>
+            {t("chat.historyShort")}
+          </Button>
+          {messages.length > 0 ? (
+            <Button variant="quiet" size="sm" className="hover:bg-ask-field" onClick={startNewChat}>
+              {t("chat.new")}
+            </Button>
+          ) : (
+            <span className="hidden px-2.5 text-fine text-ask-ink-2 sm:block">{t("chat.input.hint")}</span>
+          )}
+        </div>
       </div>
-    </div>
+      <p className="max-w-[62ch] text-fine text-ask-ink-2">{t("site.chat.notice")}</p>
+    </section>
   );
+}
+
+function scrollsItself(column: HTMLElement): boolean {
+  return getComputedStyle(column).overflowY === "auto";
+}
+
+/** Keeps the end of the conversation above the field, which sticks to the bottom of a phone. */
+function followOnPage(end: HTMLElement | null, composer: HTMLElement | null) {
+  if (!end || !composer) return;
+  const hidden = end.getBoundingClientRect().bottom - (window.innerHeight - composer.offsetHeight);
+  // Further away means that the visitor has scrolled up, or on to the price list.
+  if (hidden > 0 && hidden < 2 * STICKY_DISTANCE) window.scrollBy({ top: hidden, behavior: "instant" });
 }

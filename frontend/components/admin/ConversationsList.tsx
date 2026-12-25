@@ -11,7 +11,7 @@ import { Pagination } from "./ui/pagination";
 import { useListParams } from "./useListParams";
 
 export function ConversationsList({ conversations }: { conversations: PaginatedResponse<Conversation> }) {
-  const { t, format } = useI18n();
+  const { t } = useI18n();
   const params = useListParams();
   const query = params.get("q");
 
@@ -26,22 +26,9 @@ export function ConversationsList({ conversations }: { conversations: PaginatedR
       {conversations.items.length === 0 ? (
         <EmptyState title={query ? t("admin.chats.noMatch") : t("admin.chats.empty")} />
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+        <ul>
           {conversations.items.map((conversation) => (
-            <li key={conversation.id}>
-              <Link
-                href={`/admin/chats/${conversation.id}`}
-                className="flex flex-col gap-1 px-4 py-3 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-              >
-                <span className="min-w-0 break-words font-medium text-foreground">
-                  {conversation.title || t("admin.chats.untitled")}
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {t("admin.chats.questions", { count: conversation.messageCount })} ·{" "}
-                  <time dateTime={conversation.updatedAt}>{format.dateTime(conversation.updatedAt)}</time>
-                </span>
-              </Link>
-            </li>
+            <ConversationLine key={conversation.id} conversation={conversation} />
           ))}
         </ul>
       )}
@@ -52,5 +39,26 @@ export function ConversationsList({ conversations }: { conversations: PaginatedR
         onPageChange={(page) => params.update({ page })}
       />
     </div>
+  );
+}
+
+/** A conversation is known by its first question. */
+export function ConversationLine({ conversation }: { conversation: Conversation }) {
+  const { t, format } = useI18n();
+  return (
+    <li className="border-t border-rule">
+      <Link
+        href={`/admin/chats/${conversation.id}`}
+        className="group grid gap-x-6 gap-y-1 py-3.5 -outline-offset-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline"
+      >
+        <span className="q-4 underline-offset-4 group-hover:underline group-hover:decoration-2">
+          {conversation.title || t("admin.chats.untitled")}
+        </span>
+        <span className="text-small text-ink-2">
+          {t("admin.chats.questions", { count: conversation.messageCount })},{" "}
+          <time dateTime={conversation.updatedAt}>{format.dateTime(conversation.updatedAt)}</time>
+        </span>
+      </Link>
+    </li>
   );
 }

@@ -1,9 +1,7 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 
 import { DeleteConversationButton } from "@/components/admin/DeleteConversationButton";
-import { ButtonLink } from "@/components/admin/ui/button";
-import { Card } from "@/components/admin/ui/card";
 import { Markdown } from "@/components/chat/Markdown";
 import { fetchConversation } from "@/lib/admin-api";
 import { adminMetadata } from "@/lib/admin-metadata";
@@ -25,23 +23,26 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <ButtonLink href="/admin/chats" variant="ghost">
-          <ArrowLeft aria-hidden="true" className="h-4 w-4" /> {t("admin.chats.all")}
-        </ButtonLink>
+        <Link href="/admin/chats" className="inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4">
+          {t("admin.chats.all")}
+        </Link>
         <DeleteConversationButton id={id} deleteConversation={deleteConversationAction} />
       </div>
-      <ol className="space-y-4">
+      {/* The two sides of the public page: what was asked, and what was said. */}
+      <ol>
         {messages.map((message) => (
-          <li key={message.id}>
-            <Card>
-              <p className="text-xs text-muted-foreground">
-                <time dateTime={message.createdAt}>{format.dateTime(message.createdAt)}</time> · {message.model}
+          <li key={message.id} className="lg:grid lg:grid-cols-[20rem_minmax(0,1fr)]">
+            <div className="bg-ask p-5 lg:border-t lg:border-ask-rule">
+              <h2 className="sr-only">{t("admin.chats.visitor")}</h2>
+              <p className="q-4 whitespace-pre-wrap lg:sticky lg:top-5">{message.userInput}</p>
+            </div>
+            <div className="space-y-3 border-rule py-5 lg:border-t lg:pl-10">
+              <h2 className="sr-only">{t("admin.chats.assistant")}</h2>
+              <Markdown className="max-w-[62ch]" text={message.responseText} />
+              <p className="text-fine text-ink-2">
+                {message.model}, <time dateTime={message.createdAt}>{format.dateTime(message.createdAt)}</time>
               </p>
-              <h2 className="mt-2 text-xs font-semibold text-muted-foreground">{t("admin.chats.visitor")}</h2>
-              <p className="whitespace-pre-wrap break-words text-sm text-foreground">{message.userInput}</p>
-              <h2 className="mt-4 text-xs font-semibold text-muted-foreground">{t("admin.chats.assistant")}</h2>
-              <Markdown className="text-sm text-foreground" text={message.responseText} />
-            </Card>
+            </div>
           </li>
         ))}
       </ol>
