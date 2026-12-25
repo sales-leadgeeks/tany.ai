@@ -137,7 +137,7 @@ is described in [`RELEASE-v2.0.0.md`](RELEASE-v2.0.0.md).
 - [x] P9-01: Every doc matches the code; CHANGELOG entry for v2.0.0.
 - [x] P9-02: Full gate suite, fresh-clone bootstrap from README only, final visual pass in 3 variants.
 - [x] P9-03: `docs/RELEASE-v2.0.0.md`.
-- [ ] P9-05 **(found)**: A backup can be restored with newer tools than the server; CI on `main` is green.
+- [x] P9-05 **(found)**: A backup can be restored with newer tools than the server; CI on `main` is green.
 - [x] P9-04 **(found)**: Forms keep their spacing and table buttons stay on one line.
 
 ## Log
@@ -238,3 +238,4 @@ One line per completed item: date, commit, how it was verified.
 - 2026-12-25 P9-01 (adc7fe0): every document read against the code; link checker; CHANGELOG v2.0.0
 - 2026-12-25 P9-02 (adc7fe0): bootstrap in a clean environment and browser; 51 screenshots; production stack test; gates on the final commit
 - 2026-12-25 P9-03 (adc7fe0): docs/RELEASE-v2.0.0.md
+- 2026-12-25 P9-05 (58c7091): restore drill with the tools of 16 and 18 and a damaged archive; CI run 51700597526 passed all six jobs
