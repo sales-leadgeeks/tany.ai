@@ -75,3 +75,20 @@ test.describe("with reduced motion", () => {
     expect(new Set(opacities)).toEqual(new Set(["1"]));
   });
 });
+
+// Every visitor downloads this, many of them on a phone. A heavy library that slips
+// into the public page shows up here.
+test("the public page stays small", async ({ page }) => {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Network.enable");
+  const urls = new Map<string, string>();
+  let scripts = 0;
+  session.on("Network.responseReceived", ({ requestId, response }) => urls.set(requestId, response.url));
+  session.on("Network.loadingFinished", ({ requestId, encodedDataLength }) => {
+    if (/\/_next\/static\/.*\.js$/.test(urls.get(requestId) ?? "")) scripts += encodedDataLength;
+  });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  expect(scripts, "bytes of compressed JavaScript").toBeGreaterThan(100 * 1024);
+  expect(scripts, "bytes of compressed JavaScript").toBeLessThan(185 * 1024);
+});

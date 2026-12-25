@@ -8,6 +8,8 @@
 | `backup-db.sh` | Backs up the database, see below |
 | `restore-db.sh`, `restore-drill.sh` | Restore a backup; prove that restoring works |
 | `install-hooks.sh`, `pre-commit-checks.sh` | Git pre-commit hook |
+| `load-test.js` | k6 load test, see [`docs/PERFORMANCE.md`](../docs/PERFORMANCE.md) |
+| `check-coverage.py` | Fails when a Go package is not tested enough |
 | `check-doc-links.py` | Finds broken links in the documentation |
 
 # PostgreSQL database backups

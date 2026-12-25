@@ -58,3 +58,7 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-24 | AI models and retention periods stay settings of the installation. | Per tenant. | Its operator holds the API keys, pays the bills and answers for the data. |
 | 2026-12-24 | Stop writing `analytics_summary`. | Add the tenant to it. | It was written after every chat with a query over the whole day and never read. |
 | 2026-12-24 | One generic table type for services, projects and skills. | Add the condition to three copies of the same code. | One place to get it right. |
+| 2026-12-25 | Coverage has a limit per Go package, not one for all. | A total. | A total hides a new package without tests. |
+| 2026-12-25 | Lighthouse runs from a small script against the mock API. | Lighthouse CI. | It needs a session for the admin pages, and a server for reports would be one more thing to run. |
+| 2026-12-25 | Search in conversations reads the table. | A trigram index. | 0.4 s with 425,000 messages; the index would slow down every answer. |
+| 2026-12-25 | Drop three indexes on `analytics_events`. | Keep them. | No query used them with 350,000 rows. |

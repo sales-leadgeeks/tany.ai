@@ -104,6 +104,7 @@ that server, and are skipped when it is not set.
 | [Data model](docs/DATA-MODEL.md), [data privacy](docs/DATA-PRIVACY.md) | Tables; personal data and retention |
 | [API contract](docs/openapi.yaml) | OpenAPI 3 specification |
 | [Design](docs/DESIGN.md) | UI patterns and components |
+| [Performance](docs/PERFORMANCE.md) | Lighthouse, load test, database, limits in CI |
 | [Deployment](docs/DEPLOYMENT.md), [checklist](docs/DEPLOYMENT_CHECKLIST.md) | Deploy, verify, roll back |
 | [Runbooks](docs/RUNBOOKS.md) | Incidents, key rotation, recovery |
 | [Backups](scripts/README.md) | Database backup and scheduling |
