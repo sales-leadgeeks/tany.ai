@@ -358,7 +358,7 @@ export function ChatWindow({ intro, lines = NO_LINES, scene, children }: ChatWin
       >
         {children}
         {/* Beside the page the scene takes the height that is left; with a long text there is none. */}
-        {isEmpty ? <div className="hidden min-h-0 flex-1 pt-6 lg:grid">{scene}</div> : null}
+        {isEmpty ? <div className="hidden min-h-0 flex-1 pt-6 short:pt-3 lg:grid">{scene}</div> : null}
         {isEmpty ? (
           <div className="mt-auto pt-12 lg:pt-6 short:pt-5">
             <p className="max-w-[27em] pb-4 short:pb-3">{intro.greeting}</p>

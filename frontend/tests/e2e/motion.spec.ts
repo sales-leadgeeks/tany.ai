@@ -60,7 +60,8 @@ test("the player of the pictures is loaded only when there is one to show", asyn
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`the desk ${reducedMotion === "reduce" ? "stays as it is with reduced motion" : "gathers while the page scrolls"}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });
-    await page.setViewportSize({ width: 1440, height: 900 });
+    // The window of a small laptop. The picture has to fit there too.
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto("/");
     const things = page.locator("#chat .desk").filter({ visible: true });
     await expect(things).toBeVisible();

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 /* Laptops with little height, where the conversation has a column of its own. */
-@custom-variant short (@media (width >= 64rem) and (height < 48rem));
+@custom-variant short (@media (width >= 64rem) and (height < 54rem));
 
 /* Shown until Special Gothic has loaded, with its proportions, so that nothing moves when
    it arrives. Computed from the font file; Next.js has no numbers for this one. */
@@ -434,7 +434,7 @@
   .desk[data-pose="loose"] > svg {
     transform: var(--loose);
   }
-  @container (height < 7.5rem) {
+  @container (height < 6.75rem) {
     .desk {
       display: none;
     }

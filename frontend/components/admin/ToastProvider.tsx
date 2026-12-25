@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, type ReactNode, useCallback, useContext, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { ChevronDown, X } from "lucide-react";
 import { clsx } from "clsx";
 
@@ -50,13 +51,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 /**
  * The line at the bottom is the clock: when its animation ends, the message goes. So the
  * time stands still by itself while the pointer or the focus is here. A click keeps the
- * message open. Errors stay until they are closed.
+ * message open. Errors stay until they are closed. On another page neither has a meaning.
  */
 function ToastCard({ toast: { type, message, details = [] }, onEnd }: { toast: Toast; onEnd: () => void }) {
   const { t } = useI18n();
   const [kept, setKept] = useState(type === "error");
   const [open, setOpen] = useState(false);
   const hasDetails = details.length > 0;
+
+  const pathname = usePathname();
+  const [cameFrom] = useState(pathname);
+  useEffect(() => {
+    if (kept && pathname !== cameFrom) onEnd();
+  }, [cameFrom, kept, onEnd, pathname]);
 
   return (
     <div className="toast pointer-events-auto relative w-full max-w-sm overflow-hidden rounded-control border border-ink bg-sheet shadow-float">

@@ -1,9 +1,12 @@
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fireEvent, render, screen } from "@/tests/helpers/render";
 
 import { ToastProvider, useToast } from "../ToastProvider";
+
+let pathname = "/admin/leads";
+vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
 function Page({ toast }: { toast: Parameters<ReturnType<typeof useToast>>[0] }) {
   const push = useToast();
@@ -23,6 +26,10 @@ async function show(toast: Parameters<ReturnType<typeof useToast>>[0]) {
 }
 
 describe("a toast", () => {
+  beforeEach(() => {
+    pathname = "/admin/leads";
+  });
+
   it("goes when its time line has run out", async () => {
     const { clock } = await show({ type: "success", message: "Tersimpan." });
     expect(screen.getByRole("status")).toHaveTextContent("Tersimpan.");
@@ -47,6 +54,21 @@ describe("a toast", () => {
     const { clock } = await show({ type: "error", message: "Gagal." });
     expect(clock).toBeNull();
     expect(screen.getByText("Gagal.")).toBeInTheDocument();
+  });
+
+  it("does not follow to another page when it was kept open", async () => {
+    const app = () => (
+      <ToastProvider>
+        <Page toast={{ type: "error", message: "Gagal." }} />
+      </ToastProvider>
+    );
+    const { rerender } = render(app());
+    await userEvent.click(screen.getByRole("button", { name: "Go" }));
+    rerender(app());
+    expect(screen.getByText("Gagal.")).toBeInTheDocument();
+    pathname = "/admin/services";
+    rerender(app());
+    expect(screen.queryByText("Gagal.")).toBeNull();
   });
 
   it("makes room for newer ones", async () => {

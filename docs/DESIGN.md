@@ -226,7 +226,8 @@ does: loose questions in, one clear answer out.
   is missing: the picture is decoration and hidden from screen readers.
 - Pointing at a suggested question lifts the thing that belongs to it: the price list, the
   calendar or the folder.
-- It leaves when a conversation begins. The space is needed for answers.
+- It takes the height that the texts leave free, from about 710 px of window height, and it
+  leaves when a conversation begins. The space is needed for answers.
 
 ### Ask, then see where the answer stands
 
@@ -341,7 +342,7 @@ Controls are in `components/admin/ui/` and serve both sides.
 | `Section` | A titled group. `layout="side"` puts the title to the left of forms |
 | `OrderedTable` | Rows that can be moved, on a phone as blocks |
 | `StatusMessage` | Result of the last action, in a live region that stays in place |
-| `useToast()` | Result without a place on the page: from a list, or for several rows. Leaves after 6 seconds, waits under the pointer and the focus, stays after a click. Errors stay |
+| `useToast()` | Result without a place on the page: from a list, or for several rows. Leaves after 6 seconds, waits under the pointer and the focus, stays after a click. Errors stay. On another page both are gone |
 | `useConfirm()` | A question before something that cannot be undone. Never a message in a corner. `typed` asks for the name as well |
 | `BulkToolbar`, `useBulk()` | Selected rows: the bar, and one request after the other with one report |
 | `Steps`, `Step` | Form in steps with checks |
