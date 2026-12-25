@@ -1,29 +1,35 @@
 "use client";
 
-import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { startTransition, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Eye, EyeOff, Trash2 } from "lucide-react";
 
 import type { ActionResult } from "@/lib/action-result";
 import { useI18n } from "@/lib/i18n/client";
 import { applyFieldErrors } from "@/lib/form-errors";
 import { matchesSearch } from "@/lib/search";
+import { useSelection } from "@/lib/use-selection";
 import type { Service } from "@/lib/types/admin";
 import { serviceSchema, type ServiceFormInput, type ServiceFormValues } from "@/lib/validators";
 
 import { Form } from "@/components/ui/Form";
+import { BulkAction, BulkToolbar } from "./BulkToolbar";
 import { OrderedTable } from "./OrderedTable";
 import { SaveBar } from "./SaveBar";
 import { Button } from "./ui/button";
-import { Section } from "./ui/section";
 import { EmptyState } from "./ui/empty-state";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
+import { Morph } from "./ui/morph";
 import { SearchInput } from "./ui/search-input";
 import { Select } from "./ui/select";
 import { StatusMessage } from "./ui/status-message";
+import { Step, Steps } from "./ui/steps";
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
+import { useBulk } from "./useBulk";
+import { useDeletion } from "./useDeletion";
 import { useOrderedList } from "./useOrderedList";
 import { useUnsavedChanges } from "./useUnsavedChanges";
 
@@ -53,6 +59,13 @@ export function ServicesManager({
   /** Where the focus goes when the list comes back. */
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ service?: Service } | null>(null);
+  // In a transition, so that the name moves between the row and the form.
+  const open = (next: { service?: Service }) => startTransition(() => setEditor(next));
+  const backToList = (focus: string) =>
+    startTransition(() => {
+      setReturnTo(focus);
+      setEditor(null);
+    });
   // From here on the focus belongs to the search, also when the edited line comes back.
   const filterBy = <V,>(apply: (value: V) => void) => (value: V) => {
     setReturnTo(null);
@@ -64,10 +77,25 @@ export function ServicesManager({
       matchesSearch(query, service.name, service.description, service.duration_label),
   );
 
-  const handleDelete = (service: Service) => {
-    if (!window.confirm(t("content.services.confirmDelete", { name: service.name }))) return;
-    list.run(() => deleteService({ id: service.id }), () => list.remove(service.id));
-  };
+  const selection = useSelection(visible.map(({ id }) => id));
+  const chosen = visible.filter(({ id }) => selection.has(id));
+  const deletion = useDeletion<Service>({
+    items: t("content.services.items"),
+    nameOf: (service) => service.name,
+    question: (name) => t("content.services.confirmDelete", { name }),
+    remove: (service) => deleteService({ id: service.id }),
+    onRemoved: (service) => list.remove(service.id),
+  });
+  const bulk = useBulk();
+  const setMany = (is_active: boolean) =>
+    bulk.runMany({
+      targets: chosen.filter((service) => service.is_active !== is_active),
+      nameOf: (service) => service.name,
+      task: (service) => toggleService({ id: service.id, is_active }),
+      apply: (_, saved) => list.replace(saved),
+      done: (count) => t("admin.bulk.changed", { count, items: t("content.services.items") }),
+    });
+  const busy = list.busy || bulk.busy || deletion.busy;
 
   if (editor) {
     const { service } = editor;
@@ -79,14 +107,12 @@ export function ServicesManager({
           busy={list.busy}
           onClose={() => {
             list.setStatus(null);
-            setReturnTo(service?.id ?? "new");
-            setEditor(null);
+            backToList(service?.id ?? "new");
           }}
           onSubmit={(values, onFieldErrors) => {
             const done = (saved: Service) => {
               list.put(saved);
-              setReturnTo(saved.id);
-              setEditor(null);
+              backToList(saved.id);
             };
             list.run(() => (service ? updateService({ id: service.id, values }) : createService(values)), done, onFieldErrors);
           }}
@@ -97,32 +123,67 @@ export function ServicesManager({
 
   return (
     <div className="space-y-6">
-      <StatusMessage status={list.status} />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <SearchInput label={t("content.services.search")} value={query} onChange={filterBy(setQuery)} />
-        <Select
-          aria-label={t("content.services.filter")}
-          value={filter}
-          onChange={(event) => filterBy(setFilter)(event.target.value as VisibilityFilter)}
-          className="sm:max-w-44"
-        >
-          <option value="all">{t("content.services.allStatuses")}</option>
-          <option value="active">{t("content.services.active")}</option>
-          <option value="inactive">{t("content.services.inactive")}</option>
-        </Select>
-        <Button className="sm:ml-auto" autoFocus={returnTo === "new"} onClick={() => setEditor({})}>
-          {t("content.services.add")}
-        </Button>
-      </div>
+      {deletion.dialog}
+      <BulkToolbar
+        selection={selection}
+        actions={
+          <>
+            <BulkAction label={t("content.services.showSelected")} busy={busy} onClick={() => setMany(true)}>
+              <Eye aria-hidden="true" className="h-4 w-4" />
+            </BulkAction>
+            <BulkAction label={t("content.services.hideSelected")} busy={busy} onClick={() => setMany(false)}>
+              <EyeOff aria-hidden="true" className="h-4 w-4" />
+            </BulkAction>
+            <BulkAction label={t("admin.bulk.delete")} busy={busy} onClick={() => void deletion.ask(chosen)}>
+              <Trash2 aria-hidden="true" className="h-4 w-4" />
+            </BulkAction>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <SearchInput label={t("content.services.search")} value={query} onChange={filterBy(setQuery)} />
+          <Select
+            aria-label={t("content.services.filter")}
+            value={filter}
+            onChange={(event) => filterBy(setFilter)(event.target.value as VisibilityFilter)}
+            className="sm:max-w-44"
+          >
+            <option value="all">{t("content.services.allStatuses")}</option>
+            <option value="active">{t("content.services.active")}</option>
+            <option value="inactive">{t("content.services.inactive")}</option>
+          </Select>
+          <Button className="sm:ml-auto" autoFocus={returnTo === "new"} onClick={() => open({})}>
+            {t("content.services.add")}
+          </Button>
+        </div>
+      </BulkToolbar>
 
       {visible.length === 0 ? (
-        <EmptyState title={list.items.length > 0 ? t("content.services.noMatch") : t("content.services.empty")}>
-          {list.items.length > 0 ? null : t("content.services.emptyHint")}
-        </EmptyState>
+        list.items.length > 0 ? (
+          <EmptyState
+            title={t("content.services.noMatch")}
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setQuery("");
+                  setFilter("all");
+                }}
+              >
+                {t("admin.showAll")}
+              </Button>
+            }
+          >
+            {t("admin.noMatchHint")}
+          </EmptyState>
+        ) : (
+          <EmptyState title={t("content.services.empty")} action={<Button variant="secondary" onClick={() => open({})}>{t("content.services.add")}</Button>}>
+            {t("content.services.emptyHint")}
+          </EmptyState>
+        )
       ) : (
         <OrderedTable
           id="services"
-          kind="service"
           items={visible}
           allItems={list.items}
           itemName={(service) => service.name}
@@ -156,9 +217,10 @@ export function ServicesManager({
             },
           ]}
           onMove={list.move}
-          onEdit={(service) => setEditor({ service })}
-          onDelete={handleDelete}
-          busy={list.busy}
+          onEdit={(service) => open({ service })}
+          onDelete={(service) => void deletion.ask([service])}
+          selection={selection}
+          busy={busy}
         />
       )}
     </div>
@@ -190,10 +252,14 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
     setError,
     formState: { errors, isDirty },
   } = useForm<ServiceFormInput, unknown, ServiceFormValues>({ resolver: zodResolver(serviceSchema(t)), defaultValues });
-  useUnsavedChanges(isDirty && !busy);
+  const [name, price_min, price_max, duration_label, is_active] = useWatch({
+    control,
+    name: ["name", "price_min", "price_max", "duration_label", "is_active"],
+  });
+  const leave = useUnsavedChanges(isDirty && !busy);
 
-  const close = () => {
-    if (!isDirty || window.confirm(t("admin.save.leave"))) onClose();
+  const close = async () => {
+    if (!isDirty || (await leave.confirmLeave())) onClose();
   };
 
   return (
@@ -203,46 +269,59 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
         onSubmit(values, (fieldErrors) => applyFieldErrors(setError, Object.keys(defaultValues), fieldErrors)),
       )}
     >
-      <Section layout="side" title={service ? t("content.services.edit") : t("content.services.new")}>
-        <div className="grid max-w-[40rem] gap-5 sm:grid-cols-2">
-          <Field label={t("content.services.name")} required error={errors.name?.message}>
-            <Input autoFocus placeholder={t("content.services.nameExample")} {...register("name")} />
-          </Field>
-          <Field label={t("content.services.duration")} hint={t("content.services.durationHint")} error={errors.duration_label?.message}>
-            <Input placeholder={t("content.services.durationExample")} {...register("duration_label")} />
-          </Field>
-          <Field
-            label={t("content.services.description")}
-            hint={t("content.services.descriptionHint")}
-            error={errors.description?.message}
-            className="sm:col-span-2"
-          >
-            <Textarea {...register("description")} />
-          </Field>
-          {(["price_min", "price_max"] as const).map((name) => (
-            <Field key={name} label={name === "price_min" ? t("content.services.minPrice") : t("content.services.maxPrice")} error={errors[name]?.message}>
-              <Controller
-                name={name}
-                control={control}
-                render={({ field }) => (
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    step="any"
-                    ref={field.ref}
-                    onBlur={field.onBlur}
-                    value={field.value ?? ""}
-                    onChange={(event) => field.onChange(event.target.value === "" ? null : Number(event.target.value))}
-                  />
-                )}
-              />
+      {leave.dialog}
+      <h2 className="q-3 mb-8 break-words">
+        {service ? (
+          <Morph name={`services-${service.id}`}>
+            <span className="inline-block">{service.name}</span>
+          </Morph>
+        ) : (
+          t("content.services.new")
+        )}
+      </h2>
+      <Steps>
+        <Step title={t("content.services.stepOffer")} done={name.trim().length > 1}>
+          <div className="max-w-[40rem] space-y-5">
+            <Field label={t("content.services.name")} required error={errors.name?.message}>
+              <Input autoFocus placeholder={t("content.services.nameExample")} {...register("name")} />
             </Field>
-          ))}
-          <Field label={t("content.services.currency")} hint={t("content.services.currencyHint")} error={errors.currency?.message}>
-            <Input maxLength={3} {...register("currency")} />
-          </Field>
-          <Field label={t("content.services.public")} inline className="self-center" error={errors.is_active?.message}>
+            <Field label={t("content.services.description")} hint={t("content.services.descriptionHint")} error={errors.description?.message}>
+              <Textarea {...register("description")} />
+            </Field>
+          </div>
+        </Step>
+        <Step title={t("content.services.stepPrice")} done={(price_min ?? price_max ?? null) !== null && Boolean(duration_label?.trim())}>
+          <div className="grid max-w-[40rem] gap-5 sm:grid-cols-2">
+            {(["price_min", "price_max"] as const).map((name) => (
+              <Field key={name} label={name === "price_min" ? t("content.services.minPrice") : t("content.services.maxPrice")} error={errors[name]?.message}>
+                <Controller
+                  name={name}
+                  control={control}
+                  render={({ field }) => (
+                    <Input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      step="any"
+                      ref={field.ref}
+                      onBlur={field.onBlur}
+                      value={field.value ?? ""}
+                      onChange={(event) => field.onChange(event.target.value === "" ? null : Number(event.target.value))}
+                    />
+                  )}
+                />
+              </Field>
+            ))}
+            <Field label={t("content.services.currency")} hint={t("content.services.currencyHint")} error={errors.currency?.message}>
+              <Input maxLength={3} {...register("currency")} />
+            </Field>
+            <Field label={t("content.services.duration")} hint={t("content.services.durationHint")} error={errors.duration_label?.message}>
+              <Input placeholder={t("content.services.durationExample")} {...register("duration_label")} />
+            </Field>
+          </div>
+        </Step>
+        <Step title={t("content.services.stepPublic")} done={Boolean(is_active)}>
+          <Field label={t("content.services.public")} inline error={errors.is_active?.message}>
             <Controller
               name="is_active"
               control={control}
@@ -256,8 +335,8 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
               )}
             />
           </Field>
-        </div>
-      </Section>
+        </Step>
+      </Steps>
       <SaveBar isNew={!service} dirty={isDirty} saving={busy} submitLabel={t("content.services.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
     </Form>
   );

@@ -8,11 +8,13 @@ import type { ActionResult } from "@/lib/action-result";
 import type { AnalyticsFilter } from "@/lib/admin-api";
 import { providerLabel } from "@/lib/ai";
 import { useI18n } from "@/lib/i18n/client";
+import { homePath } from "@/lib/i18n/config";
 import { code, rich } from "@/lib/i18n/rich";
 import type { AnalyticsEvent } from "@/lib/types/admin";
 
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
+import { Button, ButtonLink } from "../ui/button";
+import { EmptyState } from "../ui/empty-state";
 import { Section } from "../ui/section";
 import { Field } from "../ui/field";
 import { Input } from "../ui/input";
@@ -257,9 +259,20 @@ function ProviderTable({ rows }: { rows: ProviderPoint[] }) {
 }
 
 function EventsTable({ events }: { events: AnalyticsEvent[] }) {
-  const { t, format } = useI18n();
+  const { t, format, locale } = useI18n();
   if (events.length === 0) {
-    return <p className="text-ink-2">{t("insights.analytics.noInteractions")}</p>;
+    return (
+      <EmptyState
+        title={t("insights.analytics.noInteractions")}
+        action={
+          <ButtonLink href={homePath(locale)} variant="secondary">
+            {t("admin.chats.tryIt")}
+          </ButtonLink>
+        }
+      >
+        {t("insights.analytics.noInteractionsHint")}
+      </EmptyState>
+    );
   }
   return (
     <TableFrame label={t("insights.analytics.log")}>

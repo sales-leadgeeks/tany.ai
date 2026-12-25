@@ -3,8 +3,11 @@ import Link from "next/link";
 import { clsx } from "clsx";
 
 import { ConversationLine } from "@/components/admin/ConversationsList";
+import { ButtonLink } from "@/components/admin/ui/button";
+import { StepMark } from "@/components/admin/ui/steps";
 import { fetchConversations, fetchLeads, fetchProfile, fetchProjects, fetchServices, fetchSkills } from "@/lib/admin-api";
 import { adminMetadata } from "@/lib/admin-metadata";
+import { homePath } from "@/lib/i18n/config";
 import { getI18n } from "@/lib/i18n/server";
 
 export const generateMetadata = adminMetadata("/admin");
@@ -19,16 +22,21 @@ export default async function AdminDashboardPage() {
     fetchLeads({ limit: 4 }),
     fetchConversations({ limit: 6 }),
   ]);
-  const { t, format } = await getI18n();
+  const { t, format, locale } = await getI18n();
   const activeServices = services.filter((service) => service.is_active);
-  const names = (list: string[], empty: string) => (list.length ? format.list(list) : <span className="text-ink-2">{empty}</span>);
 
   return (
     <div className="space-y-14">
       <div className="grid gap-x-12 gap-y-12 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Counted href="/admin/chats" title={t("admin.nav.chats.label")} count={format.number(conversations.total)} className="self-start bg-ask px-5 pb-2">
           {conversations.items.length === 0 ? (
-            <p className="border-t border-ask-rule py-4 text-ask-ink-2">{t("admin.chats.empty")}</p>
+            <div className="space-y-3 border-t border-ask-rule py-4">
+              <p>{t("admin.chats.empty")}</p>
+              <p className="text-small text-ask-ink-2">{t("admin.chats.emptyHint")}</p>
+              <ButtonLink href={homePath(locale)} variant="secondary">
+                {t("admin.chats.tryIt")}
+              </ButtonLink>
+            </div>
           ) : (
             <ul>
               {conversations.items.map((conversation) => (
@@ -40,7 +48,13 @@ export default async function AdminDashboardPage() {
 
         <Counted href="/admin/leads" title={t("admin.nav.leads.label")} count={format.number(leads.total)}>
           {leads.items.length === 0 ? (
-            <p className="border-t border-rule py-4 text-ink-2">{t("admin.dashboard.noLeads")}</p>
+            <div className="space-y-3 border-t border-rule py-4">
+              <p>{t("admin.leads.empty")}</p>
+              <p className="text-small text-ink-2">{t("admin.leads.emptyHint")}</p>
+              <ButtonLink href={`${homePath(locale)}#contact`} variant="secondary">
+                {t("admin.leads.openForm")}
+              </ButtonLink>
+            </div>
           ) : (
             <ul>
               {leads.items.map((lead) => (
@@ -64,21 +78,23 @@ export default async function AdminDashboardPage() {
           {t("admin.menu.groups.answers")}
         </h2>
         <dl className="mt-5">
-          <Material href="/admin/profile" title={profile ? t("admin.nav.profile.label") : t("admin.dashboard.fillProfile")}>
+          <Material href="/admin/profile" title={t("admin.nav.profile.label")} todo={t("admin.dashboard.fillProfile")} done={Boolean(profile)}>
             {profile ? [profile.name, profile.title, profile.location].filter(Boolean).join(", ") : t("admin.dashboard.noProfile")}
           </Material>
           <Material
             href="/admin/services"
             title={t("admin.nav.services.label")}
             count={t("admin.dashboard.countOf", { count: format.number(activeServices.length), total: format.number(services.length) })}
+            todo={t("content.services.add")}
+            done={activeServices.length > 0}
           >
-            {names(activeServices.map(({ name }) => name), t("admin.dashboard.noServices"))}
+            {activeServices.length ? format.list(activeServices.map(({ name }) => name)) : t("admin.dashboard.noServices")}
           </Material>
-          <Material href="/admin/projects" title={t("admin.nav.projects.label")} count={format.number(projects.length)}>
-            {names(projects.map(({ title }) => title), t("admin.dashboard.noProjects"))}
+          <Material href="/admin/projects" title={t("admin.nav.projects.label")} count={format.number(projects.length)} todo={t("content.projects.add")} done={projects.length > 0}>
+            {projects.length ? format.list(projects.map(({ title }) => title)) : t("admin.dashboard.noProjects")}
           </Material>
-          <Material href="/admin/skills" title={t("admin.nav.skills.label")} count={format.number(skills.length)}>
-            {names(skills.map(({ name }) => name), t("content.skills.empty"))}
+          <Material href="/admin/skills" title={t("admin.nav.skills.label")} count={format.number(skills.length)} todo={t("content.skills.write")} done={skills.length > 0}>
+            {skills.length ? format.list(skills.map(({ name }) => name)) : t("content.skills.empty")}
           </Material>
         </dl>
       </section>
@@ -101,16 +117,27 @@ function Counted({ href, title, count, className, children }: CountedProps) {
   );
 }
 
-function Material({ href, title, count, children }: { href: string; title: string; count?: string; children: ReactNode }) {
+type MaterialProps = { href: string; title: string; count?: string; /** What to do as long as it is missing. */ todo: string; done: boolean; children: ReactNode };
+
+/** One thing that the assistant answers with. A check says that it is there. */
+function Material({ href, title, count, todo, done, children }: MaterialProps) {
   return (
-    <div className="grid gap-x-10 gap-y-1 border-t border-rule py-4 sm:grid-cols-[13rem_minmax(0,1fr)]">
-      <dt>
+    <div className="grid gap-x-10 gap-y-2 border-t border-rule py-4 sm:grid-cols-[15rem_minmax(0,1fr)_auto] sm:items-center">
+      <dt className="flex items-center gap-3">
+        <StepMark done={done} />
         <Link href={href} className="group inline-flex min-h-11 items-center gap-2 sm:min-h-0">
           <span className="font-semibold underline decoration-control underline-offset-4 group-hover:decoration-ink">{title}</span>
           {count ? <span className="text-ink-2">{count}</span> : null}
         </Link>
       </dt>
-      <dd className="min-w-0 text-small break-words">{children}</dd>
+      <dd className="min-w-0 text-small break-words max-sm:pl-10">{children}</dd>
+      {done ? null : (
+        <dd className="max-sm:pl-10">
+          <ButtonLink href={href} variant="secondary" size="sm">
+            {todo}
+          </ButtonLink>
+        </dd>
+      )}
     </div>
   );
 }

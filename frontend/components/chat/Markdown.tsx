@@ -38,7 +38,6 @@ function marked(mark: Marker, drawn: boolean, linkTo: (line: Line) => string): R
             <a
               key={index}
               href={linkTo(line)}
-              data-kind={line.kind}
               className={clsx("mark font-semibold hover:underline hover:underline-offset-4", drawn && "mark-drawn")}
             >
               {part}

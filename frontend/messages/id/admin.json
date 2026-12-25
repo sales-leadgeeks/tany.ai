@@ -83,8 +83,10 @@
     "saving": "Menyimpan…",
     "dirty": "Ada perubahan yang belum disimpan.",
     "clean": "Semua perubahan sudah tersimpan.",
-    "leave": "Perubahan belum disimpan. Tinggalkan halaman ini?",
-    "backToList": "Kembali ke daftar"
+    "leave": "Tinggalkan",
+    "backToList": "Kembali ke daftar",
+    "leaveTitle": "Tinggalkan tanpa menyimpan?",
+    "stay": "Lanjut mengedit"
   },
   "pages": {
     "label": "Halaman {items}",
@@ -116,7 +118,6 @@
     "countOf": "{count} dari {total}",
     "fillProfile": "Isi profil",
     "noProfile": "Profil belum diisi. Situs dan asisten AI membutuhkannya.",
-    "noLeads": "Belum ada lead.",
     "noServices": "Belum ada layanan aktif.",
     "noProjects": "Belum ada proyek."
   },
@@ -132,7 +133,8 @@
     "delete": "Hapus lead dari {name}",
     "confirmDelete": "Hapus lead dari {name}?",
     "deleted": "Lead dihapus.",
-    "deleteFailed": "Lead gagal dihapus."
+    "deleteFailed": "Lead gagal dihapus.",
+    "openForm": "Buka formulir kontak"
   },
   "chats": {
     "items": "percakapan",
@@ -150,7 +152,9 @@
     "deleting": "Menghapus…",
     "confirmDelete": "Hapus percakapan ini beserta semua pesannya?",
     "deleteFailed": "Percakapan gagal dihapus.",
-    "emptyHint": "Pertanyaan yang diajukan pengunjung di situs publik akan muncul di sini."
+    "emptyHint": "Pertanyaan yang diajukan pengunjung di situs publik akan muncul di sini.",
+    "deleted": "Percakapan dihapus.",
+    "tryIt": "Coba bertanya di situs"
   },
   "settings": {
     "password": {
@@ -167,10 +171,11 @@
     "sessions": {
       "title": "Sesi",
       "description": "Pakai ini kalau perangkat Anda hilang atau Anda lupa keluar di komputer lain. Anda perlu masuk lagi di semua perangkat.",
-      "confirm": "Keluar dari semua perangkat, termasuk yang ini?",
+      "confirm": "Keluar dari semua perangkat?",
       "end": "Keluar dari semua perangkat",
       "ending": "Memproses…",
-      "failed": "Sesi gagal diakhiri. Coba lagi sebentar lagi."
+      "failed": "Sesi gagal diakhiri. Coba lagi sebentar lagi.",
+      "confirmHint": "Semua sesi berakhir, termasuk yang ini. Anda perlu masuk lagi."
     },
     "theme": {
       "title": "Tema",
@@ -219,6 +224,34 @@
     "created": "Situs dibuat.",
     "updated": "Situs diperbarui.",
     "deleted": "Situs dihapus.",
-    "promptDelete": "Semua isi, pengunjung, dan akun situs ini akan dihapus dan tidak bisa dikembalikan. Ketik \"{name}\" untuk menghapus."
-  }
+    "confirmDelete": "Hapus situs \"{name}\"?",
+    "deleteHint": "Semua isi, pengunjung, dan akun situs ini akan dihapus. Ini tidak bisa dibatalkan. Ketik nama situs untuk melanjutkan.",
+    "typeName": "Nama situs"
+  },
+  "toast": {
+    "keep": "Klik supaya pesan ini tetap terbuka",
+    "close": "Tutup pesan"
+  },
+  "bulk": {
+    "label": "Tindakan untuk baris terpilih",
+    "select": "Pilih {name}",
+    "selectAll": "Pilih semua",
+    "selected": {
+      "other": "{count} dipilih"
+    },
+    "clear": "Batalkan pilihan",
+    "delete": "Hapus yang dipilih",
+    "confirmDelete": "Hapus {count} {items}?",
+    "deleted": "{count} {items} dihapus.",
+    "changed": "{count} {items} diperbarui.",
+    "failed": {
+      "other": "{count} gagal diproses."
+    },
+    "nothing": "Tidak ada yang berubah: semuanya sudah begitu."
+  },
+  "steps": {
+    "done": "Lengkap"
+  },
+  "noMatchHint": "Coba kata lain, atau tampilkan semuanya lagi.",
+  "showAll": "Tampilkan semua"
 }

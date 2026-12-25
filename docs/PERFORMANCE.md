@@ -21,15 +21,16 @@ simulated phone with a slow connection; the median of three runs counts.
 
 ### Downloads
 
-Compressed sizes of a first visit. CSS is 10 kB and the font 71 kB everywhere.
+Compressed sizes of a first visit. CSS is 12 kB and the font 71 kB everywhere.
 
 | Page | JavaScript | What it adds |
 |---|---|---|
-| `/` | 172 kB | React and Next.js are 120 kB of it. A test fails above 185 kB |
-| `/login`, `/admin`, lists | 155–164 kB | |
-| Pages with forms | 206–208 kB | `react-hook-form` and `zod` |
-| Skills, services, projects | 224–229 kB | `dnd-kit` for sorting, only on these pages |
-| Analytics | 258 kB | `recharts`, 92 kB, loaded after the numbers are on the screen |
+| `/` | 175 kB | React and Next.js are 120 kB of it. A test fails above 185 kB |
+| `/login`, `/admin`, lists | 156–169 kB | |
+| Pages with forms | 209–212 kB | `react-hook-form` and `zod` |
+| Skills, services, projects | 229–234 kB | `dnd-kit` for sorting, only on these pages |
+| Analytics | 261 kB | `recharts`, 92 kB, loaded after the numbers are on the screen |
+| No page at first | 47 kB | `lottie-web`, loaded when a message was sent or there are no leads yet. A test fails when `/` starts with it |
 
 Images go through `next/image`. Fonts are served from the site itself, reduced to Latin
 letters.

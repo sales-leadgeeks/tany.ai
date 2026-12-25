@@ -54,5 +54,7 @@
     "other": "See {count} marked lines"
   },
   "open": "Open now",
-  "stopped": "This answer was stopped and is not complete."
+  "stopped": "This answer was stopped and is not complete.",
+  "noHistoryHint": "Your conversations in this browser are kept here, so you can go on later.",
+  "startAsking": "Ask something"
 }

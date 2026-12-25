@@ -46,11 +46,12 @@ test.describe("with several sites", () => {
     await page.getByLabel("Nama pemilik").fill("Budi Santoso");
     await page.getByRole("button", { name: "Simpan" }).click();
     await expect(page.getByRole("heading", { name: "Budi Santoso" })).toBeVisible();
-    page.once("dialog", (dialog) => dialog.accept("Budi")); // not the full name
     await page.getByRole("button", { name: "Hapus: Budi Santoso" }).click();
-    await expect(page.getByRole("heading", { name: "Budi Santoso" })).toBeVisible();
-    page.once("dialog", (dialog) => dialog.accept("Budi Santoso"));
-    await page.getByRole("button", { name: "Hapus: Budi Santoso" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Nama situs").fill("Budi"); // not the full name
+    await expect(dialog.getByRole("button", { name: "Hapus" })).toBeDisabled();
+    await dialog.getByLabel("Nama situs").fill("Budi Santoso");
+    await dialog.getByRole("button", { name: "Hapus" }).click();
     await expect(page.getByText("Situs dihapus.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Budi Santoso" })).toHaveCount(0);
     // The web server still had a copy of it.

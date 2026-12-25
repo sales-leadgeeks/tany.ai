@@ -9,13 +9,20 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
 }));
 
-// jsdom knows the element but not how to open it. The page calls showModal and close.
+// jsdom knows the element but not how to open it. This does what the page relies on:
+// the focus goes in, comes back, and closing is announced.
 if (typeof HTMLDialogElement !== "undefined") {
+  const before = new WeakMap<HTMLDialogElement, Element | null>();
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    before.set(this, document.activeElement);
     this.open = true;
+    this.querySelector<HTMLElement>("button, input")?.focus();
   };
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    if (!this.open) return;
     this.open = false;
+    (before.get(this) as HTMLElement | null)?.focus();
+    this.dispatchEvent(new Event("close"));
   };
 }
 

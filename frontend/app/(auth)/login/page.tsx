@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { Desk } from "@/components/Desk";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Wordmark } from "@/components/Wordmark";
 import { I18nProvider } from "@/lib/i18n/client";
@@ -32,6 +33,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <h1 className="q-2">{t("login.title")}</h1>
           <p className="max-w-[27em] text-lead">{t("login.description")}</p>
         </div>
+        <Desk pose="tidy" className="hidden min-h-0 flex-1 lg:grid" />
       </div>
       <div className="px-5 py-10 sm:px-8 lg:px-14 lg:pt-[calc(1.25rem+2.75rem+18vh)]">
         <div className="max-w-96 space-y-6">

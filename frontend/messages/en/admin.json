@@ -83,8 +83,10 @@
     "saving": "Saving…",
     "dirty": "There are unsaved changes.",
     "clean": "All changes are saved.",
-    "leave": "Your changes are not saved. Leave this page?",
-    "backToList": "Back to the list"
+    "leave": "Leave",
+    "backToList": "Back to the list",
+    "leaveTitle": "Leave without saving?",
+    "stay": "Keep editing"
   },
   "pages": {
     "label": "Pages of {items}",
@@ -116,7 +118,6 @@
     "countOf": "{count} of {total}",
     "fillProfile": "Fill in profile",
     "noProfile": "The profile is empty. The site and the AI assistant need it.",
-    "noLeads": "No leads yet.",
     "noServices": "No active services yet.",
     "noProjects": "No projects yet."
   },
@@ -132,7 +133,8 @@
     "delete": "Delete the lead from {name}",
     "confirmDelete": "Delete the lead from {name}?",
     "deleted": "Lead deleted.",
-    "deleteFailed": "The lead was not deleted."
+    "deleteFailed": "The lead was not deleted.",
+    "openForm": "Open the contact form"
   },
   "chats": {
     "items": "conversations",
@@ -151,7 +153,9 @@
     "deleting": "Deleting…",
     "confirmDelete": "Delete this conversation and all its messages?",
     "deleteFailed": "The conversation was not deleted.",
-    "emptyHint": "Questions that visitors ask on the public site will appear here."
+    "emptyHint": "Questions that visitors ask on the public site will appear here.",
+    "deleted": "Conversation deleted.",
+    "tryIt": "Ask something on the site"
   },
   "settings": {
     "password": {
@@ -168,10 +172,11 @@
     "sessions": {
       "title": "Sessions",
       "description": "Use this if you lost a device or forgot to sign out on another computer. You will have to sign in again everywhere.",
-      "confirm": "Sign out on all devices, including this one?",
+      "confirm": "Sign out on every device?",
       "end": "Sign out on all devices",
       "ending": "Signing out…",
-      "failed": "The sessions were not ended. Try again in a moment."
+      "failed": "The sessions were not ended. Try again in a moment.",
+      "confirmHint": "Every session ends, this one too. You will have to sign in again."
     },
     "theme": {
       "title": "Theme",
@@ -220,6 +225,36 @@
     "created": "Site created.",
     "updated": "Site updated.",
     "deleted": "Site deleted.",
-    "promptDelete": "All content, visitors and accounts of this site will be deleted for good. Type \"{name}\" to delete it."
-  }
+    "confirmDelete": "Delete the site \"{name}\"?",
+    "deleteHint": "All content, visitors and accounts of this site will be deleted. This cannot be undone. Type the name of the site to go on.",
+    "typeName": "Name of the site"
+  },
+  "toast": {
+    "keep": "Click to keep this message open",
+    "close": "Close message"
+  },
+  "bulk": {
+    "label": "Actions for the selected rows",
+    "select": "Select {name}",
+    "selectAll": "Select all",
+    "selected": {
+      "one": "{count} selected",
+      "other": "{count} selected"
+    },
+    "clear": "Clear the selection",
+    "delete": "Delete the selected ones",
+    "confirmDelete": "Delete {count} {items}?",
+    "deleted": "{count} {items} deleted.",
+    "changed": "{count} {items} updated.",
+    "failed": {
+      "one": "{count} could not be processed.",
+      "other": "{count} could not be processed."
+    },
+    "nothing": "Nothing changed: all of them were like that already."
+  },
+  "steps": {
+    "done": "Complete"
+  },
+  "noMatchHint": "Try another word, or show everything again.",
+  "showAll": "Show all"
 }

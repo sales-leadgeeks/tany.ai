@@ -35,7 +35,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
         aria-hidden="true"
         className="inline-flex h-6 w-10 items-center rounded-[12px] border border-control bg-sheet outline-2 outline-offset-2 outline-transparent transition-colors peer-checked:border-ink peer-checked:bg-ink peer-focus-visible:outline-ink"
       >
-        <span className="ml-[3px] block h-4 w-4 rounded-[50%] bg-control transition-[transform,background-color] duration-(--t-state) ease-spring group-has-[:checked]:translate-x-4 group-has-[:checked]:bg-sheet motion-reduce:duration-0" />
+        <span className="ml-[3px] block h-4 w-4 rounded-[50%] bg-control transition-[transform,background-color] duration-(--t-ui) group-has-[:checked]:translate-x-4 group-has-[:checked]:bg-sheet motion-reduce:duration-0" />
       </span>
     </label>
   );

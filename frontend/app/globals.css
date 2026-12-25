@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 /* Laptops with little height, where the conversation has a column of its own. */
-@custom-variant short (@media (width >= 64rem) and (height < 48rem));
+@custom-variant short (@media (width >= 64rem) and (height < 54rem));
 
 /* Shown until Special Gothic has loaded, with its proportions, so that nothing moves when
    it arrives. Computed from the font file; Next.js has no numbers for this one. */
@@ -38,26 +38,23 @@
   --rule: #dadbd8;
   --ask-rule: #8f5561;
   --control: #7b7d84;
-  --mark-service: #ffe14a;
-  --mark-project: #9cd3f5;
-  --mark-skill: #bfe08f;
+  --mark: #ffe14a;
   --danger: #b3261e;
   --ok: #1e6b3a;
   --float: 0 10px 30px rgb(25 26 30 / 0.16);
 
-  --t-feedback: 120ms;
-  --t-state: 200ms;
-  --t-state-out: 130ms;
-  --t-move: 340ms;
-  --t-move-out: 220ms;
-  --t-travel: 380ms;
-  --t-mark: 260ms;
-  --e-out: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --e-in: cubic-bezier(0.5, 0, 0.9, 0.4);
-  /* A damped spring (0.82) that passes its target by about one percent. */
-  --e-spring: linear(
-    0, 0.112 6%, 0.331 12%, 0.551 18%, 0.727 24%, 0.852 30%, 0.931 36%, 0.977 42%, 1.004 50%, 1.011 58%, 1.01 66%, 1.006 76%, 1.002 88%, 1
-  );
+  /* The things on the desk. Paper stays paper in the dark. */
+  --paper: #ffffff;
+  --paper-ink: #191a1e;
+  --paper-line: #d3d4d0;
+  --pen: #ffe14a;
+  --folder: #dd93a3;
+  --folder-back: #c4748a;
+
+  --t-press: 140ms;
+  --t-ui: 220ms;
+  --t-move: 400ms;
+  --e: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .dark {
@@ -72,12 +69,14 @@
   --rule: #3e4146;
   --ask-rule: #b58e97;
   --control: #868990;
-  --mark-service: #7a6710;
-  --mark-project: #1d5a80;
-  --mark-skill: #47631f;
+  --mark: #7a6710;
   --danger: #ff9f97;
   --ok: #93d5a5;
   --float: 0 10px 30px rgb(0 0 0 / 0.45);
+  --paper: #efece5;
+  --paper-line: #c5c2bb;
+  --folder: #8f5263;
+  --folder-back: #6f3b4a;
 }
 
 /* The defaults of Tailwind are removed, so that a colour, radius, shadow or text size
@@ -118,9 +117,8 @@
   --text-fine--line-height: 1.4;
 
   --ease-*: initial;
-  --ease-spring: var(--e-spring);
-  --default-transition-duration: var(--t-feedback);
-  --default-transition-timing-function: var(--e-out);
+  --default-transition-duration: var(--t-press);
+  --default-transition-timing-function: var(--e);
 
   --animate-*: initial;
 }
@@ -198,16 +196,15 @@
   }
 
   ::selection {
-    background-color: var(--mark-service);
+    background-color: var(--mark);
     color: var(--ink);
   }
 }
 
 @layer components {
-  /* A name in the colour of its kind. A background and not a pseudo-element, because a
+  /* A name with the highlighter over it. A background and not a pseudo-element, because a
      name inside an answer can wrap over two lines. */
   .mark {
-    --mark: var(--mark-service);
     margin-left: -0.15em;
     padding-inline: 0.15em;
     border-radius: var(--radius-mark);
@@ -215,22 +212,16 @@
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
-  .mark[data-kind="project"] {
-    --mark: var(--mark-project);
-  }
-  .mark[data-kind="skill"] {
-    --mark: var(--mark-skill);
-  }
 
   /* The name of a line on the page: the marker waits until an answer names it. */
   .mark-target {
     margin-right: -0.15em;
     background-size: 0% 92%;
-    transition: background-size var(--t-state-out) var(--e-in);
+    transition: background-size var(--t-press) var(--e);
   }
   [data-marked] .mark-target {
     background-size: 100% 92%;
-    transition: background-size var(--t-mark) var(--e-out);
+    transition: background-size var(--t-move) var(--e);
   }
 
   /* The writer's place in an answer that is still arriving: right behind the last word. */
@@ -248,7 +239,7 @@
   }
 
   .placeholder {
-    animation: page-in var(--t-state) var(--e-out) var(--t-state) both;
+    animation: page-in var(--t-ui) var(--e) var(--t-ui) both;
   }
 
   /* The bar above the sheet gets an edge as soon as something moves below it. */
@@ -267,15 +258,15 @@
   /* A drawer is a sheet that is pushed in from the side, so it stays opaque. */
   .drawer {
     transition-property: transform, display, overlay;
-    transition-duration: var(--t-move-out);
-    transition-timing-function: var(--e-in);
+    transition-duration: var(--t-ui);
+    transition-timing-function: var(--e);
     transition-behavior: allow-discrete;
     transform: translateX(-100%);
   }
   .drawer[open] {
     transform: none;
     transition-duration: var(--t-move);
-    transition-timing-function: var(--e-out);
+    transition-timing-function: var(--e);
   }
   @starting-style {
     .drawer[open] {
@@ -285,9 +276,9 @@
   .drawer::backdrop {
     background-color: rgb(25 26 30 / 0.45);
     transition:
-      opacity var(--t-move-out) var(--e-in),
-      display var(--t-move-out) allow-discrete,
-      overlay var(--t-move-out) allow-discrete;
+      opacity var(--t-ui) var(--e),
+      display var(--t-ui) allow-discrete,
+      overlay var(--t-ui) allow-discrete;
     opacity: 0;
   }
   .drawer[open]::backdrop {
@@ -300,10 +291,410 @@
   }
 }
 
+@layer components {
+  /* A dialog comes up a little and leaves faster. */
+  .dialog {
+    opacity: 0;
+    translate: 0 0.75rem;
+    transition:
+      opacity var(--t-press) var(--e),
+      translate var(--t-press) var(--e),
+      display var(--t-press) allow-discrete,
+      overlay var(--t-press) allow-discrete;
+  }
+  .dialog[open] {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: var(--t-ui);
+  }
+  .dialog::backdrop {
+    background-color: rgb(25 26 30 / 0.45);
+    opacity: 0;
+    transition:
+      opacity var(--t-press) var(--e),
+      display var(--t-press) allow-discrete,
+      overlay var(--t-press) allow-discrete;
+  }
+  .dialog[open]::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    .dialog[open] {
+      opacity: 0;
+      translate: 0 0.75rem;
+    }
+    .dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  .toast {
+    transition:
+      opacity var(--t-ui) var(--e),
+      translate var(--t-move) var(--e);
+  }
+  @starting-style {
+    .toast {
+      opacity: 0;
+      translate: 0 1rem;
+    }
+  }
+  /* The time that a message has left. It stands still while someone is reading. */
+  .toast-clock {
+    animation: toast-clock 6s linear both;
+  }
+  .toast:is(:hover, :focus-within) .toast-clock {
+    animation-play-state: paused;
+  }
+
+  .ring {
+    animation: ring 0.8s linear infinite;
+  }
+
+  /* The small parts of the pictures that follow the theme. */
+  .lottie-ink path {
+    stroke: var(--ink);
+  }
+
+  /* Opens to the height of its content. */
+  .fold {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition:
+      grid-template-rows var(--t-ui) var(--e),
+      visibility var(--t-ui);
+  }
+  .fold > * {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .fold[data-open] {
+    grid-template-rows: 1fr;
+    visibility: visible;
+  }
+
+  /* Two bars in one place. Only the one that is meant can be seen and reached. */
+  .swap {
+    transition:
+      opacity var(--t-ui) var(--e),
+      translate var(--t-ui) var(--e),
+      visibility var(--t-ui);
+  }
+  .swap-out {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .swap-up.swap-out {
+    translate: 0 0.375rem;
+  }
+
+  /* A stroke that is drawn when something is done. */
+  .draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    opacity: 0;
+    transition:
+      stroke-dashoffset var(--t-ui) var(--e),
+      opacity var(--t-press);
+  }
+  .draw[data-drawn] {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+
+  .draw-slow[data-drawn] {
+    transition-duration: var(--t-move);
+  }
+  .step:last-child .step-line {
+    display: none;
+  }
+
+  /* The desk is drawn on 432 x 260 units and takes the size of its room. */
+  .desk-room {
+    container-type: size;
+    display: grid;
+    place-items: center;
+  }
+  .desk {
+    --u: calc(min(100cqw, 166cqh) / 432);
+    position: relative;
+    width: calc(432 * var(--u));
+    height: calc(260 * var(--u));
+  }
+  .desk > svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--w) * var(--u));
+    overflow: visible;
+    transform: var(--tidy);
+    transition: translate var(--t-ui) var(--e);
+  }
+  .desk[data-pose="loose"] > svg {
+    transform: var(--loose);
+  }
+  @container (height < 6.75rem) {
+    .desk {
+      display: none;
+    }
+  }
+  .desk-back,
+  .desk-front {
+    --w: 210;
+    --loose: translate(calc(4 * var(--u)), calc(112 * var(--u))) rotate(-9deg);
+    --tidy: translate(calc(111 * var(--u)), calc(94 * var(--u)));
+  }
+  .desk-calendar {
+    --w: 80;
+    --loose: translate(calc(14 * var(--u)), calc(4 * var(--u))) rotate(-13deg);
+    --tidy: translate(calc(119 * var(--u)), calc(52 * var(--u))) rotate(-7deg);
+  }
+  .desk-envelope {
+    --w: 112;
+    --loose: translate(calc(316 * var(--u)), calc(190 * var(--u))) rotate(13deg);
+    --tidy: translate(calc(206 * var(--u)), calc(66 * var(--u))) rotate(9deg);
+  }
+  .desk-sheet {
+    --w: 128;
+    --loose: translate(calc(296 * var(--u)), calc(4 * var(--u))) rotate(10deg);
+    --tidy: translate(calc(156 * var(--u)), calc(6 * var(--u))) rotate(-2deg);
+  }
+  .desk-note {
+    --w: 64;
+    --loose: translate(calc(158 * var(--u)), calc(34 * var(--u))) rotate(7deg);
+    --tidy: translate(calc(240 * var(--u)), calc(176 * var(--u))) rotate(-4deg);
+  }
+  .desk-pen {
+    --w: 150;
+    --loose: translate(calc(166 * var(--u)), calc(182 * var(--u))) rotate(-34deg);
+    --tidy: translate(calc(60 * var(--u)), calc(228 * var(--u))) rotate(-3deg);
+  }
+  .desk-stroke {
+    transform-origin: 9px 0;
+  }
+  .desk[data-pose="loose"] .desk-stroke {
+    transform: scaleX(0);
+  }
+
+  /* The thing that a question is about rises out of the pile. */
+  #chat:has([data-topic="price"]:hover) .desk-sheet,
+  #chat:has([data-topic="time"]:hover) .desk-calendar,
+  #chat:has([data-topic="projects"]:hover) :is(.desk-back, .desk-front) {
+    @media (hover: hover) {
+      translate: 0 calc(-16 * var(--u));
+    }
+  }
+  #chat:has([data-topic="price"]:focus-visible) .desk-sheet,
+  #chat:has([data-topic="time"]:focus-visible) .desk-calendar,
+  #chat:has([data-topic="projects"]:focus-visible) :is(.desk-back, .desk-front) {
+    translate: 0 calc(-16 * var(--u));
+  }
+}
+
+/* The story: while the page scrolls, the loose things become one quote, and the highlighter
+   marks a row of it. Without scroll timelines, or with reduced motion, the quote is ready. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) and (animation-range: 0% 100%) {
+    .desk[data-pose="story"] {
+      view-timeline: --desk;
+    }
+    .desk[data-pose="story"] :is(svg, .desk-stroke) {
+      animation: desk-gather linear both;
+      animation-timeline: var(--timeline, --desk);
+      animation-range: var(--range);
+    }
+    .desk[data-pose="story"] .desk-pen {
+      animation-name: desk-mark;
+    }
+    .desk[data-pose="story"] .desk-stroke {
+      animation-name: desk-stroke;
+    }
+    /* On a phone the desk itself passes through the screen. */
+    .desk-back,
+    .desk-front {
+      --range: cover 14% cover 34%;
+    }
+    .desk-calendar {
+      --range: cover 16% cover 36%;
+    }
+    .desk-envelope {
+      --range: cover 18% cover 38%;
+    }
+    .desk-sheet {
+      --range: cover 20% cover 41%;
+    }
+    .desk-note {
+      --range: cover 22% cover 44%;
+    }
+    .desk-pen {
+      --range: cover 14% cover 64%;
+    }
+    .desk-stroke {
+      --range: cover 43% cover 53%;
+    }
+    /* On wide screens it stays in view, and the way through the page counts. */
+    @media (width >= 64rem) {
+      .desk {
+        --timeline: scroll(root);
+      }
+      .desk-back,
+      .desk-front {
+        --range: 0px 480px;
+      }
+      .desk-calendar {
+        --range: 50px 530px;
+      }
+      .desk-envelope {
+        --range: 100px 580px;
+      }
+      .desk-sheet {
+        --range: 150px 630px;
+      }
+      .desk-note {
+        --range: 200px 700px;
+      }
+      .desk-pen {
+        --range: 0px 1100px;
+      }
+      .desk-stroke {
+        --range: 638px 858px;
+      }
+    }
+  }
+}
+
+/* The icons of the menu: one part, one move, only for a pointer that can hover. */
+.nav-icon * {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--t-ui) var(--e);
+}
+.ni-needle {
+  transform-origin: 50% 100%;
+  transform: rotate(-38deg);
+}
+.ni-flap {
+  transform-origin: 50% 0;
+}
+.ni-tag {
+  transform-origin: 50% 0;
+}
+.ni-front {
+  transform-origin: 50% 100%;
+}
+.ni-line {
+  transform-origin: 0 50%;
+}
+.ni-bar {
+  transform-origin: 50% 100%;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .nav-item:hover {
+    & .ni-needle {
+      transform: rotate(38deg);
+    }
+    & .ni-dot {
+      transform: translateY(-2px);
+    }
+    & .ni-dot:nth-of-type(3) {
+      transition-delay: 50ms;
+    }
+    & .ni-dot:nth-of-type(4) {
+      transition-delay: 100ms;
+    }
+    & .ni-flap {
+      transform: scaleY(-0.8);
+    }
+    & .ni-head {
+      transform: translateY(-1.5px);
+    }
+    & .ni-tag {
+      transform: rotate(-14deg);
+    }
+    & .ni-front {
+      transform: skewX(-14deg) translateX(1px) scaleY(0.82);
+    }
+    & .ni-line {
+      transform: scaleX(0.45);
+    }
+    & .ni-left {
+      transform: translateX(1.25px);
+    }
+    & .ni-right {
+      transform: translateX(-1.25px);
+    }
+    & .ni-knob:nth-of-type(1) {
+      transform: translateX(5px);
+    }
+    & .ni-knob:nth-of-type(2) {
+      transform: translateX(-5px);
+    }
+    & .ni-wave:nth-of-type(odd) {
+      transform: scaleY(1.7);
+    }
+    & .ni-wave:nth-of-type(even) {
+      transform: scaleY(0.55);
+    }
+    & .ni-bar:nth-of-type(2) {
+      transform: scaleY(1.9);
+    }
+    & .ni-bar:nth-of-type(3) {
+      transform: scaleY(1.2);
+      transition-delay: 40ms;
+    }
+    & .ni-bar:nth-of-type(4) {
+      transform: scaleY(0.75);
+      transition-delay: 80ms;
+    }
+    & .ni-globe {
+      transform: scaleX(0.3);
+    }
+    & .ni-gear {
+      transform: rotate(45deg);
+    }
+  }
+}
+
+@keyframes ring {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes toast-clock {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes desk-gather {
+  from {
+    transform: var(--loose);
+  }
+}
+/* Down to the row, along it, and back to rest. The stroke runs in the second part. */
+@keyframes desk-mark {
+  from {
+    transform: var(--loose);
+  }
+  58% {
+    transform: translate(calc(45 * var(--u)), calc(144 * var(--u))) rotate(-50deg);
+  }
+  78% {
+    transform: translate(calc(154 * var(--u)), calc(140 * var(--u))) rotate(-50deg);
+  }
+}
+@keyframes desk-stroke {
+  from {
+    transform: scaleX(0);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   /* A name that an answer has just completed. */
   .mark-drawn {
-    animation: mark var(--t-mark) var(--e-out);
+    animation: mark var(--t-move) var(--e);
   }
 
   .arriving ::after {
@@ -338,23 +729,45 @@
   animation: none;
 }
 ::view-transition-old(.page) {
-  animation: page-out var(--t-state-out) var(--e-in) both;
+  animation: page-out var(--t-press) var(--e) both;
 }
 /* It waits until the old page is almost gone, or two texts would be readable at once. */
 ::view-transition-new(.page) {
-  animation: page-in var(--t-state) var(--e-out) calc(var(--t-state-out) * 0.8) both;
+  animation: page-in var(--t-ui) var(--e) calc(var(--t-press) * 0.8) both;
 }
 ::view-transition-group(.page),
 ::view-transition-group(.leave) {
   animation-duration: 0s;
 }
 ::view-transition-old(.leave) {
-  animation: page-out var(--t-state-out) var(--e-in) both;
+  animation: page-out var(--t-press) var(--e) both;
+}
+/* A line of a list that becomes the title of its page. Both texts keep their proportions. */
+::view-transition-group(.morph),
+::view-transition-group(.carry) {
+  animation-duration: var(--t-move);
+  animation-timing-function: var(--e);
+}
+::view-transition-old(.carry) {
+  width: auto;
+  height: auto;
+  animation: page-out var(--t-press) var(--e) both;
+}
+::view-transition-new(.carry) {
+  width: auto;
+  height: auto;
+  animation: page-in var(--t-ui) var(--e) both;
+}
+::view-transition-old(.morph),
+::view-transition-new(.morph) {
+  width: auto;
+  height: 100%;
+  animation-duration: var(--t-ui);
 }
 /* The bar beside the active item of the menu. */
 ::view-transition-group(.glide) {
   animation-duration: var(--t-move);
-  animation-timing-function: var(--e-spring);
+  animation-timing-function: var(--e);
 }
 
 @keyframes page-out {
@@ -368,18 +781,36 @@
   }
 }
 
-/* Nothing travels. Colour and opacity may still change, quickly. */
+/* Nothing travels. Things still fade, so that a change does not go unnoticed. */
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --t-state: 120ms;
-    --t-state-out: 80ms;
+    --t-ui: 140ms;
     --t-move: 0ms;
-    --t-move-out: 0ms;
-    --t-travel: 0ms;
-    --t-mark: 0ms;
   }
 
-  .mark-target {
+  .mark-target,
+  .fold {
     transition: none;
+  }
+
+  .dialog,
+  .toast,
+  .swap-up {
+    translate: 0 0 !important;
+  }
+
+  /* The word beside it says the same. */
+  .ring {
+    animation: none;
+  }
+
+  /* The clock still runs, but the line does not move. */
+  .toast-clock {
+    opacity: 0;
+  }
+
+  .draw {
+    transition: opacity var(--t-ui);
+    stroke-dashoffset: 0;
   }
 }

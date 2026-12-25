@@ -47,7 +47,8 @@
     "send": "Send message",
     "sending": "Sending…",
     "sent": "Your message has arrived. You'll get a reply by email.",
-    "failed": "The message was not sent. Check your connection and try again."
+    "failed": "The message was not sent. Check your connection and try again.",
+    "another": "Write another message"
   },
   "footer": {
     "whatsApp": "on WhatsApp (opens a new tab)",

@@ -17,14 +17,18 @@ describe("buildChatIntro", () => {
   it("names the owner and says who answers", () => {
     const { greeting, suggestions } = buildChatIntro(base, t);
     expect(greeting).toBe("Tanya langsung soal Tanya. Asisten AI menjawab dari data yang ditulisnya sendiri.");
-    expect(suggestions).toEqual(["Berapa harga layanannya?", "Berapa lama pengerjaannya?", "Apa saja contoh proyeknya?"]);
+    expect(suggestions).toEqual([
+      { topic: "price", question: "Berapa harga layanannya?" },
+      { topic: "time", question: "Berapa lama pengerjaannya?" },
+      { topic: "projects", question: "Apa saja contoh proyeknya?" },
+    ]);
   });
 
   it("speaks English on the English page", () => {
     const { greeting, suggestions } = buildChatIntro(base, i18nFor("en").t);
     expect(greeting).toContain("Tanya");
     expect(greeting).toContain("AI assistant");
-    expect(suggestions).toContain("What do the services cost?");
+    expect(suggestions[0].question).toBe("What do the services cost?");
   });
 
   it("does not offer to talk about projects that do not exist", () => {

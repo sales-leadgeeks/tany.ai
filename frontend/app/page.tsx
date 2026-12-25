@@ -10,6 +10,7 @@ import { ProjectList } from "@/components/home/ProjectList";
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
 import { SkillList } from "@/components/home/SkillList";
+import { Desk } from "@/components/Desk";
 import { AvatarImage } from "@/components/ui/AvatarImage";
 import { buildChatIntro } from "@/lib/chat-intro";
 import { I18nProvider } from "@/lib/i18n/client";
@@ -89,6 +90,7 @@ export default async function HomePage() {
             intro={buildChatIntro(knowledge, t)}
             // Only what is on the page can be marked on it.
             lines={linesOf({ services, projects, skills })}
+            scene={<Desk />}
           >
             <Identity profile={profile} />
           </ChatWindow>

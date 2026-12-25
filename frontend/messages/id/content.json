@@ -33,7 +33,8 @@
     "saved": "Profil tersimpan.",
     "saveFailed": "Profil gagal disimpan.",
     "about": "Perkenalan",
-    "contact": "Kontak"
+    "contact": "Kontak",
+    "contactHint": "Isi setidaknya satu, supaya pengunjung bisa menghubungi Anda."
   },
   "skills": {
     "name": "Nama keahlian",
@@ -51,7 +52,9 @@
     "updated": "Keahlian diperbarui.",
     "deleted": "Keahlian dihapus.",
     "saveFailed": "Perubahan keahlian gagal disimpan.",
-    "emptyHint": "Tulis satu di atas. Asisten menyebut keahlian sesuai urutannya."
+    "emptyHint": "Tulis satu di atas. Asisten menyebut keahlian sesuai urutannya.",
+    "items": "keahlian",
+    "write": "Tulis keahlian pertama"
   },
   "services": {
     "search": "Cari layanan",
@@ -86,7 +89,13 @@
     "deleted": "Layanan dihapus.",
     "saveFailed": "Perubahan layanan gagal disimpan.",
     "durationHint": "Untuk harga yang berulang, tulis misalnya \"per bulan\".",
-    "emptyHint": "Tambahkan yang pertama. Harga dan waktunya tampil di situs dan dipakai asisten."
+    "emptyHint": "Tambahkan yang pertama. Harga dan waktunya tampil di situs dan dipakai asisten.",
+    "items": "layanan",
+    "showSelected": "Tampilkan ke publik",
+    "hideSelected": "Sembunyikan dari publik",
+    "stepOffer": "Apa yang ditawarkan",
+    "stepPrice": "Harga dan waktu",
+    "stepPublic": "Tampil di situs"
   },
   "projects": {
     "search": "Cari proyek",
@@ -129,6 +138,11 @@
     "saveFailed": "Perubahan proyek gagal disimpan.",
     "facts": "Rincian",
     "factsHint": "Tampil di samping proyek pada situs. Yang kosong tidak ditampilkan.",
-    "emptyHint": "Tambahkan pekerjaan yang sudah selesai. Asisten memakainya sebagai contoh."
+    "emptyHint": "Tambahkan pekerjaan yang sudah selesai. Asisten memakainya sebagai contoh.",
+    "items": "proyek",
+    "featureSelected": "Jadikan unggulan",
+    "unfeatureSelected": "Batalkan unggulan",
+    "stepWork": "Pekerjaannya",
+    "stepProof": "Tautan dan gambar"
   }
 }

@@ -1,7 +1,7 @@
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { act, render, screen, waitFor, within } from "@/tests/helpers/render";
+import { act, answer, renderWithToasts as render, screen, waitFor, within } from "@/tests/helpers/render";
 import type { ActionResult } from "@/lib/action-result";
 import type { Project, Service, Skill } from "@/lib/types/admin";
 
@@ -29,13 +29,6 @@ async function press(user: UserEvent, name: string | RegExp) {
 }
 /** The names in the order in which the table shows them. */
 const order = () => screen.getAllByRole("button", { name: /^Edit / }).map((element) => element.getAttribute("aria-label")?.replace("Edit ", ""));
-
-const confirm = vi.fn(() => true);
-beforeEach(() => vi.stubGlobal("confirm", confirm));
-afterEach(() => {
-  vi.unstubAllGlobals();
-  confirm.mockReset().mockReturnValue(true);
-});
 
 describe("SkillsManager", () => {
   function setup() {
@@ -80,16 +73,19 @@ describe("SkillsManager", () => {
 
   it("deletes only after a confirmation, and keeps the skill when the server refuses", async () => {
     const { actions, user } = setup();
-    confirm.mockReturnValueOnce(false);
     await press(user, "Hapus Go");
+    expect(screen.getByRole("dialog", { name: 'Hapus keahlian "Go"?' })).toHaveAccessibleDescription(/tidak bisa dibatalkan/);
+    await answer(user, false);
     expect(actions.deleteSkill).not.toHaveBeenCalled();
 
     actions.deleteSkill.mockResolvedValueOnce(failed);
     await press(user, "Hapus Go");
+    await answer(user, true);
     expect(await screen.findByText("Server menolak.")).toBeInTheDocument();
     expect(order()).toEqual(["Go", "React", "Figma"]);
 
     await press(user, "Hapus Go");
+    await answer(user, true);
     await waitFor(() => expect(order()).toEqual(["React", "Figma"]));
   });
 
@@ -106,7 +102,6 @@ describe("SkillsManager", () => {
 
   it("keeps the keyboard where it was: after moving, renaming and deleting", async () => {
     const { user } = setup();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     button("Pindahkan Go ke bawah").focus();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(order()).toEqual(["React", "Go", "Figma"]));
@@ -117,7 +112,9 @@ describe("SkillsManager", () => {
     await press(user, "Batal");
     expect(button("Edit Go")).toHaveFocus();
 
-    await press(user, "Hapus Go");
+    button("Hapus Go").focus();
+    await user.keyboard("{Enter}");
+    await answer(user, true);
     await waitFor(() => expect(order()).toEqual(["React", "Figma"]));
     // The same control of the line that took its place.
     expect(button("Hapus Figma")).toHaveFocus();
@@ -187,15 +184,16 @@ describe("ServicesManager", () => {
     const { user } = setup();
     await press(user, "Edit Layanan A");
     await press(user, "Kembali ke daftar");
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
 
     await press(user, "Edit Layanan A");
     await user.type(screen.getByLabelText("Durasi"), "!");
-    confirm.mockReturnValueOnce(false);
     await press(user, "Kembali ke daftar");
+    await answer(user, false);
     expect(screen.getByLabelText("Durasi")).toHaveValue("2 minggu!");
     await press(user, "Kembali ke daftar");
-    expect(order()).toEqual(["Layanan A", "Layanan B"]);
+    await answer(user, true);
+    await waitFor(() => expect(order()).toEqual(["Layanan A", "Layanan B"]));
   });
 
   it("switches a service on and off, and filters by it", async () => {
@@ -234,9 +232,68 @@ describe("ServicesManager", () => {
   it("deletes a service", async () => {
     const { actions, user } = setup();
     await press(user, "Hapus Layanan A");
+    await answer(user, true);
     await waitFor(() => expect(order()).toEqual(["Layanan B"]));
-    expect(confirm).toHaveBeenCalledWith('Hapus layanan "Layanan A"?');
     expect(actions.deleteService).toHaveBeenCalledWith({ id: "A" });
+  });
+});
+
+describe("several lines at once", () => {
+  const tick = (name: string) => screen.getByRole("checkbox", { name });
+
+  it("turns the filters into actions, and says once what happened", async () => {
+    const toggleService = vi.fn(async ({ id, is_active }: { id: string; is_active?: boolean }): Promise<ActionResult<Service>> => ok(service(id, { is_active })));
+    const user = userEvent.setup();
+    render(
+      <ServicesManager
+        initialServices={[service("A"), service("B"), service("C", { is_active: false })]}
+        createService={vi.fn()}
+        updateService={vi.fn()}
+        deleteService={vi.fn()}
+        reorderService={vi.fn()}
+        toggleService={toggleService}
+      />,
+    );
+    const bar = screen.getByRole("toolbar", { hidden: true });
+    expect(bar).toHaveAttribute("inert");
+    await user.click(tick("Pilih Layanan A"));
+    await user.click(tick("Pilih Layanan C"));
+    expect(bar).not.toHaveAttribute("inert");
+    expect(within(bar).getByText("2 dipilih")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { hidden: true }).closest("[inert]")).not.toBeNull();
+
+    // C is hidden already, so there is nothing to do for it.
+    await user.click(within(bar).getByRole("button", { name: "Sembunyikan dari publik" }));
+    expect(toggleService).toHaveBeenCalledExactlyOnceWith({ id: "A", is_active: false });
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Tampilkan Layanan A ke publik" })).not.toBeChecked());
+
+    await user.click(within(bar).getByRole("button", { name: "Batalkan pilihan" }));
+    expect(bar).toHaveAttribute("inert");
+    // The button is gone, the keyboard goes on with the filters.
+    await user.tab();
+    expect(screen.getByRole("searchbox", { name: "Cari layanan" })).toHaveFocus();
+  });
+
+  it("deletes what it can, and names what it could not", async () => {
+    const deleteSkill = vi.fn(async ({ id }: { id: string }): Promise<ActionResult<null>> => (id === "2" ? failed : ok(null)));
+    const user = userEvent.setup();
+    render(
+      <SkillsManager
+        initialSkills={[skill("1", "Go", 0), skill("2", "React", 1), skill("3", "Figma", 2)]}
+        createSkill={vi.fn()}
+        updateSkill={vi.fn()}
+        reorderSkill={vi.fn()}
+        deleteSkill={deleteSkill}
+      />,
+    );
+    await user.click(screen.getAllByRole("checkbox", { name: "Pilih semua", hidden: true }).at(-1)!);
+    await user.click(screen.getByRole("button", { name: "Hapus yang dipilih" }));
+    expect(screen.getByRole("dialog", { name: "Hapus 3 keahlian?" })).toHaveTextContent("Go, React, dan Figma");
+    await answer(user, true);
+    await waitFor(() => expect(order()).toEqual(["React"]));
+    expect(screen.getByText("2 keahlian dihapus.")).toBeInTheDocument();
+    expect(screen.getByText("1 gagal diproses.")).toBeInTheDocument();
+    expect(screen.getByText("React: Server menolak.")).toBeInTheDocument();
   });
 });
 
@@ -260,7 +317,8 @@ describe("ProjectsManager", () => {
   it("creates the first project", async () => {
     const { actions, user } = setup([]);
     expect(screen.getByText("Belum ada proyek")).toBeInTheDocument();
-    await press(user, "Tambah proyek");
+    // One button above the list, one where the list would be.
+    await user.click(screen.getAllByRole("button", { name: "Tambah proyek" })[1]);
     // Nothing to save yet, and then one letter, which is too short.
     expect(button("Simpan proyek")).toBeDisabled();
     await user.type(screen.getByLabelText(/^Judul/), "T");
@@ -290,6 +348,7 @@ describe("ProjectsManager", () => {
     await press(user, "Simpan proyek");
     await waitFor(() => expect(actions.updateProject).toHaveBeenCalledWith({ id: "B", values: expect.objectContaining({ category: "Web", is_featured: true }) }));
     await user.click(await screen.findByRole("button", { name: "Hapus Proyek B" }));
+    await answer(user, true);
     expect(await screen.findByText("Tidak ada proyek yang cocok")).toBeInTheDocument();
   });
 });

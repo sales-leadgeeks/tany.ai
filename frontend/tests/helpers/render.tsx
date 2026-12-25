@@ -1,5 +1,8 @@
 import type { ReactElement, ReactNode } from "react";
-import { render as renderBare, type RenderOptions } from "@testing-library/react";
+import { render as renderBare, type RenderOptions, screen, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
+
+import { ToastProvider } from "@/components/admin/ToastProvider";
 
 import { createI18n } from "@/lib/i18n";
 import { I18nProvider } from "@/lib/i18n/client";
@@ -21,4 +24,15 @@ export function render(ui: ReactElement, { locale = DEFAULT_LOCALE, ...options }
     </I18nProvider>
   );
   return renderBare(ui, { wrapper, ...options });
+}
+
+/** For lists of the admin panel, which report in toasts. */
+export function renderWithToasts(ui: ReactElement, options?: Parameters<typeof render>[1]) {
+  return render(<ToastProvider>{ui}</ToastProvider>, options);
+}
+
+/** Answers the question in the open dialog: the last button does it, the first one does not. */
+export async function answer(user: UserEvent, yes: boolean) {
+  const buttons = within(await screen.findByRole("dialog")).getAllByRole("button");
+  await user.click(buttons.at(yes ? -1 : 0)!);
 }

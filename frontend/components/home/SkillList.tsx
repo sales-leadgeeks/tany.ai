@@ -7,7 +7,7 @@ export function SkillList({ skills }: { skills: KnowledgeSkill[] }) {
     <ul className="max-w-[46rem] text-lead">
       {skills.map(({ name }, index) => (
         <li key={name} id={lineAnchor({ kind: "skill", id: String(index + 1) })} className="inline">
-          <span data-kind="skill" className="mark mark-target">
+          <span className="mark mark-target">
             {name}
           </span>
           {index < skills.length - 1 ? ", " : "."}

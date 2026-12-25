@@ -36,7 +36,7 @@ export function SaveBar({
         <Button variant="quiet" onClick={onDiscard} disabled={saving || (discardNeedsChanges && !dirty)}>
           {discardLabel ?? t("admin.save.discard")}
         </Button>
-        <Button type="submit" disabled={!dirty || saving}>
+        <Button type="submit" disabled={!dirty} pending={saving}>
           {submitLabel ?? t("admin.save.submit")}
         </Button>
       </div>

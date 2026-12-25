@@ -30,7 +30,7 @@ export function useListMotion<T extends HTMLElement>(ids: string[]) {
       const id = line.dataset.line ?? "";
       const old = before.get(id);
       if (old === undefined) {
-        line.animate({ opacity: [0, 1] }, { duration: duration("--t-state"), easing: easing("--e-out") });
+        line.animate({ opacity: [0, 1] }, { duration: duration("--t-ui"), easing: easing() });
         continue;
       }
       // A line that is still on its way starts from where it is now.
@@ -40,7 +40,7 @@ export function useListMotion<T extends HTMLElement>(ids: string[]) {
       if (Math.abs(distance) < 1) continue;
       line.animate(
         { transform: [`translateY(${distance}px)`, "none"] },
-        { id: "list-motion", duration: time, easing: easing("--e-spring") },
+        { id: "list-motion", duration: time, easing: easing() },
       );
     }
   }, [order]);

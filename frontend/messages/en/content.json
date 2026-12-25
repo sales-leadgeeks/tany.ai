@@ -33,7 +33,8 @@
     "saved": "Profile saved.",
     "saveFailed": "The profile was not saved.",
     "about": "Introduction",
-    "contact": "Contact"
+    "contact": "Contact",
+    "contactHint": "Fill in at least one, so that visitors can reach you."
   },
   "skills": {
     "name": "Skill name",
@@ -51,7 +52,9 @@
     "updated": "Skill updated.",
     "deleted": "Skill deleted.",
     "saveFailed": "The skill was not saved.",
-    "emptyHint": "Write one above. The assistant names skills in this order."
+    "emptyHint": "Write one above. The assistant names skills in this order.",
+    "items": "skills",
+    "write": "Write the first skill"
   },
   "services": {
     "search": "Search services",
@@ -86,7 +89,13 @@
     "deleted": "Service deleted.",
     "saveFailed": "The service was not saved.",
     "durationHint": "For a price that repeats, write for example \"per month\".",
-    "emptyHint": "Add the first one. Its price and time appear on the site, and the assistant uses them."
+    "emptyHint": "Add the first one. Its price and time appear on the site, and the assistant uses them.",
+    "items": "services",
+    "showSelected": "Show to the public",
+    "hideSelected": "Hide from the public",
+    "stepOffer": "What you offer",
+    "stepPrice": "Price and time",
+    "stepPublic": "On the site"
   },
   "projects": {
     "search": "Search projects",
@@ -129,6 +138,11 @@
     "saveFailed": "The project was not saved.",
     "facts": "Details",
     "factsHint": "Shown beside the project on the site. Empty ones are left out.",
-    "emptyHint": "Add work that is finished. The assistant uses it as an example."
+    "emptyHint": "Add work that is finished. The assistant uses it as an example.",
+    "items": "projects",
+    "featureSelected": "Feature",
+    "unfeatureSelected": "Stop featuring",
+    "stepWork": "The work",
+    "stepProof": "Link and picture"
   }
 }

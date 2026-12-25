@@ -24,8 +24,8 @@
     "visible": "Tayang",
     "hidden": "Tersembunyi",
     "noMatch": "Tidak ada konten yang cocok",
-    "empty": "Belum ada konten. Sinkronkan sumber untuk mulai.",
-    "neverSynced": "Belum pernah disinkronkan",
+    "empty": "Belum ada konten",
+    "neverSynced": "Sumber ini belum pernah disinkronkan. Mulai sekarang untuk mengambil isinya.",
     "noActive": "Belum ada sumber aktif untuk disinkronkan.",
     "toggle": "Atur visibilitas {title}",
     "unchanged": "Tidak ada perubahan",
@@ -46,7 +46,8 @@
     "scheduled": "Sinkronisasi dijadwalkan.",
     "syncFailed": "Gagal menyinkronkan sumber.",
     "jobFailed": "Gagal memeriksa status pekerjaan.",
-    "visibilityFailed": "Visibilitas konten gagal diubah."
+    "visibilityFailed": "Visibilitas konten gagal diubah.",
+    "emptyHint": "Sinkronkan sumber untuk mengambil proyek dan artikelnya."
   },
   "personalization": {
     "weightTitle": "Bobot gaya bicara",
@@ -70,7 +71,7 @@
     "update": "Perbarui data",
     "updating": "Memperbarui…",
     "delete": "Hapus data",
-    "confirmDelete": "Hapus semua data gaya bicara? Asisten AI memakai gaya umum sampai data diperbarui lagi.",
+    "confirmDelete": "Hapus semua data gaya bicara?",
     "running": "Data gaya bicara sedang diperbarui…",
     "started": "Pembaruan data gaya bicara dimulai.",
     "startFailed": "Data gaya bicara gagal diperbarui.",
@@ -85,7 +86,8 @@
     "disabledTitle": "Personalisasi sedang nonaktif.",
     "disabledHint": "Untuk mengaktifkannya, set <code>ENABLE_PERSONALIZATION=true</code> dan API key penyedia embedding di environment API, lalu restart API.",
     "staleTitle": "Data gaya bicara perlu diperbarui.",
-    "staleHint": "Model embedding yang dipilih belum memproses basis pengetahuan, jadi jawaban belum dipersonalisasi."
+    "staleHint": "Model embedding yang dipilih belum memproses basis pengetahuan, jadi jawaban belum dipersonalisasi.",
+    "confirmDeleteHint": "Asisten AI memakai gaya umum sampai data diperbarui lagi."
   },
   "ai": {
     "mock": "Mock (jawaban contoh)",
@@ -201,7 +203,8 @@
     "success": "Berhasil",
     "backup": "Jawaban cadangan",
     "chat": "Chat",
-    "lead": "Lead"
+    "lead": "Lead",
+    "noInteractionsHint": "Pilih rentang tanggal lain, atau buka situs dan ajukan satu pertanyaan."
   },
   "usage": {
     "title": "Token dan biaya AI",

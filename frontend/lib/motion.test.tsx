@@ -13,9 +13,8 @@ let calls: Call[];
 /** jsdom has neither animations nor layout: this records the first and places lines 40px apart. */
 beforeEach(() => {
   calls = [];
-  root.setProperty("--t-travel", "380ms");
-  root.setProperty("--t-move", "340ms");
-  root.setProperty("--t-state", "0.2s");
+  root.setProperty("--t-move", "400ms");
+  root.setProperty("--t-ui", "0.22s");
   Element.prototype.animate = function (keyframes) {
     const animation = { cancel: vi.fn(), onfinish: null };
     calls.push({ element: this, keyframes: keyframes as PropertyIndexedKeyframes, animation });
@@ -38,16 +37,16 @@ afterEach(() => {
 
 describe("tokens", () => {
   it("come from the stylesheet, in either unit", () => {
-    expect(duration("--t-travel")).toBe(380);
-    expect(duration("--t-state")).toBe(200);
-    root.setProperty("--t-travel", "0s");
-    expect(duration("--t-travel")).toBe(0);
-    expect(easing("--e-spring")).toBe("ease-out");
+    expect(duration("--t-move")).toBe(400);
+    expect(duration("--t-ui")).toBe(220);
+    root.setProperty("--t-move", "0s");
+    expect(duration("--t-move")).toBe(0);
+    expect(easing()).toBe("ease-out");
   });
 
   it("are zero in a browser that cannot animate", () => {
     Reflect.deleteProperty(Element.prototype, "animate");
-    expect(duration("--t-travel")).toBe(0);
+    expect(duration("--t-move")).toBe(0);
   });
 });
 
@@ -74,7 +73,7 @@ describe("travel", () => {
   });
 
   it("does nothing when motion is off", () => {
-    root.setProperty("--t-travel", "0s");
+    root.setProperty("--t-move", "0s");
     const { container } = render(<p>Berapa lama?</p>);
     const before = document.body.childElementCount;
     travel(container.querySelector("p")!, originOf(container));

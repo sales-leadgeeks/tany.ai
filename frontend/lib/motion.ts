@@ -1,12 +1,12 @@
 /** Duration of a motion token in milliseconds. globals.css is the only place with values. */
-export function duration(token: "--t-travel" | "--t-move" | "--t-state"): number {
+export function duration(token: "--t-move" | "--t-ui"): number {
   if (typeof document === "undefined" || typeof Element.prototype.animate !== "function") return 0;
   const value = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
   return value.endsWith("ms") ? Number.parseFloat(value) : Number.parseFloat(value) * 1000 || 0;
 }
 
-export function easing(token: "--e-spring" | "--e-out"): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(token).trim() || "ease-out";
+export function easing(): string {
+  return getComputedStyle(document.documentElement).getPropertyValue("--e").trim() || "ease-out";
 }
 
 export type Origin = { rect: DOMRect; fontSize: number };
@@ -22,7 +22,7 @@ export function originOf(element: Element): Origin {
  * returned function ends it at once.
  */
 export function travel(target: HTMLElement, from: Origin, onEnd?: () => void): () => void {
-  const time = duration("--t-travel");
+  const time = duration("--t-move");
   if (!time) {
     onEnd?.();
     return () => {};
@@ -42,7 +42,7 @@ export function travel(target: HTMLElement, from: Origin, onEnd?: () => void): (
     transformOrigin: "0 0",
   });
   document.body.append(copy);
-  const options = { duration: time, easing: easing("--e-spring") };
+  const options = { duration: time, easing: easing() };
   const hidden = target.animate({ opacity: [0, 0] }, time);
   const moving = copy.animate(
     { transform: [`translate(${from.rect.left - to.left}px, ${from.rect.top - to.top}px) scale(${scale})`, "none"] },

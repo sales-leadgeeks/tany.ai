@@ -82,7 +82,6 @@ describe("names of lines", () => {
     render(<Markdown text={"- **Landing Page**: 2 minggu"} mark={mark} />);
     const link = screen.getByRole("link", { name: "Landing Page" });
     expect(link).toHaveAttribute("href", "#service-1");
-    expect(link).toHaveAttribute("data-kind", "service");
     expect(link.closest("strong")).not.toBeNull();
   });
 

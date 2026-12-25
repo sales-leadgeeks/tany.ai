@@ -24,8 +24,8 @@
     "visible": "Visible",
     "hidden": "Hidden",
     "noMatch": "No matching content",
-    "empty": "No content yet. Sync a source to begin.",
-    "neverSynced": "Never synced",
+    "empty": "No content yet",
+    "neverSynced": "This source has never been synchronized. Start now to fetch its content.",
     "noActive": "There is no active source to sync.",
     "toggle": "Set visibility of {title}",
     "unchanged": "No changes",
@@ -48,7 +48,8 @@
     "scheduled": "Sync scheduled.",
     "syncFailed": "The source could not be synced.",
     "jobFailed": "The status of the job could not be checked.",
-    "visibilityFailed": "The visibility was not changed."
+    "visibilityFailed": "The visibility was not changed.",
+    "emptyHint": "Synchronize the source to fetch its projects and articles."
   },
   "personalization": {
     "weightTitle": "Weight of your style",
@@ -72,7 +73,7 @@
     "update": "Update data",
     "updating": "Updating…",
     "delete": "Delete data",
-    "confirmDelete": "Delete all style data? The AI assistant uses a neutral style until the data is updated again.",
+    "confirmDelete": "Delete all style data?",
     "running": "The style data is being updated…",
     "started": "The update has started.",
     "startFailed": "The style data was not updated.",
@@ -87,7 +88,8 @@
     "disabledTitle": "Personalization is off.",
     "disabledHint": "To turn it on, set <code>ENABLE_PERSONALIZATION=true</code> and the API key of the embedding provider in the environment of the API, then restart it.",
     "staleTitle": "The style data needs an update.",
-    "staleHint": "The selected embedding model has not processed the knowledge base yet, so answers are not personalized."
+    "staleHint": "The selected embedding model has not processed the knowledge base yet, so answers are not personalized.",
+    "confirmDeleteHint": "The AI assistant uses a neutral style until the data is updated again."
   },
   "ai": {
     "mock": "Mock (sample answer)",
@@ -204,7 +206,8 @@
     "success": "Succeeded",
     "backup": "Backup answer",
     "chat": "Chat",
-    "lead": "Lead"
+    "lead": "Lead",
+    "noInteractionsHint": "Choose other dates, or open the site and ask a question."
   },
   "usage": {
     "title": "AI tokens and costs",

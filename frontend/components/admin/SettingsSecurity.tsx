@@ -12,6 +12,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { Form } from "@/components/ui/Form";
 import { Button } from "./ui/button";
 import { Section } from "./ui/section";
+import { useConfirm } from "./ui/confirm";
 import { Field } from "./ui/field";
 import { PasswordInput } from "./ui/password-input";
 import { StatusMessage, type Status } from "./ui/status-message";
@@ -52,8 +53,15 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
     });
   };
 
-  const endSessions = () => {
-    if (!window.confirm(t("admin.settings.sessions.confirm"))) return;
+  const { confirm, dialog } = useConfirm();
+  const endSessions = async () => {
+    const yes = await confirm({
+      title: t("admin.settings.sessions.confirm"),
+      description: t("admin.settings.sessions.confirmHint"),
+      action: t("admin.settings.sessions.end"),
+      danger: true,
+    });
+    if (!yes) return;
     startEndingSessions(async () => {
       // On success the action redirects to the login page.
       const result = await logoutAll();
@@ -63,6 +71,7 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
 
   return (
     <>
+      {dialog}
       <Section layout="side" title={t("admin.settings.password.title")} description={t("admin.settings.password.description")}>
         <Form onSubmit={handleSubmit(save)} className="max-w-[26rem] space-y-5">
           {/* Tells password managers which account this belongs to. */}
@@ -81,7 +90,7 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
           <Field label={t("admin.settings.password.repeat")} required error={errors.confirmPassword?.message}>
             <PasswordInput autoComplete="new-password" {...register("confirmPassword")} />
           </Field>
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" pending={saving}>
             {saving ? t("admin.save.saving") : t("admin.settings.password.submit")}
           </Button>
           <StatusMessage status={status} />
@@ -93,7 +102,7 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
         description={t("admin.settings.sessions.description")}
       >
         <div className="space-y-4">
-          <Button variant="secondary" onClick={endSessions} disabled={endingSessions}>
+          <Button variant="secondary" onClick={endSessions} pending={endingSessions}>
             {endingSessions ? t("admin.settings.sessions.ending") : t("admin.settings.sessions.end")}
           </Button>
           <StatusMessage status={sessionStatus} />

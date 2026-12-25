@@ -1,7 +1,7 @@
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { render, screen, waitFor } from "@/tests/helpers/render";
+import { answer, renderWithToasts as render, screen, waitFor } from "@/tests/helpers/render";
 import type { ActionResult } from "@/lib/action-result";
 import type { Lead } from "@/lib/types/admin";
 
@@ -17,11 +17,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(search),
 }));
 
-const confirm = vi.fn(() => true);
-beforeEach(() => vi.stubGlobal("confirm", confirm));
 afterEach(() => {
   vi.unstubAllGlobals();
-  confirm.mockReset().mockReturnValue(true);
   replace.mockReset();
   search = "";
 });
@@ -48,15 +45,17 @@ describe("LeadsList", () => {
   it("deletes after a confirmation and reports the result", async () => {
     const { deleteLead, user } = setup([lead("a")]);
     const remove = screen.getByRole("button", { name: "Hapus lead dari Klien a" });
-    confirm.mockReturnValueOnce(false);
     await user.click(remove);
+    await answer(user, false);
     expect(deleteLead).not.toHaveBeenCalled();
     deleteLead.mockResolvedValueOnce({ success: false, error: "Lead gagal dihapus." });
     await user.click(remove);
+    await answer(user, true);
     expect(await screen.findByText("Lead gagal dihapus.")).toBeInTheDocument();
-    await waitFor(() => expect(remove).toBeEnabled());
+    await waitFor(() => expect(remove).not.toHaveAttribute("aria-disabled"));
     await user.click(remove);
-    expect(await screen.findByText("Lead dihapus.")).toBeInTheDocument();
+    await answer(user, true);
+    expect(await screen.findByText(/lead dihapus/)).toBeInTheDocument();
   });
 
   it("keeps the search in the address and starts it at the first page", async () => {
@@ -92,6 +91,7 @@ describe("conversations", () => {
   it("link to their messages", () => {
     render(
       <ConversationsList
+        deleteConversation={vi.fn()}
         conversations={{ items: [{ id: "c1", title: "", messageCount: 3, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" }], page: 1, limit: 20, total: 1 }}
       />,
     );
@@ -102,10 +102,11 @@ describe("conversations", () => {
     const remove = vi.fn(async (): Promise<ActionResult<null>> => ({ success: false, error: "Percakapan gagal dihapus." }));
     render(<DeleteConversationButton id="c1" deleteConversation={remove} />);
     const user = userEvent.setup();
-    confirm.mockReturnValueOnce(false);
     await user.click(screen.getByRole("button", { name: "Hapus percakapan" }));
+    await answer(user, false);
     expect(remove).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Hapus percakapan" }));
+    await answer(user, true);
     expect(await screen.findByText("Percakapan gagal dihapus.")).toBeInTheDocument();
     expect(remove).toHaveBeenCalledWith("c1");
   });

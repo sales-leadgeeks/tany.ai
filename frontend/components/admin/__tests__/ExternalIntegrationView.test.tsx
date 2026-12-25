@@ -120,8 +120,8 @@ describe("ExternalIntegrationView", () => {
         { sources: [disabled, baseSource, second], items: [] },
       );
 
-      expect(screen.getByText("Belum ada konten. Sinkronkan sumber untuk mulai.")).toBeInTheDocument();
-      expect(screen.getByText("Belum pernah disinkronkan")).toBeInTheDocument();
+      expect(screen.getByText("Belum ada konten")).toBeInTheDocument();
+      expect(screen.getByText(/belum pernah disinkronkan/)).toBeInTheDocument();
 
       const buttons = screen.getAllByRole("button", { name: /sinkron sekarang/i });
       expect(buttons).toHaveLength(4);

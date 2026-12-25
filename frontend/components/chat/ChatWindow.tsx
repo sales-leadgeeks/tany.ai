@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, us
 import { X } from "lucide-react";
 
 import { Button } from "@/components/admin/ui/button";
+import { useConfirm } from "@/components/admin/ui/confirm";
 import { Notice as NoticeLine } from "@/components/admin/ui/status-message";
 import { onAsk } from "@/lib/ask-event";
 
@@ -75,6 +76,8 @@ type ChatWindowProps = {
   intro: ChatIntro;
   /** What the page lists; an answer that names one of them gets it marked. */
   lines?: Line[];
+  /** A picture for as long as nothing has been asked. It gives way to the conversation. */
+  scene?: ReactNode;
   /** Who the visitor is talking to. */
   children?: ReactNode;
 };
@@ -82,7 +85,7 @@ type ChatWindowProps = {
 const NO_LINES: Line[] = [];
 
 /** The asker's side of the page: who answers, the conversation, and the field to ask in. */
-export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProps) {
+export function ChatWindow({ intro, lines = NO_LINES, scene, children }: ChatWindowProps) {
   const { t, locale } = useI18n();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isAnswering, setIsAnswering] = useState(false);
@@ -290,7 +293,8 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
   };
 
   const removeSession = async (session: ChatSession) => {
-    if (!window.confirm(t("chat.confirmDelete", { title: session.title }))) return;
+    const yes = await confirm({ title: t("chat.confirmDelete", { title: session.title }), description: t("common.cannotUndo"), action: t("common.delete"), danger: true });
+    if (!yes) return;
     try {
       await deleteSession(session.id);
       setSessions((current) => current.filter((item) => item.id !== session.id));
@@ -301,7 +305,9 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
     }
   };
 
+  const { confirm, dialog } = useConfirm();
   const retry = notice?.retry;
+  const isEmpty = messages.length === 0;
 
   return (
     <section
@@ -325,9 +331,19 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
               <X className="h-5 w-5" aria-hidden="true" />
             </Button>
           </div>
-          <ChatSessionList sessions={sessions} activeSessionId={chatId} onSelect={openSession} onDelete={removeSession} />
+          <ChatSessionList
+            sessions={sessions}
+            activeSessionId={chatId}
+            onSelect={openSession}
+            onDelete={removeSession}
+            onStart={() => {
+              drawerRef.current?.close();
+              composerRef.current?.querySelector("textarea")?.focus();
+            }}
+          />
         </div>
       </dialog>
+      {dialog}
 
       <div
         ref={scrollRef}
@@ -341,18 +357,21 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
         className="-mx-5 flex flex-1 flex-col px-5 -outline-offset-2 sm:-mx-8 sm:px-8 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"
       >
         {children}
-        {messages.length === 0 ? (
-          <div className="mt-auto pt-12 short:pt-5">
+        {/* Beside the page the scene takes the height that is left; with a long text there is none. */}
+        {isEmpty ? <div className="hidden min-h-0 flex-1 pt-6 short:pt-3 lg:grid">{scene}</div> : null}
+        {isEmpty ? (
+          <div className="mt-auto pt-12 lg:pt-6 short:pt-5">
             <p className="max-w-[27em] pb-4 short:pb-3">{intro.greeting}</p>
             <ul>
-              {intro.suggestions.map((suggestion) => (
-                <li key={suggestion} className="border-t border-ask-rule">
+              {intro.suggestions.map(({ topic, question }) => (
+                <li key={topic} className="border-t border-ask-rule">
                   <button
                     type="button"
-                    onClick={(event) => sendFromButton(suggestion, originOf(event.currentTarget))}
+                    data-topic={topic}
+                    onClick={(event) => sendFromButton(question, originOf(event.currentTarget))}
                     className="q-4 min-h-12 w-full py-2.5 text-left short:min-h-10 short:py-1.5 hover:underline hover:decoration-2 hover:underline-offset-4"
                   >
-                    {suggestion}
+                    {question}
                   </button>
                 </li>
               ))}
@@ -412,6 +431,7 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
         </div>
       </div>
       <p className="max-w-[62ch] text-fine text-ask-ink-2">{t("site.chat.notice")}</p>
+      {isEmpty ? <div className="-mx-2 mt-8 mb-4 grid h-60 lg:hidden">{scene}</div> : null}
     </section>
   );
 }

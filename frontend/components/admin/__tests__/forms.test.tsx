@@ -1,7 +1,7 @@
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fireEvent, render, screen, waitFor } from "@/tests/helpers/render";
+import { answer, fireEvent, render, screen, waitFor, within } from "@/tests/helpers/render";
 import { Form } from "@/components/ui/Form";
 import type { ActionResult } from "@/lib/action-result";
 import type { AIOverview, AITestResult, Profile, Site } from "@/lib/types/admin";
@@ -18,12 +18,9 @@ async function press(user: UserEvent, name: string | RegExp) {
   await waitFor(() => expect(button(name)).toBeEnabled());
   await user.click(button(name));
 }
-const confirm = vi.fn(() => true);
 
-beforeEach(() => vi.stubGlobal("confirm", confirm));
 afterEach(() => {
   vi.unstubAllGlobals();
-  confirm.mockReset().mockReturnValue(true);
 });
 
 it("a form arranges its fields the way its classes say", () => {
@@ -71,16 +68,22 @@ describe("ProfileForm", () => {
   it("warns before unsaved changes are lost, but only then", async () => {
     const { user } = setup();
     expect(follow("Keahlian")).toBe(true);
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
 
     await user.type(screen.getByLabelText("Lokasi"), "!");
-    confirm.mockReturnValueOnce(false);
-    expect(follow("Keahlian")).toBe(false);
-    expect(follow("Keahlian")).toBe(true);
-    expect(confirm).toHaveBeenCalledTimes(2);
     // The browser asks by itself when the visitor leaves the site.
     expect(follow("Situs lain")).toBe(true);
-    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const link = screen.getByRole("link", { name: "Keahlian" });
+    const reached = vi.fn((event: Event) => event.preventDefault());
+    link.addEventListener("click", reached);
+    await user.click(link);
+    await answer(user, false);
+    expect(reached).not.toHaveBeenCalled();
+    await user.click(link);
+    await answer(user, true);
+    await waitFor(() => expect(reached).toHaveBeenCalledOnce());
     expect(fireEvent(window, new Event("beforeunload", { cancelable: true }))).toBe(false);
 
     await press(user, "Batalkan perubahan");
@@ -140,10 +143,11 @@ describe("SettingsSecurity", () => {
 
   it("ends all sessions only after a confirmation", async () => {
     const { logoutAll, user } = setup();
-    confirm.mockReturnValueOnce(false);
     await press(user, "Keluar dari semua perangkat");
+    await answer(user, false);
     expect(logoutAll).not.toHaveBeenCalled();
     await press(user, "Keluar dari semua perangkat");
+    await answer(user, true);
     expect(await screen.findByText("Sesi gagal diakhiri.")).toBeInTheDocument();
   });
 });
@@ -161,7 +165,7 @@ describe("AISettingsForm", () => {
     updatedAt: "2026-12-01T10:00:00Z",
     personalization: true,
   } as AIOverview;
-  const answer: AITestResult = {
+  const reply: AITestResult = {
     provider: "openai", model: "openai-chat", answer: "Halo, saya asisten.", finishReason: "stop",
     latencyMs: 900, promptTokens: 100, completionTokens: 20, thoughtTokens: 0, costUsd: null,
   };
@@ -169,7 +173,7 @@ describe("AISettingsForm", () => {
   function setup() {
     const save = vi.fn(async (): Promise<ActionResult<AIOverview>> => ({ success: true, data: overview }));
     const resetToDefaults = vi.fn(async (): Promise<ActionResult<AIOverview>> => ({ success: true, data: { ...overview, updatedAt: null }, message: "Dikembalikan." }));
-    const test = vi.fn(async (): Promise<ActionResult<AITestResult>> => ({ success: true, data: answer }));
+    const test = vi.fn(async (): Promise<ActionResult<AITestResult>> => ({ success: true, data: reply }));
     render(<AISettingsForm overview={overview} save={save} resetToDefaults={resetToDefaults} test={test} />);
     return { save, resetToDefaults, test, user: userEvent.setup() };
   }
@@ -225,10 +229,11 @@ describe("AISettingsForm", () => {
 
   it("returns to the settings of the server", async () => {
     const { resetToDefaults, user } = setup();
-    confirm.mockReturnValueOnce(false);
     await press(user, "Kembalikan ke bawaan");
+    await answer(user, false);
     expect(resetToDefaults).not.toHaveBeenCalled();
     await press(user, "Kembalikan ke bawaan");
+    await answer(user, true);
     expect(await screen.findByText("Dikembalikan.")).toBeInTheDocument();
     expect(screen.getByText("Saat ini memakai pengaturan dari server.")).toBeInTheDocument();
   });
@@ -238,11 +243,7 @@ describe("SitesManager", () => {
   const site = (id: string, changes: Partial<Site> = {}): Site => ({
     id, name: `Situs ${id}`, domains: [`${id}.example`], admins: [`admin@${id}.example`], isDefault: false, createdAt: "2026-12-01T10:00:00Z", ...changes,
   });
-  const prompt = vi.fn();
-
   function setup() {
-    vi.stubGlobal("prompt", prompt);
-    prompt.mockReset();
     const actions = {
       createSite: vi.fn(async (): Promise<ActionResult<Site>> => ({ success: true, data: site("c"), message: "Situs dibuat." })),
       updateSite: vi.fn(async (): Promise<ActionResult<Site>> => ({ success: true, data: site("b"), message: "Situs diperbarui." })),
@@ -286,13 +287,16 @@ describe("SitesManager", () => {
   it("deletes a site only when its name is typed, and never the first one", async () => {
     const { deleteSite, user } = setup();
     expect(screen.queryByRole("button", { name: "Hapus: Situs a" })).not.toBeInTheDocument();
-    for (const answer of [null, "", "situs b"]) {
-      prompt.mockReturnValueOnce(answer);
-      await press(user, "Hapus: Situs b");
-    }
-    expect(deleteSite).not.toHaveBeenCalled();
-    prompt.mockReturnValueOnce("Situs b ");
     await press(user, "Hapus: Situs b");
+    const dialog = within(screen.getByRole("dialog", { name: 'Hapus situs "Situs b"?' }));
+    const name = dialog.getByLabelText("Nama situs");
+    expect(dialog.getByRole("button", { name: "Hapus" })).toBeDisabled();
+    await user.type(name, "situs b{Enter}");
+    expect(dialog.getByRole("button", { name: "Hapus" })).toBeDisabled();
+    expect(deleteSite).not.toHaveBeenCalled();
+    await user.clear(name);
+    await user.type(name, "Situs b ");
+    await user.click(dialog.getByRole("button", { name: "Hapus" }));
     expect(await screen.findByText("Situs dihapus.")).toBeInTheDocument();
     expect(deleteSite).toHaveBeenCalledWith({ id: "b" });
   });

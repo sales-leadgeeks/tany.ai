@@ -15,6 +15,7 @@ import { newSiteSchema, siteSchema, type NewSiteFormValues, type SiteFormValues 
 import { StringListInput } from "./StringListInput";
 import { Button } from "./ui/button";
 import { Section } from "./ui/section";
+import { useConfirm } from "./ui/confirm";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
 import { PasswordInput } from "./ui/password-input";
@@ -47,13 +48,22 @@ export function SitesManager({ sites, createSite, updateSite, deleteSite }: Site
     });
   };
 
-  const remove = (site: Site) => {
-    if (window.prompt(t("admin.sites.promptDelete", { name: site.name }))?.trim() !== site.name) return;
+  const { confirm, dialog } = useConfirm();
+  const remove = async (site: Site) => {
+    const yes = await confirm({
+      title: t("admin.sites.confirmDelete", { name: site.name }),
+      description: t("admin.sites.deleteHint"),
+      action: t("admin.sites.delete"),
+      danger: true,
+      typed: { label: t("admin.sites.typeName"), text: site.name },
+    });
+    if (!yes) return;
     run(() => deleteSite({ id: site.id }));
   };
 
   return (
     <div className="space-y-6">
+      {dialog}
       <StatusMessage status={status} />
       {editing === "new" ? (
         <SiteEditor
