@@ -53,6 +53,11 @@ export function ServicesManager({
   /** Where the focus goes when the list comes back. */
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ service?: Service } | null>(null);
+  // From here on the focus belongs to the search, also when the edited line comes back.
+  const filterBy = <V,>(apply: (value: V) => void) => (value: V) => {
+    setReturnTo(null);
+    apply(value);
+  };
   const visible = list.items.filter(
     (service) =>
       (filter === "all" || service.is_active === (filter === "active")) &&
@@ -94,11 +99,11 @@ export function ServicesManager({
     <div className="space-y-6">
       <StatusMessage status={list.status} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <SearchInput label={t("content.services.search")} value={query} onChange={setQuery} />
+        <SearchInput label={t("content.services.search")} value={query} onChange={filterBy(setQuery)} />
         <Select
           aria-label={t("content.services.filter")}
           value={filter}
-          onChange={(event) => setFilter(event.target.value as VisibilityFilter)}
+          onChange={(event) => filterBy(setFilter)(event.target.value as VisibilityFilter)}
           className="sm:max-w-44"
         >
           <option value="all">{t("content.services.allStatuses")}</option>
@@ -139,9 +144,10 @@ export function ServicesManager({
                 <span className="inline-flex items-center gap-2">
                   <Switch
                     checked={service.is_active}
-                    onChange={() =>
-                      list.run(() => toggleService({ id: service.id, is_active: !service.is_active }), list.replace)
-                    }
+                    onChange={() => {
+                      const is_active = !service.is_active;
+                      list.change({ ...service, is_active }, () => toggleService({ id: service.id, is_active }));
+                    }}
                     aria-label={t("content.services.show", { name: service.name })}
                   />
                   <span className="text-ink-2">{service.is_active ? t("content.services.active") : t("content.services.inactive")}</span>

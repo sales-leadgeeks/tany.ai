@@ -196,7 +196,24 @@ describe("ChatWindow", () => {
     act(() => askChat({ question: "Berapa lama?" }));
     expect(await conversation().findByText("Sekitar 2 minggu.")).toBeTruthy();
     expect(conversation().queryByText("Asisten sedang mengetik…")).toBeNull();
-    expect(conversation().getByText(/Tidak selesai dijawab/)).toBeTruthy();
+    expect(conversation().getByText(/terhenti/)).toBeTruthy();
+  });
+
+  it("does not present half an answer as a whole one", async () => {
+    ask.mockImplementationOnce((_request, { onDelta }) => {
+      onDelta("Website mulai IDR");
+      return new Promise(() => {});
+    });
+    const user = userEvent.setup();
+    render(<ChatWindow intro={intro} />);
+    await user.type(screen.getByRole("textbox"), "Harga?{Enter}");
+    expect(await conversation().findByText("Website mulai IDR")).toBeTruthy();
+
+    answerWith("Sekitar 2 minggu.");
+    act(() => askChat({ question: "Berapa lama?" }));
+    expect(await conversation().findByText("Sekitar 2 minggu.")).toBeTruthy();
+    expect(conversation().getByText(/terhenti/)).toBeTruthy();
+    expect(conversation().getAllByRole("button", { name: /salin/i })).toHaveLength(1);
   });
 
   it("marks the lines of an older answer when one of its names is followed", async () => {

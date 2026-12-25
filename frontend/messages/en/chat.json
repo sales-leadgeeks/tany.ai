@@ -54,5 +54,5 @@
     "other": "See {count} marked lines"
   },
   "open": "Open now",
-  "stopped": "Not answered to the end, because a new question came in."
+  "stopped": "This answer was stopped and is not complete."
 }

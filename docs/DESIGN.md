@@ -70,6 +70,7 @@ controls and focus.
 | `ink-2` | `#5A5C63` | `#B2B4BA` | Secondary text on sheet and shade | 6.7 / 7.8 |
 | `ask-ink-2` | `#54383F` | `#DCC5CA` | Secondary text on ask | 6.5 / 7.7 |
 | `rule` | `#DADBD8` | `#3E4146` | Lines between rows; not needed to understand anything | |
+| `ask-rule` | `#8F5561` | `#B58E97` | The same on `ask` | |
 | `control` | `#7B7D84` | `#868990` | Outline of fields | 4.1 / 4.6 |
 | `mark-service` | `#FFE14A` | `#7A6710` | Marker: a service | ink on it 13.4 / 4.8 |
 | `mark-project` | `#9CD3F5` | `#1D5A80` | Marker: a project | 10.8 / 6.5 |
@@ -125,7 +126,8 @@ capitals for effect, no letter spacing for effect, no italics.
   the thing is round: switch and radio button.
 - **Depth:** one shadow, for menus, dialogs and messages above the page. Nothing else
   leaves the sheet.
-- **Density:** the public page breathes. The admin panel is for work: rows of 44 to 56 px.
+- **Density:** the public page breathes. The admin panel is for work: rows of 44 to 56 px
+  for one line of text, more with a description.
 
 ## 6. Templates
 
@@ -249,6 +251,7 @@ Scripts read the same tokens from the page (`lib/motion.ts`), so there is one so
 | Active menu item | The bar moves to the new item | Continuity | transform |
 | Drawer | Comes from its side, leaves faster | Continuity | `@starting-style`, `allow-discrete` |
 | Menu, message | Appears with a short fade, leaves at once | What changed | `@starting-style` |
+| Bar above the sheet | Gets an edge when something scrolls below it | What changed | Scroll-driven, colour; without support the edge is always there |
 | Buttons | 1 px down while pressed | Feedback | transform |
 | Switch | The knob slides | Feedback | transform |
 
@@ -304,7 +307,7 @@ Rules that are easy to break:
   until the submit handler works.
 - Server Actions run through
   [`runValidatedAction`](../frontend/lib/server-action.ts) and return an `ActionResult`.
-- Charts have one measure, one axis, bars in `ink`, and a table with the exact numbers.
+- Charts have one measure, one axis, bars or a line in `ink`, and a table with the exact numbers.
   How the cost divides between providers is in the table: a stack of colours could not be
   read at these sizes.
 - A control that is busy gets `aria-disabled`, not `disabled`: the keyboard focus would be

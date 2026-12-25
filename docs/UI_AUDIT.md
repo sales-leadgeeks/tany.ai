@@ -84,4 +84,45 @@ job. File names in the third column are of the old version.
 | Sticky save bar | Prevents lost work in long forms |
 | `recharts` and `dnd-kit` | They do their job. Only their look changes |
 
-@@AFTER@@
+## After
+
+| Check | Result |
+|---|---|
+| Build, ESLint, `tsc` | Pass |
+| Unit tests | 433 of 433 |
+| End-to-end tests | 83 of 83, including axe on every route and a walk with the Tab key |
+| Lighthouse | `/` and `/en` 98 / 100 / 100 / 100; accessibility 100 on every other page |
+| Console errors, sideways scrolling | None on the same routes and sizes, nor in 25 states such as errors, loading and long texts |
+
+Loading times of both versions were measured in turns under the same conditions, twice
+each; the table shows both medians.
+
+| Route | LCP phone, before | after | LCP desktop, before | after |
+|---|---|---|---|---|
+| `/` | 464, 456 ms | 472, 400 ms | 184, 160 ms | 148, 164 ms |
+| `/login` | 324, 332 ms | 356, 316 ms | 80, 88 ms | 92, 88 ms |
+| `/admin` | 372, 368 ms | 360, 336 ms | 120, 112 ms | 156, 140 ms |
+| `/admin/services` | 348, 392 ms | 388, 352 ms | 124, 112 ms | 128, 104 ms |
+| `/admin/analytics` | 388, 396 ms | 364, 396 ms | 152, 148 ms | 116, 116 ms |
+
+CLS is 0.000 everywhere. The differences are within the noise of a few frames. The
+dashboard on desktop looked slower, so it was measured again with 50 loads of each
+version: the median is 116 ms for both.
+
+### Two reviews
+
+A reviewer without knowledge of the reasoning went through all screens, states, frames of
+the animations and the code, twice: 25 findings, then 7. They led to changes, or to a
+correction of the design document. What was decided differently:
+
+| Proposal | Decision |
+|---|---|
+| Drop the menu behind `/` in the question field, because it repeats the suggestions | It stays: it existed before, and it works with the keyboard |
+| Name the marked lines in the link below an answer | It gives their number; the names stand right above it, each with its own link |
+| Show 403, 404 and errors in two columns like the login page | One colour with one sentence is enough. They have the name on top now |
+| Show "per bulan" beside a price that repeats | The API has no such field, and guessing from free text can be wrong. The form tells the owner to write it into the time |
+
+The weakest decorative element of each key page is gone: the track lines behind the price
+bars (kept on phones, where the axis scrolls away), the coloured names on the dashboard,
+the coloured words in the menu, the green results and coloured bars in analytics, the
+green states in the AI settings, and the empty upper half of the login page.

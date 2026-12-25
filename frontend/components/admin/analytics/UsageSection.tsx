@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n/client";
 import type { AIUsageSummary, AIUsageTotals } from "@/lib/types/admin";
 
 import { Section } from "../ui/section";
-import { CELL, ChartFrame, Figure, Figures, Head, More, NO_DATA, NUMBER, Numbers, ROW, TableFrame, TimeSeriesChart } from "./parts";
+import { CELL, ChartFrame, Figure, Figures, Head, More, NO_DATA, NUMBER, Numbers, ROW, TableFrame, TimeSeriesChart, WIDE } from "./parts";
 import { buildCostSeries, type CostPoint } from "./utils";
 
 function formatCost({ t, format }: I18n, { costUsd, unpriced, calls }: AIUsageTotals): string {
@@ -60,7 +60,7 @@ export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionPr
         </Figures>
 
         <div>
-          <ChartFrame title={t("insights.usage.perDay")} empty={!points.some((point) => point.total > 0)}>
+          <ChartFrame level={3} title={t("insights.usage.perDay")} empty={!points.some((point) => point.total > 0)}>
             <TimeSeriesChart data={points} dataKey="total" name={t("insights.usage.total")} kind="bar" formatValue={format.usd} />
           </ChartFrame>
           <DailyCosts points={points} providers={providers} />
@@ -72,15 +72,18 @@ export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionPr
           <p className="text-ink-2">{t("insights.usage.none")}</p>
         ) : (
           <TableFrame label={t("insights.usage.perModelTable")}>
-            <Head texts={[t("insights.usage.model"), t("insights.usage.task")]} numbers={[t("insights.usage.cost"), t("insights.usage.calls"), t("insights.usage.failed"), t("insights.usage.input"), t("insights.usage.output")]} />
+            <Head texts={[t("insights.usage.model"), { title: t("insights.usage.task"), className: WIDE }]} numbers={[t("insights.usage.cost"), t("insights.usage.calls"), t("insights.usage.failed"), t("insights.usage.input"), t("insights.usage.output")]} />
             <tbody>
               {models.map((row) => (
                 <tr className={ROW} key={`${row.provider}/${row.model}/${row.task}`}>
                   <th scope="row" className={`${CELL} text-left font-semibold`}>
                     {row.model}
-                    <span className="block text-fine font-normal text-ink-2">{providerLabel(t, row.provider)}</span>
+                    <span className="block text-fine font-normal text-ink-2">
+                      {providerLabel(t, row.provider)}
+                      <span className="md:hidden">, {t(`insights.usage.tasks.${row.task}`)}</span>
+                    </span>
                   </th>
-                  <td className={CELL}>{t(`insights.usage.tasks.${row.task}`)}</td>
+                  <td className={clsx(CELL, WIDE)}>{t(`insights.usage.tasks.${row.task}`)}</td>
                   <td className={clsx(CELL, NUMBER)}>{formatCost(i18n, row)}</td>
                   <td className={clsx(CELL, NUMBER)}>{format.number(row.calls)}</td>
                   <td className={clsx(CELL, NUMBER)}>{format.number(row.failed)}</td>

@@ -25,6 +25,8 @@ export type ChatMessage = {
   createdAt: Date;
   /** The answer is still arriving. */
   streaming?: boolean;
+  /** The answer ended before it was complete. */
+  stopped?: boolean;
 };
 
 export type StreamResult = {

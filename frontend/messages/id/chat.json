@@ -53,5 +53,5 @@
     "other": "Lihat {count} baris yang ditandai"
   },
   "open": "Sedang dibuka",
-  "stopped": "Tidak selesai dijawab, karena ada pertanyaan baru."
+  "stopped": "Jawaban ini terhenti dan belum lengkap."
 }

@@ -102,7 +102,12 @@ describe("AnalyticsDashboard", () => {
     expect(screen.getByText("≥ US$0,50")).toBeInTheDocument();
   });
 
-  it("formats the last-updated time in WIB", () => {
+  it("says when the numbers are from, in the time zone of the site", () => {
+    setup(vi.fn());
+    expect(screen.getByText(/10[.:]00\s+WIB/)).toBeTruthy();
+  });
+
+  it("shows no zeros and no time when there was never any data", () => {
     render(
       <AnalyticsDashboard
         initialData={null}
@@ -112,6 +117,8 @@ describe("AnalyticsDashboard", () => {
         fetchAnalytics={vi.fn()}
       />,
     );
-    expect(screen.getByText(/10[.:]00\s+WIB/)).toBeTruthy();
+    expect(screen.getByRole("alert")).toHaveTextContent("gagal");
+    expect(screen.queryByText("0")).toBeNull();
+    expect(screen.queryByText(/WIB/)).toBeNull();
   });
 });

@@ -65,6 +65,20 @@ export function useOrderedList<T extends { id: string }>(initial: T[], reorder: 
   const replace = useCallback((updated: T) => {
     setItems((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
   }, []);
+  /** Shows a changed line at once, and takes the change back if it cannot be saved. */
+  const change = useCallback(
+    (next: T, save: () => Promise<ActionResult<T>>) => {
+      const before = items.find(({ id }) => id === next.id);
+      if (running.current || !before) return;
+      replace(next);
+      run(async () => {
+        const result = await save();
+        if (!result.success) replace(before);
+        return result;
+      }, replace);
+    },
+    [items, replace, run],
+  );
   /** Adds a new line or replaces an old one, and marks it. */
   const put = useCallback((saved: T) => {
     setItems((current) =>
@@ -76,5 +90,5 @@ export function useOrderedList<T extends { id: string }>(initial: T[], reorder: 
   }, []);
   const remove = useCallback((id: string) => setItems((current) => current.filter((item) => item.id !== id)), []);
 
-  return { items, status, setStatus, busy, run, move, replace, put, remove, savedId };
+  return { items, status, setStatus, busy, run, move, change, put, remove, savedId };
 }

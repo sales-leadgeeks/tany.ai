@@ -90,9 +90,8 @@ export function ExternalIntegrationView({
   const [items, setItems] = useState(initialItems.items);
   const [prevInitialItems, setPrevInitialItems] = useState(initialItems);
   const [status, setStatus] = useState<Status>(null);
-  const [pendingId, setPendingId] = useState<string | null>(null);
   const [syncingSourceId, setSyncingSourceId] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   // Resync local items when the server re-renders with fresh data.
   if (prevInitialItems !== initialItems) {
@@ -150,18 +149,16 @@ export function ExternalIntegrationView({
     }
   };
 
+  /** The switch moves at once and goes back if the change cannot be saved. */
   const handleToggleVisibility = (item: ExternalItem, visible: boolean) => {
-    setPendingId(item.id);
+    const show = (value: boolean) =>
+      setItems((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, visible: value } : entry)));
+    show(visible);
     startTransition(async () => {
       const result = await toggleItem({ id: item.id, visible });
-      if (result.success) {
-        setItems((prev) =>
-          prev.map((entry) => (entry.id === item.id ? { ...entry, visible: result.data.visible } : entry)),
-        );
-      } else {
-        setStatus({ type: "error", message: result.error });
-      }
-      setPendingId(null);
+      if (result.success) return;
+      show(!visible);
+      setStatus({ type: "error", message: result.error });
     });
   };
 
@@ -270,7 +267,6 @@ export function ExternalIntegrationView({
                     <Switch
                       checked={item.visible}
                       onChange={(event) => handleToggleVisibility(item, event.target.checked)}
-                      disabled={isPending && pendingId === item.id}
                       aria-label={t("insights.integrations.toggle", { title: item.title })}
                     />
                     <span>{item.visible ? t("insights.integrations.visible") : t("insights.integrations.hidden")}</span>

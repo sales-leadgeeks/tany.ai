@@ -125,7 +125,8 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
       >
         <textarea
           ref={textareaRef}
-          // The bar below the price list leads here.
+          // The bar below the price list leads here. On a phone the field then stands at the
+          // bottom, with the conversation above it.
           id="question"
           onKeyDown={handleInputKeyDown}
           aria-label={t("chat.input.label")}
@@ -133,7 +134,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           rows={1}
           maxLength={MAX_LENGTH}
           enterKeyHint="send"
-          className="max-h-40 min-h-11 min-w-0 flex-1 resize-none self-center bg-transparent py-2.5 text-text leading-6 outline-none [field-sizing:content] placeholder:text-ink-2"
+          className="max-lg:scroll-mt-[calc(100dvh-16rem)] max-h-40 min-h-11 min-w-0 flex-1 resize-none self-center bg-transparent py-2.5 text-text leading-6 outline-none [field-sizing:content] placeholder:text-ink-2"
         />
         <button
           type="submit"

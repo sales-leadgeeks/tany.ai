@@ -94,9 +94,6 @@
   --color-rule: var(--rule);
   --color-ask-rule: var(--ask-rule);
   --color-control: var(--control);
-  --color-mark-service: var(--mark-service);
-  --color-mark-project: var(--mark-project);
-  --color-mark-skill: var(--mark-skill);
   --color-danger: var(--danger);
   --color-ok: var(--ok);
 
@@ -121,8 +118,6 @@
   --text-fine--line-height: 1.4;
 
   --ease-*: initial;
-  --ease-out: var(--e-out);
-  --ease-in: var(--e-in);
   --ease-spring: var(--e-spring);
   --default-transition-duration: var(--t-feedback);
   --default-transition-timing-function: var(--e-out);
@@ -241,7 +236,8 @@
   /* The writer's place in an answer that is still arriving: right behind the last word. */
   .arriving > p::after,
   .arriving > div > :last-child:not(ul, ol, pre)::after,
-  .arriving li:last-child:not(:has(ul, ol))::after {
+  .arriving > div > :last-child:is(ul, ol) > li:last-child:not(:has(ul, ol))::after,
+  .arriving > div > :last-child:is(ul, ol) > li:last-child > :last-child:is(ul, ol) > li:last-child:not(:has(ul, ol))::after {
     content: "";
     display: inline-block;
     width: 0.45em;

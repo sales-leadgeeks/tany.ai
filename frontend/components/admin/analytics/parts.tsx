@@ -32,12 +32,15 @@ export function Figure({ label, value, detail, lead = false }: FigureProps) {
   );
 }
 
-export function ChartFrame({ title, empty, actions, children }: { title: string; empty: boolean; actions?: ReactNode; children: ReactNode }) {
+type ChartFrameProps = { title: string; empty: boolean; actions?: ReactNode; /** Inside a section it is 3. */ level?: 2 | 3; children: ReactNode };
+
+export function ChartFrame({ title, empty, actions, level = 2, children }: ChartFrameProps) {
   const { t } = useI18n();
+  const Title = `h${level}` as const;
   return (
     <section className="min-w-0 space-y-3">
       <div className="flex min-h-8 items-baseline justify-between gap-4">
-        <h3 className="font-semibold">{title}</h3>
+        <Title className="font-semibold">{title}</Title>
         {actions}
       </div>
       {empty ? (
@@ -83,14 +86,24 @@ export function More({ href, children }: { href: string; children: ReactNode }) 
   );
 }
 
+/** A column that a phone has no room for. What it says is somewhere else in the row. */
+export const WIDE = "max-md:hidden";
+
+type Title = string | { title: string; className: string };
+const titleOf = (column: Title) => (typeof column === "string" ? column : column.title);
+
 /** Column titles: texts to the left, numbers to the right. */
-export function Head({ texts = [], numbers = [] }: { texts?: string[]; numbers?: string[] }) {
+export function Head({ texts = [], numbers = [] }: { texts?: Title[]; numbers?: Title[] }) {
   return (
     <thead>
       <tr>
-        {[...texts, ...numbers].map((title, index) => (
-          <th key={title} scope="col" className={clsx(HEAD, index < texts.length ? "text-left" : NUMBER)}>
-            {title}
+        {[...texts, ...numbers].map((column, index) => (
+          <th
+            key={titleOf(column)}
+            scope="col"
+            className={clsx(HEAD, index < texts.length ? "text-left" : NUMBER, typeof column !== "string" && column.className)}
+          >
+            {titleOf(column)}
           </th>
         ))}
       </tr>

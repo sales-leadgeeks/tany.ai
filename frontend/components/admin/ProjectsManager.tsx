@@ -55,6 +55,11 @@ export function ProjectsManager({
   /** Where the focus goes when the list comes back. */
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ project?: Project } | null>(null);
+  // From here on the focus belongs to the search, also when the edited line comes back.
+  const filterBy = <V,>(apply: (value: V) => void) => (value: V) => {
+    setReturnTo(null);
+    apply(value);
+  };
   const visible = list.items.filter(
     (project) =>
       (filter === "all" || project.is_featured === (filter === "featured")) &&
@@ -96,11 +101,11 @@ export function ProjectsManager({
     <div className="space-y-6">
       <StatusMessage status={list.status} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <SearchInput label={t("content.projects.search")} value={query} onChange={setQuery} />
+        <SearchInput label={t("content.projects.search")} value={query} onChange={filterBy(setQuery)} />
         <Select
           aria-label={t("content.projects.filter")}
           value={filter}
-          onChange={(event) => setFilter(event.target.value as FeaturedFilter)}
+          onChange={(event) => filterBy(setFilter)(event.target.value as FeaturedFilter)}
           className="sm:max-w-44"
         >
           <option value="all">{t("content.projects.all")}</option>
@@ -143,9 +148,10 @@ export function ProjectsManager({
                 <span className="inline-flex items-center gap-2">
                   <Switch
                     checked={project.is_featured}
-                    onChange={() =>
-                      list.run(() => featureProject({ id: project.id, is_featured: !project.is_featured }), list.replace)
-                    }
+                    onChange={() => {
+                      const is_featured = !project.is_featured;
+                      list.change({ ...project, is_featured }, () => featureProject({ id: project.id, is_featured }));
+                    }}
                     aria-label={t("content.projects.feature", { name: project.title })}
                   />
                   <span className="text-ink-2">{project.is_featured ? t("content.projects.featured") : t("content.projects.regular")}</span>

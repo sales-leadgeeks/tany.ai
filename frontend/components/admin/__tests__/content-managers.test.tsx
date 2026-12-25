@@ -1,7 +1,7 @@
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { render, screen, waitFor, within } from "@/tests/helpers/render";
+import { act, render, screen, waitFor, within } from "@/tests/helpers/render";
 import type { ActionResult } from "@/lib/action-result";
 import type { Project, Service, Skill } from "@/lib/types/admin";
 
@@ -149,7 +149,7 @@ describe("ServicesManager", () => {
       updateService: vi.fn(async ({ id, values }: { id: string; values: object }): Promise<ActionResult<Service>> => ok(service(id, values))),
       deleteService: vi.fn(async (): Promise<ActionResult<null>> => ok(null)),
       reorderService: vi.fn(async (): Promise<ActionResult<null>> => ok(null)),
-      toggleService: vi.fn(async ({ id, is_active }: { id: string; is_active?: boolean }) => ok(service(id, { is_active }))),
+      toggleService: vi.fn(async ({ id, is_active }: { id: string; is_active?: boolean }): Promise<ActionResult<Service>> => ok(service(id, { is_active }))),
     };
     render(
       <ServicesManager
@@ -205,6 +205,30 @@ describe("ServicesManager", () => {
     await user.click(screen.getByRole("switch", { name: "Tampilkan Layanan B ke publik" }));
     expect(actions.toggleService).toHaveBeenCalledWith({ id: "B", is_active: true });
     expect(await screen.findByText("Tidak ada layanan yang cocok")).toBeInTheDocument();
+  });
+
+  it("moves the switch at once, and back when the server refuses", async () => {
+    const { actions, user } = setup();
+    let answer!: (result: ActionResult<Service>) => void;
+    actions.toggleService.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const toggle = screen.getByRole("switch", { name: "Tampilkan Layanan A ke publik" });
+    await user.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveFocus();
+    await act(async () => answer({ success: false, error: "Server menolak." }));
+    expect(toggle).toBeChecked();
+    expect(screen.getByText("Server menolak.")).toBeInTheDocument();
+  });
+
+  it("leaves the focus in the search after an edited line has come back", async () => {
+    const { user } = setup();
+    await press(user, "Edit Layanan A");
+    await press(user, "Kembali ke daftar");
+    expect(button("Edit Layanan A")).toHaveFocus();
+    const search = screen.getByRole("searchbox", { name: "Cari layanan" });
+    await user.type(search, "zz{Backspace}{Backspace}");
+    expect(button("Edit Layanan A")).toBeInTheDocument();
+    expect(search).toHaveFocus();
   });
 
   it("deletes a service", async () => {

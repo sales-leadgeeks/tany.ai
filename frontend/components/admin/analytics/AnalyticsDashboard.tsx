@@ -19,7 +19,7 @@ import { Input } from "../ui/input";
 import { Pagination } from "../ui/pagination";
 import { Select } from "../ui/select";
 import { Notice } from "../ui/status-message";
-import { CELL, ChartFrame, Figure, Figures, Head, More, NO_DATA, NUMBER, Numbers, ROW, TableFrame, TimeSeriesChart } from "./parts";
+import { CELL, ChartFrame, Figure, Figures, Head, More, NO_DATA, NUMBER, Numbers, ROW, TableFrame, TimeSeriesChart, WIDE } from "./parts";
 import { UsageSection } from "./UsageSection";
 import { buildDailySeries, buildProviderRows, calculateSummaryMetrics, type DailyPoint, type ProviderPoint } from "./utils";
 
@@ -233,14 +233,14 @@ function ProviderTable({ rows }: { rows: ProviderPoint[] }) {
         <p className="text-ink-2">{t("insights.analytics.noData")}</p>
       ) : (
         <TableFrame label={t("insights.analytics.provider")}>
-          <Head texts={[t("insights.analytics.provider"), t("insights.analytics.share")]} numbers={[t("insights.analytics.chats"), t("insights.analytics.succeeded"), t("insights.analytics.time")]} />
+          <Head texts={[t("insights.analytics.provider"), { title: t("insights.analytics.share"), className: WIDE }]} numbers={[t("insights.analytics.chats"), t("insights.analytics.succeeded"), t("insights.analytics.time")]} />
           <tbody>
             {rows.map((row) => (
               <tr key={row.provider} className={ROW}>
                 <th scope="row" className={`${CELL} text-left font-semibold`}>
                   {providerLabel(t, row.provider)}
                 </th>
-                <td className={`${CELL} w-1/3 min-w-32`}>
+                <td className={clsx(CELL, WIDE, "w-1/3 min-w-32")}>
                   <span aria-hidden="true" className="mt-1 block h-2.5 rounded-mark bg-ink" style={{ width: `${Math.max(row.share * 100, 1)}%` }} />
                   <span className="sr-only">{format.percent(row.share)}</span>
                 </td>

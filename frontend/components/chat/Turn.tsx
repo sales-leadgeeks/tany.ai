@@ -36,7 +36,7 @@ export function Answer({ message, mark, onLineChosen }: AnswerProps) {
   // An answer that was already complete when it appeared is a restored one: its marks
   // are simply there. In one that arrives, each is drawn when its name is complete.
   const [arrives] = useState(Boolean(message.streaming));
-  const isDone = !message.streaming && message.content !== "";
+  const isDone = !message.streaming && !message.stopped;
   const named = useMemo(() => (isDone ? namedLines(message.content, mark) : []), [isDone, message.content, mark]);
 
   return (
@@ -48,11 +48,11 @@ export function Answer({ message, mark, onLineChosen }: AnswerProps) {
     >
       <div className={clsx("max-w-[62ch]", message.streaming && "arriving")}>
         {message.content ? (
-          <Markdown text={message.streaming ? settleMarkdown(message.content) : message.content} mark={mark} drawn={arrives} />
-        ) : (
-          <p className="text-ask-ink-2">{t(message.streaming ? "chat.typing" : "chat.stopped")}</p>
-        )}
+          <Markdown text={isDone ? message.content : settleMarkdown(message.content)} mark={mark} drawn={arrives} />
+        ) : null}
+        {message.streaming && !message.content ? <p className="text-ask-ink-2">{t("chat.typing")}</p> : null}
       </div>
+      {message.stopped ? <p className="text-fine text-ask-ink-2">{t("chat.stopped")}</p> : null}
       {isDone ? (
         <div className="flex flex-wrap items-center gap-x-4 text-fine text-ask-ink-2">
           <span>

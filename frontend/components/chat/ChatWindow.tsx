@@ -124,7 +124,7 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
   const beginRequest = () => {
     requestRef.current?.abort();
     // An answer that was still arriving ends here.
-    setMessages((current) => (current.some(({ streaming }) => streaming) ? current.map((item) => ({ ...item, streaming: false })) : current));
+    setMessages((current) => (current.some(({ streaming }) => streaming) ? current.map((item) => (item.streaming ? { ...item, streaming: false, stopped: true } : item)) : current));
     const controller = new AbortController();
     requestRef.current = controller;
     return controller.signal;
@@ -237,7 +237,7 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
           }
         },
         onError: (error) => {
-          if (content) updateAnswer({ streaming: false });
+          if (content) updateAnswer({ streaming: false, stopped: true });
           else setMessages((current) => current.filter((item) => item.id !== answer.id));
           setAnnouncement("");
           setNotice({
