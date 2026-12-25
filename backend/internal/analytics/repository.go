@@ -89,7 +89,7 @@ type repository struct {
 func (r *repository) InsertEvent(ctx context.Context, event models.AnalyticsEvent) (models.AnalyticsEvent, error) {
 	const query = `INSERT INTO analytics_events (tenant_id, timestamp, event_type, source, provider, duration_ms, success, user_agent, metadata)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, timestamp, event_type, source, provider, duration_ms, success, user_agent, metadata`
+RETURNING id, timestamp, event_type, source, provider, duration_ms, success, COALESCE(user_agent, '') AS user_agent, metadata`
 
 	if event.Timestamp.IsZero() {
 		event.Timestamp = time.Now()
@@ -142,7 +142,7 @@ func (r *repository) ListEvents(ctx context.Context, filter EventFilter) ([]mode
 		addFilter("event_type = $%d", filter.Type)
 	}
 
-	query := fmt.Sprintf("SELECT id, timestamp, event_type, source, provider, duration_ms, success, user_agent, metadata %s ORDER BY timestamp DESC, id", base.String())
+	query := fmt.Sprintf("SELECT id, timestamp, event_type, source, provider, duration_ms, success, COALESCE(user_agent, '') AS user_agent, metadata %s ORDER BY timestamp DESC, id", base.String())
 
 	limit := 100
 	if filter.Limit > 0 {

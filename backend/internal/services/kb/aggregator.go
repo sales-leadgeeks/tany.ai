@@ -17,7 +17,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
-	"github.com/tanydotai/tanyai/backend/internal/models"
 	"github.com/tanydotai/tanyai/backend/internal/tenant"
 	"golang.org/x/sync/singleflight"
 )
@@ -127,8 +126,8 @@ func (a *Aggregator) version(ctx context.Context) (int64, error) {
 	return version, err
 }
 
-// Invalidate announces a change of the tenant's content to all API instances. Call it after the change
-// was committed.
+// Invalidate announces a change of the tenant's content to all API instances. Call
+// it after the change was committed.
 func (a *Aggregator) Invalidate(ctx context.Context) error {
 	_, err := a.db.ExecContext(ctx, `UPDATE tenants SET knowledge_version = knowledge_version + 1, updated_at = NOW() WHERE id = $1`, tenant.ID(ctx))
 	if err != nil {
@@ -283,7 +282,7 @@ func (a *Aggregator) fetchProjects(ctx context.Context) ([]Project, error) {
 			ID:            row.ID.String(),
 			Title:         row.Title,
 			Description:   deref(row.Description),
-			TechStack:     []string(row.TechStack),
+			TechStack:     append([]string{}, row.TechStack...), // [] instead of null
 			ProjectURL:    deref(row.ProjectURL),
 			Category:      deref(row.Category),
 			DurationLabel: deref(row.DurationLabel),
@@ -297,7 +296,7 @@ func (a *Aggregator) fetchProjects(ctx context.Context) ([]Project, error) {
 }
 
 func (a *Aggregator) fetchExternalItems(ctx context.Context) ([]Service, []Project, []Post, error) {
-	const query = `SELECT i.id, i.kind, i.title, i.url, i.summary, i.content, i.metadata, i.published_at, i.updated_at, s.name AS source_name
+	const query = `SELECT i.id, i.kind, i.title, i.url, i.summary, i.content, i.published_at, i.updated_at, s.name AS source_name
 FROM external_items i
 JOIN external_sources s ON s.id = i.source_id
 WHERE i.tenant_id = $1 AND i.visible = TRUE AND s.enabled = TRUE
@@ -310,7 +309,6 @@ ORDER BY COALESCE(i.published_at, i.updated_at) DESC`
 		URL         string         `db:"url"`
 		Summary     sql.NullString `db:"summary"`
 		Content     sql.NullString `db:"content"`
-		Metadata    models.JSONB   `db:"metadata"`
 		PublishedAt sql.NullTime   `db:"published_at"`
 		UpdatedAt   time.Time      `db:"updated_at"`
 		SourceName  string         `db:"source_name"`
@@ -351,7 +349,7 @@ ORDER BY COALESCE(i.published_at, i.updated_at) DESC`
 				ID:          row.ID.String(),
 				Title:       row.Title,
 				Description: description,
-				TechStack:   extractStringSlice(row.Metadata, "techStack"),
+				TechStack:   []string{}, // sources do not tell
 				ProjectURL:  row.URL,
 				IsFeatured:  false,
 				Order:       projectOrder,
@@ -374,50 +372,6 @@ ORDER BY COALESCE(i.published_at, i.updated_at) DESC`
 	}
 
 	return services, projects, posts, nil
-}
-
-func extractStringSlice(meta models.JSONB, key string) []string {
-	if meta == nil {
-		return nil
-	}
-	raw, ok := meta[key]
-	if !ok {
-		return nil
-	}
-	switch value := raw.(type) {
-	case []any:
-		result := make([]string, 0, len(value))
-		for _, item := range value {
-			if str := strings.TrimSpace(stringFromAny(item)); str != "" {
-				result = append(result, str)
-			}
-		}
-		return result
-	case []string:
-		result := make([]string, 0, len(value))
-		for _, item := range value {
-			if str := strings.TrimSpace(item); str != "" {
-				result = append(result, str)
-			}
-		}
-		return result
-	case string:
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			return []string{trimmed}
-		}
-	}
-	return nil
-}
-
-func stringFromAny(value any) string {
-	switch v := value.(type) {
-	case string:
-		return v
-	case fmt.Stringer:
-		return v.String()
-	default:
-		return ""
-	}
 }
 
 func computeETag(data KnowledgeBase) (string, error) {

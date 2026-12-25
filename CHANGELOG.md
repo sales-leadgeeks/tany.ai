@@ -27,7 +27,9 @@ tagged.
   states per page; a notice when analytics is off.
 - Signing in returns to the page that was asked for, and the password can be shown.
 - Settings: change the password, and log out on every device.
-- axe accessibility checks on every route, on desktop and phone, light and dark.
+- axe accessibility checks on every route, on desktop and phone, light and dark, and a
+  test that walks through every page with the Tab key.
+- Lighthouse limits, a load test and test coverage limits. See `docs/PERFORMANCE.md`.
 
 - Chat with OpenAI, Anthropic and Ollama besides Gemini, and embeddings with Gemini
   and Ollama besides OpenAI. When a provider fails, the next configured one answers.
@@ -93,6 +95,11 @@ tagged.
   earliest. The rules are in `docs/ADR/018-api-versioning.md`.
 
 ### Fixed
+- The public page no longer breaks when a synchronized project is visible, and a new
+  site no longer claims that its profile was updated in the year 1.
+- The main buttons of the public page show the keyboard focus.
+- The event list of analytics works with events that have no user agent, and a period
+  that ends the day before it begins is refused instead of empty.
 - An edit made through one API instance is visible on all others at once. It used to
   take up to a minute.
 - A form submitted before its scripts had loaded sent its values as part of the

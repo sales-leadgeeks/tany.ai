@@ -57,8 +57,9 @@ func bindRange(c *gin.Context) (RangeFilter, bool) {
 		}
 		*target = parsed
 	}
-	if !filter.Start.IsZero() && !filter.End.IsZero() && filter.End.Before(filter.Start) {
-		httpapi.RespondInvalid(c, map[string]string{"to": "must not be before from"})
+	// The end is exclusive, so the day before from ends exactly where from begins.
+	if !filter.Start.IsZero() && !filter.End.IsZero() && !filter.End.After(filter.Start) {
+		httpapi.RespondInvalid(c, map[string]string{"to": "must be after from"})
 		return RangeFilter{}, false
 	}
 	return filter, true

@@ -11,7 +11,7 @@ type Profile struct {
 	Phone     string    `json:"phone,omitempty"`
 	Location  string    `json:"location,omitempty"`
 	AvatarURL string    `json:"avatarUrl,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt,omitzero"`
 }
 
 // Skill represents a single ordered skill tag.
@@ -52,7 +52,7 @@ type Post struct {
 	Summary     string    `json:"summary,omitempty"`
 	URL         string    `json:"url"`
 	Source      string    `json:"source"`
-	PublishedAt time.Time `json:"publishedAt,omitempty"`
+	PublishedAt time.Time `json:"publishedAt,omitzero"`
 }
 
 // KnowledgeBase aggregates all public knowledge powering the assistant.
