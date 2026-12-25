@@ -147,7 +147,6 @@ export function ImageUploader({
       xhr.onerror = () => {
         const message = extractErrorMessage(t, xhr);
         setState({ isUploading: false, progress: null, error: message });
-        pushToast({ type: "error", message });
       };
 
       xhr.onload = () => {
@@ -164,11 +163,9 @@ export function ImageUploader({
           }
           const message = t("content.upload.badResponse");
           setState({ isUploading: false, progress: null, error: message });
-          pushToast({ type: "error", message });
         } else {
           const message = extractErrorMessage(t, xhr);
           setState({ isUploading: false, progress: null, error: message });
-          pushToast({ type: "error", message });
         }
       };
 

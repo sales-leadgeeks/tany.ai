@@ -149,7 +149,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           disabled={!hydrated || busy}
           className={buttonClass({ className: "min-w-20 md:min-h-11" })}
         >
-          {busy ? t("chat.input.answering") : t("chat.input.send")}
+          {t("chat.input.send")}
         </button>
       </form>
     </div>

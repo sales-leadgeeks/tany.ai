@@ -16,10 +16,10 @@ export async function PriceList({ services }: { services: KnowledgeService[] }) 
   const scale = createPriceScale(services.map(({ priceRange }) => priceRange));
   return (
     <div>
-      <div aria-hidden="true" className={clsx("hidden pb-2 text-fine text-ink-2", COLUMNS)}>
-        <span className="col-start-2">{t("site.services.duration")}</span>
+      <div aria-hidden="true" className={clsx("pb-2 text-fine text-ink-2", COLUMNS)}>
+        <span className="col-start-2 hidden @2xl:block">{t("site.services.duration")}</span>
         {scale ? (
-          <span className="relative h-5">
+          <span className="relative block h-5">
             {scale.ticks.map((tick) => (
               <span
                 key={tick}
@@ -31,7 +31,7 @@ export async function PriceList({ services }: { services: KnowledgeService[] }) 
             ))}
           </span>
         ) : (
-          <span>{t("site.services.price")}</span>
+          <span className="hidden @2xl:block">{t("site.services.price")}</span>
         )}
       </div>
       <ul className="border-b border-rule">
@@ -41,20 +41,13 @@ export async function PriceList({ services }: { services: KnowledgeService[] }) 
             <li
               key={service.id}
               id={lineAnchor({ kind: "service", id: service.id })}
-              className={clsx("space-y-3 border-t border-rule py-5 @2xl:space-y-0", COLUMNS)}
+              className={clsx("space-y-2 border-t border-rule pt-5 pb-3 @2xl:space-y-0 @2xl:py-5", COLUMNS)}
             >
               <div className="space-y-1">
-                <h3 className="text-[1.125rem] leading-snug font-semibold">
+                <h3 className="q-4">
                   <span className="mark mark-target">{service.name}</span>
                 </h3>
                 {service.description ? <p className="max-w-[34em] text-small text-ink-2">{service.description}</p> : null}
-                <AskAbout
-                  question={t("site.intro.askAbout", { name: service.name })}
-                  className="inline-flex min-h-11 items-center text-small font-semibold underline decoration-control underline-offset-4 hover:decoration-ink @2xl:min-h-8"
-                >
-                  {t("site.services.ask")}
-                  <span className="sr-only">: {service.name}</span>
-                </AskAbout>
               </div>
               <p className="text-small @2xl:pt-0.5 @2xl:text-text">
                 {service.durationLabel ? (
@@ -64,7 +57,7 @@ export async function PriceList({ services }: { services: KnowledgeService[] }) 
                   </>
                 ) : null}
               </p>
-              <div className="@2xl:pt-0.5">
+              <div className="@2xl:row-span-2 @2xl:pt-0.5">
                 <p className="font-semibold">{format.knowledgePriceRange(service.priceRange, service.currency)}</p>
                 {span ? (
                   <div aria-hidden="true" className="relative mt-2 h-2">
@@ -76,6 +69,13 @@ export async function PriceList({ services }: { services: KnowledgeService[] }) 
                   </div>
                 ) : null}
               </div>
+              <AskAbout
+                question={t("site.intro.askAbout", { name: service.name })}
+                className="inline-flex min-h-11 items-center text-small font-semibold underline decoration-control underline-offset-4 hover:decoration-ink @2xl:col-start-1 @2xl:row-start-2 @2xl:min-h-8 @2xl:justify-self-start"
+              >
+                {t("site.services.ask")}
+                <span className="sr-only">: {service.name}</span>
+              </AskAbout>
             </li>
           );
         })}

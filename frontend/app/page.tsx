@@ -116,9 +116,13 @@ export default async function HomePage() {
   );
 }
 
+/** A long word would break in the middle at the largest size. */
+const longestWord = (text: string) => Math.max(...text.split(/\s+/).map((word) => word.length));
+
 async function Identity({ profile }: { profile: KnowledgeProfile }) {
   const { t } = await getI18n();
   const role = [profile.title, profile.location].filter(Boolean).join(", ");
+  const name = profile.name || "tany.ai";
   return (
     <div className="space-y-4 pt-6 lg:pt-12">
       {profile.avatarUrl ? (
@@ -135,7 +139,7 @@ async function Identity({ profile }: { profile: KnowledgeProfile }) {
           />
         </div>
       ) : null}
-      <h1 className="q-1">{profile.name || "tany.ai"}</h1>
+      <h1 className={longestWord(name) > 12 ? "q-2" : "q-1"}>{name}</h1>
       <div className="max-w-[27em] space-y-2 text-lead">
         {role ? <p className="font-semibold">{role}</p> : null}
         <p>{profile.bio || t("site.defaultBio")}</p>

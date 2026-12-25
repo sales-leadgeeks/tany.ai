@@ -288,7 +288,7 @@ function EventsTable({ events }: { events: AnalyticsEvent[] }) {
           const isChat = event.eventType === "chat";
           return (
             <tr key={event.id} className={ROW}>
-              <td className={`${CELL} whitespace-nowrap`}>{format.dateTime(event.timestamp)}</td>
+              <td className={CELL}>{format.dateTime(event.timestamp)}</td>
               <td className={CELL}>{isChat ? t("insights.analytics.chat") : event.eventType === "lead" ? t("insights.analytics.lead") : event.eventType}</td>
               <td className={CELL}>{event.source}</td>
               <td className={CELL}>{isChat ? providerLabel(t, event.provider) : NO_DATA}</td>

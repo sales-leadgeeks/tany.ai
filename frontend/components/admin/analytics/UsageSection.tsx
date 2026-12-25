@@ -102,7 +102,7 @@ export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionPr
                   <td className={CELL}>{format.number(row.failed)}</td>
                   <td className={CELL}>{format.number(row.promptTokens)}</td>
                   <td className={CELL}>{format.number(row.completionTokens + row.thoughtTokens)}</td>
-                  <td className={`${CELL} whitespace-nowrap`}>{formatCost(i18n, row)}</td>
+                  <td className={CELL}>{formatCost(i18n, row)}</td>
                 </tr>
               ))}
             </tbody>

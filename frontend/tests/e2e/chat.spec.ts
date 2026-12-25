@@ -21,7 +21,8 @@ test("shows that an answer is on its way and copies it when done", async ({ page
   await mockState({ chatMode: "slow" });
   await page.goto("/");
   await page.getByRole("button", { name: "Berapa harga layanannya?" }).click();
-  await expect(page.getByRole("button", { name: "Menjawab…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Tanya", exact: true })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Isi percakapan" }).getByText("Asisten sedang mengetik…")).toBeVisible();
   await expect(page.getByRole("button", { name: /Salin/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Salin jawaban" }).click();

@@ -46,8 +46,8 @@ export function ChartFrame({ title, empty, actions, children }: { title: string;
   );
 }
 
-export const CELL = "py-2.5 pr-6 align-top";
-export const HEAD = "py-2 pr-6 text-left text-fine font-normal text-ink-2";
+export const CELL = "py-2.5 pr-6 align-top whitespace-nowrap";
+export const HEAD = "py-2 pr-6 text-left whitespace-nowrap text-fine font-normal text-ink-2";
 export const ROW = "border-t border-rule";
 
 export function TableFrame({ label, children }: { label: string; children: ReactNode }) {

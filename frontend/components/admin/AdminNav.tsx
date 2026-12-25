@@ -7,6 +7,7 @@ import { clsx } from "clsx";
 
 import { ADMIN_NAV_ITEMS, isNavItemActive, type AdminNavItem } from "@/lib/admin-nav";
 import { useI18n } from "@/lib/i18n/client";
+import { endPageTransition } from "@/lib/motion";
 
 type AdminNavProps = {
   pages: AdminNavItem["id"][];
@@ -53,7 +54,10 @@ export function AdminNav({ pages, place, onNavigate }: AdminNavProps) {
                     ) : null}
                     <Link
                       href={href}
-                      onClick={onNavigate}
+                      onClick={() => {
+                        endPageTransition();
+                        onNavigate?.();
+                      }}
                       transitionTypes={["page"]}
                       aria-current={active ? "page" : undefined}
                       className={clsx(

@@ -55,3 +55,9 @@ export function travel(target: HTMLElement, from: Origin): () => void {
     end();
   };
 }
+
+/** Finishes a running page transition at once. React would let the next page wait for it. */
+export function endPageTransition(): void {
+  // Too new for the types of TypeScript, and not in every browser.
+  (document as { activeViewTransition?: { skipTransition(): void } | null }).activeViewTransition?.skipTransition();
+}

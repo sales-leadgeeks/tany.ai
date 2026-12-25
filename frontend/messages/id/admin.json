@@ -117,8 +117,7 @@
     "noProfile": "Profil belum diisi. Situs dan asisten AI membutuhkannya.",
     "noLeads": "Belum ada lead.",
     "noServices": "Belum ada layanan aktif.",
-    "noProjects": "Belum ada proyek.",
-    "material": "Yang dipakai asisten untuk menjawab"
+    "noProjects": "Belum ada proyek."
   },
   "leads": {
     "items": "lead",

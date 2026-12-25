@@ -168,7 +168,7 @@ function OrderedRow<T extends { id: string }>({
       ref={setNodeRef}
       data-line={item.id}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={clsx("block border-t border-rule md:table-row", isDragging && "relative z-10 bg-sheet shadow-float")}
+      className={clsx("block border-t border-rule bg-sheet md:table-row", isDragging && "relative z-10 shadow-float")}
     >
       <td className="block pt-3 pb-1 align-top md:table-cell md:py-3">
         <div className="flex items-start gap-1">

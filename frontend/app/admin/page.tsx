@@ -61,7 +61,7 @@ export default async function AdminDashboardPage() {
 
       <section aria-labelledby="material" className="border-t border-ink pt-5">
         <h2 id="material" className="q-3">
-          {t("admin.dashboard.material")}
+          {t("admin.menu.groups.answers")}
         </h2>
         <dl className="mt-5">
           <Material href="/admin/profile" title={profile ? t("admin.nav.profile.label") : t("admin.dashboard.fillProfile")}>

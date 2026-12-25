@@ -117,8 +117,7 @@
     "noProfile": "The profile is empty. The site and the AI assistant need it.",
     "noLeads": "No leads yet.",
     "noServices": "No active services yet.",
-    "noProjects": "No projects yet.",
-    "material": "What the assistant answers with"
+    "noProjects": "No projects yet."
   },
   "leads": {
     "items": "leads",

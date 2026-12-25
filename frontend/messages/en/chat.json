@@ -20,7 +20,6 @@
     "label": "Your question",
     "placeholder": "Ask about price, time or projects",
     "send": "Ask",
-    "answering": "Answering…",
     "hint": "Type / for ready-made questions."
   },
   "shortcuts": {
