@@ -32,9 +32,17 @@ tables="$(psql "$target" -XAtqc "SELECT count(*) FROM pg_tables WHERE schemaname
   die "cannot connect to the database in RESTORE_POSTGRES_URL"
 [[ "$tables" == 0 ]] || die "the target database already has $tables tables; restore into an empty one"
 
+# Tools of PostgreSQL 17 and later begin with a setting that older servers refuse, and
+# in a recovery nobody should have to look for another version of them first. The
+# COMMIT is sent only when the archive was read to its end.
+statements() {
+  printf 'BEGIN;\n'
+  pg_restore --file=- --no-owner --no-acl "$file" | sed '1,40{/^SET transaction_timeout = 0;$/d;}' &&
+    printf 'COMMIT;\n'
+}
 # The messages name the object that failed, never the connection URL.
-pg_restore --dbname="$target" --no-owner --no-acl --single-transaction --exit-on-error "$file" ||
-  die "pg_restore failed; the target database is unchanged"
+statements | psql "$target" -Xqv ON_ERROR_STOP=1 >/dev/null ||
+  die "the restore failed; the target database is unchanged"
 psql "$target" -Xqc 'ANALYZE' >/dev/null
 
 printf 'restore-db: restored %s tables, schema version %s\n' \

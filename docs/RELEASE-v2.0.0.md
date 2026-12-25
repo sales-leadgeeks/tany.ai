@@ -113,16 +113,16 @@ same ones.
 
 The last looks still found things: a synchronized project that took the public page
 down, buttons without a visible focus, a deleted site that stayed online, and forms
-that had lost their spacing. All are fixed, with tests.
+that had lost their spacing. CI showed that a backup could not be restored with tools of
+PostgreSQL 17 or later. All are fixed, with tests.
 
 ## What still needs a person
 
 The [blockers list](BLOCKERS.md) says for each where it plugs in and how to check it.
 
 1. **A license.** None was ever committed.
-2. **GitHub Actions.** Whether the workflows run could not be seen from here.
-3. **`EXTERNAL_SYNC_POSTGRES_URL`** for the scheduled content sync.
-4. **A server, a domain and the secrets** for the deploy workflow.
+2. **`EXTERNAL_SYNC_POSTGRES_URL`** for the scheduled content sync.
+3. **A server, a domain and the secrets** for the deploy workflow.
 
 Nothing was tried against a real AI provider, a real storage service or a production
 database. After the first deployment, open **Pengaturan AI** and send a test prompt with

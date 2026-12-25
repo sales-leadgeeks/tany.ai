@@ -99,6 +99,7 @@ How to update, and what to check, is in
 - The public page no longer breaks when a synchronized project is visible, and a new
   site no longer claims that its profile was updated in the year 1.
 - The main buttons of the public page show the keyboard focus.
+- `scripts/restore-db.sh` works with the tools of PostgreSQL 17 and later, too.
 - The four buttons of a table row in the admin panel stay on one line.
 - The event list of analytics works with events that have no user agent, and a period
   that ends the day before it begins is refused instead of empty.
