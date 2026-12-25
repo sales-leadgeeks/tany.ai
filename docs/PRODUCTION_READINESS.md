@@ -139,6 +139,7 @@ is described in [`RELEASE-v2.0.0.md`](RELEASE-v2.0.0.md).
 - [x] P9-03: `docs/RELEASE-v2.0.0.md`.
 - [x] P9-05 **(found)**: A backup can be restored with newer tools than the server; CI on `main` is green.
 - [x] P9-06 **(found)**: The update test does not depend on luck, and no request waits longer than about a second during an update.
+- [x] P9-07 **(found)**: Unit tests of the admin forms pass on a machine that is much slower.
 - [x] P9-04 **(found)**: Forms keep their spacing and table buttons stay on one line.
 
 ## Log
@@ -240,4 +241,5 @@ One line per completed item: date, commit, how it was verified.
 - 2026-12-25 P9-02 (adc7fe0): bootstrap in a clean environment and browser; 51 screenshots; production stack test; gates on the final commit
 - 2026-12-25 P9-03 (adc7fe0): docs/RELEASE-v2.0.0.md
 - 2026-12-25 P9-05 (58c7091): restore drill with the tools of 16 and 18 and a damaged archive; CI passed all six jobs
-- 2026-12-25 P9-06 (this commit): four runs in a row: 54 of 54 requests, the longest 1.1 s instead of 5.0 s
+- 2026-12-25 P9-06 (ea57db2): four runs in a row: 54 of 54 requests, the longest 1.1 s instead of 5.0 s
+- 2026-12-25 P9-07 (8d256e7): six runs with 14 busy processes on 4 cores; CI passes all six jobs

@@ -110,7 +110,7 @@ same ones.
 | Production stack in containers with TLS | Smoke test passes. During an update no request fails and the longest waits 1.1 seconds. A restored backup is identical |
 | README on a fresh clone | Site, chat, sign-in and an edit work after following it word for word |
 | Every page by eye | Desktop light, desktop dark and phone dark |
-| CI on GitHub | All six jobs pass: documentation, backend, frontend, end-to-end, Lighthouse, production stack |
+| CI on GitHub | All six jobs pass on `8d256e7`: documentation, backend, frontend, end-to-end, Lighthouse, production stack |
 
 The last looks still found things: a synchronized project that took the public page
 down, buttons without a visible focus, a deleted site that stayed online, and forms
