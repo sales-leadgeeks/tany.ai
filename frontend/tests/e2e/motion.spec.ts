@@ -57,19 +57,23 @@ test("the player of the pictures is loaded only when there is one to show", asyn
   await expect(contact.getByLabel("Pesan")).toHaveValue("");
 });
 
-for (const reducedMotion of ["no-preference", "reduce"] as const) {
-  test(`the desk ${reducedMotion === "reduce" ? "stays as it is with reduced motion" : "gathers while the page scrolls"}`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion });
-    // The window of a small laptop. The picture has to fit there too.
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/");
-    const things = page.locator("#chat .desk").filter({ visible: true });
-    await expect(things).toBeVisible();
-    const poses = () => things.evaluate((desk) => [...desk.querySelectorAll("*")].map((thing) => getComputedStyle(thing).transform + getComputedStyle(thing).translate).join());
-    const loose = await poses();
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await page.waitForTimeout(300);
-    if (reducedMotion === "reduce") expect(await poses()).toBe(loose);
-    else expect(await poses()).not.toBe(loose);
-  });
-}
+test("the lit tile of the menu follows the section that is read", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const menu = page.getByRole("navigation", { name: "Navigasi utama" });
+  await expect(menu.getByRole("link", { name: "Layanan" })).toHaveAttribute("aria-current", "location");
+  await menu.getByRole("link", { name: "Kontak" }).click();
+  const current = menu.getByRole("link", { name: "Kontak" });
+  await expect(current).toHaveAttribute("aria-current", "location");
+  await expect(menu.locator("[aria-current]")).toHaveCount(1);
+  const left = async (locator: typeof current) => Math.round((await locator.boundingBox())!.x);
+  await expect.poll(async () => (await left(menu.locator(".is-lit"))) - (await left(current))).toBe(0);
+});
+
+test("with reduced motion every surface is there and nothing moves", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.locator(".ls-color .ls-glass")).toBeVisible();
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  await expect(page.locator(".ls-ground, .ls-color, .ls-glass, .ls-night, .ls-stack, .ls-ink")).toHaveCount(6);
+});

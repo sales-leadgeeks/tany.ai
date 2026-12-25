@@ -123,7 +123,7 @@ test.describe("on a phone", () => {
       await input.press("Enter");
       await expect(answered).toHaveCount(index + 1);
     }
-    await page.locator("#services li").nth(1).getByRole("link", { name: /^Tanya soal/ }).click();
+    await page.locator("#services [id^='service-']").nth(1).getByRole("link", { name: /^Tanya soal/ }).click();
     const asked = page.locator("main [data-question]").last();
     await expect(page.locator("main [data-question]")).toHaveCount(4);
     await expect.poll(async () => (await asked.boundingBox())!.y).toBeLessThan(844 * 0.5);

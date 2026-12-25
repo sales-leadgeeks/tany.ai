@@ -15,14 +15,15 @@ tagged.
 - Questions before deleting are part of the page and name what goes; results of lists are
   messages in a corner that wait while they are read.
 - Forms in the admin panel show which parts are filled in.
-- On the public site the price list, the projects and the contact form are on cards, and the
-  question field stands out as the main action.
+- The public page has a look of its own, with colour, gloss and depth: one large card for the
+  chat, raised cards for prices, projects and contact, and a floating menu that shows the
+  section that is read. The admin panel stays flat.
+- The first service and the first project of the owner are shown large.
 
 ### Added
 - Several leads, conversations, services, projects or skills can be selected and deleted,
   shown, hidden or featured together.
-- The public site has a drawn desk that turns into a finished quotation while scrolling.
-- The public site opens with a short example of what the chat does. It plays once per session,
+- The public page opens with a short example of what the chat does. It plays once per session,
   ends with the first key, click or scroll, and is left out with reduced motion.
 - The price of a service lights up when an answer names it.
 - Small animated pictures for a sent message and an empty lead list (`lottie-web`, loaded only

@@ -81,14 +81,14 @@ export function LeadForm() {
       <div inert={isSent} className={clsx("space-y-5 transition-opacity duration-(--t-press)", isSent && "opacity-0")}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("site.contact.name")} required error={errors.name}>
-            <Input name="name" autoComplete="name" required maxLength={120} />
+            <Input well name="name" autoComplete="name" required maxLength={120} />
           </Field>
           <Field label={t("site.contact.email")} required error={errors.email}>
-            <Input name="email" type="email" autoComplete="email" required maxLength={254} />
+            <Input well name="email" type="email" autoComplete="email" required maxLength={254} />
           </Field>
         </div>
         <Field label={t("site.contact.message")} required error={errors.message} hint={t("site.contact.messageHint")}>
-          <Textarea name="message" rows={5} required maxLength={4000} />
+          <Textarea well name="message" rows={5} required maxLength={4000} />
         </Field>
         {/* Honeypot: people never see it, simple bots fill it in. */}
         <div aria-hidden="true" className="absolute -left-[9999px]">
@@ -98,18 +98,18 @@ export function LeadForm() {
           </label>
         </div>
         {/* Locked until the submit handler works; the browser would put the message into the address. */}
-        <Button type="submit" variant="secondary" disabled={!hydrated} pending={isSending} className="w-full sm:w-auto">
+        <Button type="submit" variant="pill" disabled={!hydrated} pending={isSending} className="w-full sm:w-auto">
           {isSending ? t("site.contact.sending") : t("site.contact.send")}
         </Button>
         <StatusMessage status={status} />
       </div>
-      <div role="status" className={clsx("absolute inset-0 flex-col items-center justify-center gap-4 bg-sheet text-center", isSent ? "flex" : "hidden")}>
+      <div role="status" className={clsx("absolute inset-0 flex-col items-center justify-center gap-4 text-center", isSent ? "flex" : "hidden")}>
         {isSent ? (
           <>
             <Lottie source={messageSent} />
             <p className="max-w-[26em] text-lead text-balance">{t("site.contact.sent")}</p>
             <Button
-              variant="secondary"
+              variant="pill"
               autoFocus
               onClick={() => {
                 setIsSent(false);

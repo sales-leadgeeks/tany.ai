@@ -22,6 +22,12 @@
   visibility: hidden;
 }
 
+/* An amount that is counted up keeps the room of its final figures. */
+.lu-amount {
+  display: inline-block;
+  text-align: right;
+}
+
 .lu-ring {
   position: fixed;
   z-index: 40;

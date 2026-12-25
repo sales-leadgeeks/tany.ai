@@ -1,6 +1,6 @@
 // Draws the two Lottie animations of the app and writes them to assets/lottie.
 //   npm run lottie
-// Only shape layers with the colours of globals.css. Layers with the class "lottie-ink"
+// Only shape layers, with the colours of globals.css and living-surface.css. Layers with the class "lottie-ink"
 // follow the theme, because CSS can override the colours that lottie-web sets.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -37,6 +37,19 @@ function prop(value) {
 }
 
 const fill = (hex) => ({ ty: "fl", c: prop([...rgb(hex), 1]), o: prop(100), r: 1 });
+/** From top to bottom, or from the middle outwards. Stops are [offset, colour, opacity]. */
+const gradient = (stops, from, to, radial = false) => ({
+  ty: "gf",
+  o: prop(100),
+  r: 1,
+  t: radial ? 2 : 1,
+  g: {
+    p: stops.length,
+    k: { a: 0, k: [...stops.flatMap(([at, hex]) => [at, ...rgb(hex)]), ...(stops.some(([, , opacity]) => opacity !== undefined) ? stops.flatMap(([at, , opacity = 1]) => [at, opacity]) : [])] },
+  },
+  s: prop(from),
+  e: prop(to),
+});
 const stroke = (hex, width) => ({ ty: "st", c: prop([...rgb(hex), 1]), o: prop(100), w: prop(width), lc: 2, lj: 2 });
 const trim = (end) => ({ ty: "tm", s: prop(0), e: prop(end), o: prop(0), m: 1 });
 const ellipse = (x, y, width, height = width) => ({ ty: "el", d: 1, p: prop([x, y]), s: prop([width, height]) });
@@ -149,6 +162,8 @@ write("sleeping-envelope", {
 });
 
 // --- Message sent: the letter goes in, the envelope closes, and it is ticked off --------
+// On the public page, so it has the materials of living-surface.css: light from above, a
+// gloss on top, a darker underside and a soft coloured shadow.
 
 const press = { at: [120, 160], scale: [[22, [100, 100]], [26, [103, 94]], [34, [100, 100]]] };
 write("message-sent", {
@@ -156,16 +171,26 @@ write("message-sent", {
   height: 180,
   frames: 54,
   layers: [
-    layer("check", [group(path([[171, 137], [179, 145], [194, 128]], false), trim([[36, 0], [50, 100]]), stroke(COLORS.paper, 5))], { at: [182, 137], opacity: [[35, 0], [36, 100]] }),
-    layer("badge", [group(ellipse(182, 137, 46), fill(COLORS.done))], { at: [182, 137], scale: [[28, [0, 0]], [36, [110, 110]], [42, [100, 100]]] }),
-    layer("flap closed", [group(path([[52, 72], [188, 72], [127, 120, 5, -4, -4, 3], [113, 120, 4, 3, -5, -4]]), fill(COLORS.folder))], { at: [120, 72], scale: [[17, [100, 0]], [24, [100, 100]]], parent: "pocket" }),
-    layer("pocket", [group(path([[52, 72], [120, 116], [188, 72], [188, 160, 0, 0, 0, 0], [52, 160]]), fill(COLORS.pink))], press),
+    layer("check", [group(path([[171, 135], [179, 143], [194, 126]], false), trim([[36, 0], [50, 100]]), stroke(COLORS.paper, 5.5))], { at: [182, 135], opacity: [[35, 0], [36, 100]] }),
+    layer("badge", [
+      group(ellipse(177, 122, 26, 12), gradient([[0, "#ffffff", 0.85], [1, "#ffffff", 0]], [177, 116], [177, 128])),
+      group(ellipse(182, 135, 48), gradient([[0, "#7fe0a4"], [0.45, "#2f9d5d"], [1, "#0f5a31"]], [182, 111], [182, 159])),
+    ], { at: [182, 135], scale: [[28, [0, 0]], [36, [112, 112]], [42, [100, 100]]] }),
+    layer("flap closed", [
+      group(path([[60, 73], [180, 73]], false), stroke("#fff4ee", 2.5)),
+      group(path([[56, 70.5, -2, 0, 0, 0], [184, 70.5, 0, 0, 5, 0], [186, 77, 2, -2, 0, 0], [127, 121, 6, -5, -4, 3], [113, 121, 4, 3, -6, -5], [54, 77, 0, 0, -2, -2]]), gradient([[0, "#ffd9b0"], [0.55, "#ffa09a"], [1, "#f0688c"]], [120, 72], [120, 123])),
+    ], { at: [120, 72], scale: [[17, [100, 0]], [24, [100, 100]]], opacity: [[16, 0], [17, 100]], parent: "pocket" }),
+    layer("pocket", [
+      group(path([[62, 157], [178, 157]], false), stroke("#ffc9ea", 2)),
+      group(path([[52, 80, 0, 0, 0, -8], [60, 74, -4, -2, 0, 0], [120, 116], [180, 74, 0, 0, 4, -2], [188, 80, 0, -8, 0, 0], [188, 150, 0, 0, 0, 6], [178, 160, 6, 0, 0, 0], [62, 160, 0, 0, -6, 0], [52, 150, 0, 6, 0, 0]]), gradient([[0, "#ffb0a6"], [0.5, "#ff86a1"], [1, "#d873cf"]], [90, 74], [150, 160])),
+    ], press),
     layer("letter", [
-      group(rect(82, 90, 40, 6), fill(COLORS.ink)),
-      group(rect(82, 104, 76, 4), rect(82, 114, 60, 4), fill(COLORS.line)),
-      group(rect(72, 76, 96, 76, 2), fill(COLORS.paper), stroke(COLORS.line, 1.5)),
+      group(rect(82, 90, 40, 6, 3), gradient([[0, "#ff86a1"], [1, "#d873cf"]], [82, 90], [122, 90])),
+      group(rect(82, 104, 76, 4, 2), rect(82, 114, 60, 4, 2), fill("#e6d5e2")),
+      group(rect(72, 76, 96, 76, 6), gradient([[0, "#ffffff"], [1, "#fbeff8"]], [120, 76], [120, 152])),
     ], { move: [[0, [0, -62]], [15, [0, 0]]], parent: "pocket" }),
-    layer("flap open", [group(path([[52, 72], [113, 31, -5, 3, 4, -3], [127, 31, -4, -3, 5, 3], [188, 72]]), fill(COLORS.back))], { at: [120, 72], scale: [[12, [100, 100]], [17, [100, 0]]] }),
-    layer("inside", [group(rect(52, 72, 136, 88, 3), fill(COLORS.back))], press),
+    layer("flap open", [group(path([[54, 78], [54, 72], [113, 31, -6, 4, 4, -3], [127, 31, -4, -3, 6, 4], [186, 72], [186, 78]]), gradient([[0, "#c65a8e"], [1, "#8d3a78"]], [120, 28], [120, 72]))], { at: [120, 72], scale: [[12, [100, 100]], [17, [100, 0]]] }),
+    layer("inside", [group(rect(54, 74, 132, 84, 10), gradient([[0, "#8d3a78"], [1, "#b04f8c"]], [120, 72], [120, 160]))], press),
+    layer("shadow", [group(ellipse(120, 162, 156), gradient([[0, "#68195a", 0.5], [0.6, "#c0508c", 0.25], [1, "#ff86a1", 0]], [120, 162], [198, 162], true))], { at: [120, 162], scale: [100, 17] }),
   ],
 });

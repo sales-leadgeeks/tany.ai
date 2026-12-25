@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { glide, press, push, typeIn } from "./living-ui";
+import { countUp, glide, press, typeIn } from "./living-ui";
 
 /** Animations that end when the test says so. */
 type Fake = { cancel: ReturnType<typeof vi.fn>; onfinish: (() => void) | null; keyframes: unknown };
@@ -81,7 +81,7 @@ describe("every motion", () => {
     return {
       button,
       guide,
-      all: [press(button, options), glide(guide, { x: 30, y: 40 }, { angle: 90, scale: 2, ...options }), push(add("p"), { to: 1.06, ...options })],
+      all: [press(button, options), glide(guide, { x: 30, y: 40 }, { angle: 90, scale: 2, ...options }), countUp(add("p", "5.000 – 20.000"), options)],
     };
   };
 
@@ -149,16 +149,30 @@ describe("glide", () => {
   });
 });
 
-describe("push", () => {
-  it("brings a detail closer, and leaves no trace when it goes back", async () => {
-    const detail = add("p");
-    const closer = push(detail);
-    animations[0].onfinish?.();
-    await closer;
-    expect(detail.style.transform).toBe("scale(1.06)");
-    const back = push(detail, { to: 1 });
-    animations[1].onfinish?.();
-    await back;
-    expect(detail.getAttribute("style") ?? "").toBe("");
+describe("countUp", () => {
+  it("counts every amount of a text with its own groups, and leaves the text", async () => {
+    const price = add("p", "5.000.000 – 20.000.000 / 7 hari");
+    const done = countUp(price, { ms: 800 });
+    const amounts = () => [...price.querySelectorAll(".lu-amount")].map(({ textContent }) => textContent);
+    expect(amounts()).toEqual(["0", "0", "0"]);
+    vi.advanceTimersByTime(400);
+    expect(amounts()[0]).toMatch(/^2\.\d{3}\.\d{3}$/);
+    expect(price.textContent).toMatch(/ – .* hari$/);
+    vi.advanceTimersByTime(500);
+    await done;
+    expect(price.innerHTML).toBe("5.000.000 – 20.000.000 / 7 hari");
+  });
+
+  it("knows the groups of other languages, and leaves alone what it cannot count", async () => {
+    const price = add("p", "5,000,000 – 12.5");
+    void countUp(price);
+    expect(price.querySelectorAll(".lu-amount")).toHaveLength(1);
+    vi.advanceTimersByTime(500);
+    expect(price.querySelector(".lu-amount")).toHaveTextContent(/^\d(,\d{3}){2}$/);
+    // A second call starts again from the whole text.
+    const second = countUp(price);
+    vi.advanceTimersByTime(900);
+    await second;
+    expect(price.innerHTML).toBe("5,000,000 – 12.5");
   });
 });

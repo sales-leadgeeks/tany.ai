@@ -6,6 +6,8 @@
 
 export const ARRIVE = "cubic-bezier(.22,1,.36,1)";
 export const TRAVEL = "cubic-bezier(.65,0,.35,1)";
+/** A little too far, and back: something that settles. */
+export const SETTLE = "cubic-bezier(.34,1.4,.64,1)";
 
 /** What is running: element → name of the motion → a function that ends it. */
 const running = new WeakMap();
@@ -106,7 +108,7 @@ export function press(button, { signal } = {}) {
       const grown = `scale(${1 + 28 / width}, ${1 + 28 / height})`;
       motions = [
         button.animate({ transform: ["none", "scale(.95)", "none"] }, { duration: 280, easing: "ease-in-out" }),
-        ring.animate({ transform: ["none", grown], opacity: [0.7, 0] }, { duration: 360, delay: 100, easing: ARRIVE, fill: "both" }),
+        ring.animate({ transform: ["none", grown], opacity: [0.7, 0] }, { duration: 320, delay: 60, easing: ARRIVE, fill: "both" }),
       ];
       motions[1].onfinish = end;
     },
@@ -187,28 +189,52 @@ function pointAt(target, at) {
   return { x: at === "end" ? right : left, y: top + height / 2 };
 }
 
+/** "5.000.000" as a number and the sign between its groups, or null for anything else. */
+function parseAmount(text) {
+  const [, , sign] = /^(\d{1,3})(?:([.,\u00a0\u202f ])\d{3})+$/.exec(text) ?? [];
+  if (!sign && !/^\d+$/.test(text)) return null;
+  return { value: Number(text.replace(/\D/g, "")), sign: sign ?? "" };
+}
+
 /**
- * Brings a detail closer and leaves it there; `push(el, { to: 1 })` lets it go back.
+ * Counts every amount in a text up from zero: slow, fast, slow. Each amount keeps its room, so
+ * nothing beside it moves. Plain text is left at the end.
  *
  * @param {HTMLElement} el
- * @param {{ to?: number, origin?: string, ms?: number, easing?: string, signal?: AbortSignal }} [options]
+ * @param {{ ms?: number, signal?: AbortSignal }} [options]
  */
-export function push(el, { to = 1.06, origin = "0 50%", ms = 700, easing = TRAVEL, signal } = {}) {
-  /** @type {Animation | undefined} */
-  let motion;
-  running.get(el)?.get("push")?.();
-  const from = getComputedStyle(el).transform;
-  const goal = to === 1 ? "" : `scale(${to})`;
-  return run(el, "push", signal, {
+export function countUp(el, { ms = 800, signal } = {}) {
+  let frame = 0;
+  running.get(el)?.get("count")?.();
+  const text = el.textContent ?? "";
+  return run(el, "count", signal, {
     play(end) {
-      el.style.transformOrigin = origin;
-      motion = el.animate({ transform: [from, goal || "none"] }, { duration: ms, easing });
-      motion.onfinish = end;
+      const amounts = [];
+      el.replaceChildren(
+        ...text.split(/(\d[\d.,\u00a0\u202f]*\d|\d)/).map((part) => {
+          const amount = parseAmount(part);
+          if (!amount) return part;
+          const span = Object.assign(document.createElement("span"), { className: "lu-amount", textContent: part });
+          amounts.push({ span, ...amount });
+          return span;
+        }),
+      );
+      // Measured first and written then, or every amount would be laid out again.
+      const widths = amounts.map(({ span }) => span.getBoundingClientRect().width);
+      amounts.forEach(({ span }, index) => (span.style.width = `${widths[index]}px`));
+      const start = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, Math.max(0, (now - start) / ms));
+        const share = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+        for (const { span, value, sign } of amounts) span.textContent = String(Math.round(value * share)).replace(/\B(?=(\d{3})+$)/g, sign);
+        if (t === 1) end();
+        else frame = requestAnimationFrame(step);
+      };
+      step(start);
     },
     settle() {
-      motion?.cancel();
-      el.style.transform = goal;
-      el.style.transformOrigin = goal && origin;
+      cancelAnimationFrame(frame);
+      el.textContent = text;
     },
   });
 }

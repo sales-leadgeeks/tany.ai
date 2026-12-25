@@ -54,6 +54,8 @@ test.describe("without JavaScript", () => {
 
   test("the whole page is readable", async ({ page }) => {
     await page.goto("/");
+    // The cards land without a script. Only then can the browser say where they are.
+    await expect(page.locator("#services .land")).toHaveCSS("transform", "none");
     for (const id of ["services", "portfolio", "contact"]) {
       const heading = page.locator(`#${id} h2`);
       await heading.scrollIntoViewIfNeeded();
