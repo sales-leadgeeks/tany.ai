@@ -277,3 +277,62 @@ func TestChangePasswordLimitsGuesses(t *testing.T) {
 	}
 	require.Equal(t, http.StatusTooManyRequests, guess(), "a stolen session cannot be used to guess the password")
 }
+
+func TestInvalidRequests(t *testing.T) {
+	a := newAPI(t, 1000)
+	s := a.login(password).session()
+	for _, path := range []string{"/login", "/password"} {
+		require.Equal(t, http.StatusBadRequest, a.call(http.MethodPost, path, s, map[string]string{}).Code, path)
+	}
+}
+
+// Without the database nobody can sign in, and nobody is signed out by mistake.
+func TestTheDatabaseIsAway(t *testing.T) {
+	a := newAPI(t, 1000)
+	s := a.login(password).session()
+	require.NoError(t, a.db.Close())
+	for path, body := range map[string]map[string]string{
+		"/login":      {"email": email, "password": password},
+		"/refresh":    nil,
+		"/logout":     nil,
+		"/logout-all": nil,
+		"/password":   {"currentPassword": password, "newPassword": "gajah payung menari"},
+	} {
+		r := a.call(http.MethodPost, path, s, body)
+		require.GreaterOrEqual(t, r.Code, http.StatusInternalServerError, path)
+		require.Empty(t, r.Result().Cookies(), "%s must not remove a session that still exists", path)
+		require.NotContains(t, r.Body.String(), "sql", path)
+	}
+}
+
+func TestADeletedAccountCannotRefresh(t *testing.T) {
+	a := newAPI(t, 1000)
+	s := a.login(password).session()
+	a.db.MustExec(`DELETE FROM users`)
+	require.Equal(t, http.StatusUnauthorized, a.call(http.MethodPost, "/refresh", s, nil).Code)
+	require.Equal(t, http.StatusUnauthorized, a.call(http.MethodGet, "/me", s, nil).Code)
+}
+
+// Signing in must not half succeed: without a stored session there is no token.
+func TestSessionsCannotBeStored(t *testing.T) {
+	a := newAPI(t, 1000)
+	s := a.login(password).session()
+	a.db.MustExec(`ALTER TABLE refresh_tokens RENAME TO missing`)
+	for path, body := range map[string]map[string]string{
+		"/login":      {"email": email, "password": password},
+		"/logout-all": nil,
+		"/password":   {"currentPassword": password, "newPassword": "gajah payung menari"},
+	} {
+		r := a.call(http.MethodPost, path, s, body)
+		require.Equal(t, http.StatusInternalServerError, r.Code, path)
+		require.NotContains(t, r.Body.String(), "accessToken", path)
+	}
+	a.db.MustExec(`ALTER TABLE missing RENAME TO refresh_tokens`)
+	a.login(password).session() // the password is still the old one
+}
+
+func TestADamagedPasswordHashIsAnErrorAndNotAWrongPassword(t *testing.T) {
+	a := newAPI(t, 1000)
+	a.db.MustExec(`UPDATE users SET password_hash = 'damaged'`)
+	require.Equal(t, http.StatusInternalServerError, a.login(password).Code)
+}

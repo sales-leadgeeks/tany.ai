@@ -35,7 +35,7 @@ Use the following `make` targets to run the project locally:
 - `make frontend-lint` — lint frontend
 - `make external-sync` — sync external content
 - `make eval` — check the assistant's answers about the sample data (offline; see `docs/AI_PROVIDERS.md`)
-- `make verify` — run every CI gate (`scripts/verify.sh backend|frontend|e2e` for one part)
+- `make verify` — run every CI gate (`scripts/verify.sh backend|frontend|e2e|lighthouse` for one part)
 - `make migrate-down` — roll back the last migration
 
 Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Without it the database tests are skipped.
@@ -76,6 +76,8 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
 - **Backend:** `go test ./...`. Integration tests use `internal/testdb`, which creates a throwaway migrated database on the server in `POSTGRES_URL`.
 - **API contract:** `go test ./internal/server` fails when `docs/openapi.yaml` and the registered routes differ.
 - **Frontend:** `npm test` (vitest for unit tests; render with `tests/helpers/render.tsx`), `npm run test:e2e` (Playwright for E2E tests).
+- **Pages on the server:** `renderPage` in `tests/helpers/page.tsx` renders async pages in a unit test.
+- **Limits:** CI wants 80% coverage in every Go package, 70% of the frontend lines, and the Lighthouse scores in [PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Mock Backend:** A mock backend for testing is available at `frontend/tests/e2e/mock-backend.mjs`.
 
 ## 7. Key Files

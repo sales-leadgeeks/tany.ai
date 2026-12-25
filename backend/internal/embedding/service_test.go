@@ -173,3 +173,24 @@ func TestWithoutAProviderPersonalizationIsOff(t *testing.T) {
 	_, err = service.Reindex(testdb.Context(t), base)
 	require.ErrorIs(t, err, ErrProviderMissing)
 }
+
+func TestEverythingPublicIsIndexed(t *testing.T) {
+	id := uuid.New()
+	entries := gatherEntries(kb.KnowledgeBase{
+		Profile:  kb.Profile{Name: "Noah", Location: "Bandung"},
+		Services: []kb.Service{{ID: id.String(), Name: "Website", PriceRange: []string{"IDR 1", "IDR 2"}, DurationLabel: "2 minggu"}, {Name: " "}},
+		Projects: []kb.Project{{ID: id.String(), Title: "Toko", Description: "Belanja", TechStack: []string{"Go", "React"}, ProjectURL: "https://toko.example", IsFeatured: true}, {}},
+		Posts:    []kb.Post{{ID: "external", Title: "Menulis", Summary: "Singkat", Source: "Blog", PublishedAt: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)}, {}},
+	})
+	kinds := make([]string, len(entries))
+	for i, entry := range entries {
+		kinds[i] = entry.Kind
+	}
+	require.Equal(t, []string{"profile", "service", "project", "post"}, kinds, "records without a name say nothing")
+	require.Contains(t, entries[1].Content, "Rentang harga: IDR 1 - IDR 2. Durasi: 2 minggu")
+	require.Contains(t, entries[2].Content, "Proyek: Toko. Ringkasan: Belanja. Teknologi: Go, React. URL: https://toko.example")
+	require.Contains(t, entries[3].Content, "Tulisan: Menulis. Inti: Singkat. Sumber: Blog. Terbit: 2026-02-01")
+	require.Equal(t, &id, entries[2].RefID)
+	require.Nil(t, entries[3].RefID)
+	require.Empty(t, gatherEntries(kb.KnowledgeBase{}))
+}

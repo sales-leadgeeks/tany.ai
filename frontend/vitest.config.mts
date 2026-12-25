@@ -10,6 +10,12 @@ export default defineConfig({
     setupFiles: "./setupTests.ts",
     css: true,
     exclude: [...configDefaults.exclude, "tests/e2e/**"],
+    coverage: {
+      // Files without a test count too.
+      include: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}", "proxy.ts"],
+      reporter: ["text-summary"],
+      thresholds: { lines: 70 },
+    },
   },
   resolve: {
     alias: {

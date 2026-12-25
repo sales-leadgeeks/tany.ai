@@ -2,7 +2,7 @@
 #
 # Run the same quality gates as CI.
 #
-# Usage: scripts/verify.sh [docs|backend|frontend|e2e|all]   (default: all)
+# Usage: scripts/verify.sh [docs|backend|frontend|e2e|lighthouse|all]   (default: all)
 #        scripts/stack-test.sh checks the container images; it needs Docker.
 #
 #   POSTGRES_URL   Server for the database integration tests. Without it those
@@ -37,8 +37,15 @@ backend() {
   step "go vet"
   go vet ./...
   step "go test -race"
-  [[ -n "${POSTGRES_URL:-}" ]] || printf 'warning: POSTGRES_URL is not set; database tests are skipped\n' >&2
-  go test ./... -race -count=1
+  profile="$(mktemp)"
+  trap 'rm -f "$profile"' EXIT
+  go test ./... -race -count=1 -coverpkg=./internal/... -coverprofile="$profile"
+  step "coverage"
+  if [[ -n "${POSTGRES_URL:-}" ]]; then
+    python3 "$root/scripts/check-coverage.py" "$profile"
+  else
+    printf 'warning: POSTGRES_URL is not set; database tests and the coverage check were skipped\n' >&2
+  fi
   step "go build"
   go build ./...
   step "govulncheck"
@@ -51,7 +58,7 @@ frontend() {
   npm ci --no-fund
   step "lint";      npm run lint
   step "typecheck"; npm run typecheck
-  step "unit tests"; npm test
+  step "unit tests"; npm run test:coverage
   step "build";     npm run build
   step "npm audit"; npm audit --omit=dev --audit-level=high
 }
@@ -62,9 +69,15 @@ e2e() {
   npm run test:e2e -- --trace off
 }
 
+lighthouse() {
+  cd "$root/frontend"
+  step "lighthouse"
+  npm run lighthouse
+}
+
 case "$target" in
-  docs|backend|frontend|e2e) "$target" ;;
-  all) (docs); (backend); (frontend); (e2e) ;;
+  docs|backend|frontend|e2e|lighthouse) (set -e; "$target") ;;
+  all) (docs); (backend); (frontend); (e2e); (lighthouse) ;;
   *) printf 'unknown target: %s\n' "$target" >&2; exit 2 ;;
 esac
 printf '\nAll %s gates passed.\n' "$target"

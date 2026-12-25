@@ -1,0 +1,247 @@
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { render, screen, waitFor, within } from "@/tests/helpers/render";
+import type { ActionResult } from "@/lib/action-result";
+import type { Project, Service, Skill } from "@/lib/types/admin";
+
+import { ProjectsManager } from "../ProjectsManager";
+import { ServicesManager } from "../ServicesManager";
+import { SkillsManager } from "../SkillsManager";
+import { ToastProvider } from "../ToastProvider";
+
+const ok = <T,>(data: T, message?: string): ActionResult<T> => ({ success: true, data, message });
+const failed: ActionResult<never> = { success: false, error: "Server menolak." };
+
+const skill = (id: string, name: string, order: number): Skill => ({ id, name, order });
+const service = (id: string, changes: Partial<Service> = {}): Service => ({
+  id, name: `Layanan ${id}`, description: "", price_min: null, price_max: null, currency: "IDR", duration_label: "", is_active: true, order: 0, ...changes,
+});
+const project = (id: string, changes: Partial<Project> = {}): Project => ({
+  id, title: `Proyek ${id}`, description: "", tech_stack: [], image_url: "", project_url: "", category: "", duration_label: "", price_label: "", budget_label: "", order: 0, is_featured: false, ...changes,
+});
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+/** The names in the order in which the table shows them. */
+const order = () => screen.getAllByRole("button", { name: /^Edit / }).map((element) => element.getAttribute("aria-label")?.replace("Edit ", ""));
+
+const confirm = vi.fn(() => true);
+beforeEach(() => vi.stubGlobal("confirm", confirm));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  confirm.mockReset().mockReturnValue(true);
+});
+
+describe("SkillsManager", () => {
+  function setup() {
+    const actions = {
+      createSkill: vi.fn(async ({ name }: { name: string }) => ok(skill("new", name, 3), "Keahlian ditambahkan.")),
+      updateSkill: vi.fn(async ({ id, values }: { id: string; values: { name: string } }) => ok(skill(id, values.name, 0))),
+      deleteSkill: vi.fn(async (): Promise<ActionResult<null>> => ok(null)),
+      reorderSkill: vi.fn(async (): Promise<ActionResult<null>> => ok(null)),
+    };
+    render(<SkillsManager initialSkills={[skill("1", "Go", 0), skill("2", "React", 1), skill("3", "Figma", 2)]} {...actions} />);
+    return { actions, user: userEvent.setup() };
+  }
+
+  it("adds a skill at the end and empties the field for the next one", async () => {
+    const { actions, user } = setup();
+    const field = screen.getByLabelText(/Nama keahlian/);
+    await user.type(field, "Postgres{Enter}");
+    expect(await screen.findByText("Keahlian ditambahkan.")).toBeInTheDocument();
+    expect(actions.createSkill).toHaveBeenCalledWith({ name: "Postgres" });
+    expect(order()).toEqual(["Go", "React", "Figma", "Postgres"]);
+    expect(field).toHaveValue("");
+  });
+
+  it("does not send an empty name", async () => {
+    const { actions, user } = setup();
+    await user.click(button("Tambah"));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(actions.createSkill).not.toHaveBeenCalled();
+  });
+
+  it("renames in place, and can be cancelled", async () => {
+    const { actions, user } = setup();
+    await user.click(button("Edit React"));
+    await user.click(button("Batal"));
+    await user.click(button("Edit React"));
+    const field = screen.getByLabelText("Nama baru untuk React");
+    await user.clear(field);
+    await user.type(field, "React 19{Enter}");
+    await waitFor(() => expect(order()).toEqual(["Go", "React 19", "Figma"]));
+    expect(actions.updateSkill).toHaveBeenCalledExactlyOnceWith({ id: "2", values: { name: "React 19" } });
+  });
+
+  it("deletes only after a confirmation, and keeps the skill when the server refuses", async () => {
+    const { actions, user } = setup();
+    confirm.mockReturnValueOnce(false);
+    await user.click(button("Hapus Go"));
+    expect(actions.deleteSkill).not.toHaveBeenCalled();
+
+    actions.deleteSkill.mockResolvedValueOnce(failed);
+    await user.click(button("Hapus Go"));
+    expect(await screen.findByText("Server menolak.")).toBeInTheDocument();
+    expect(order()).toEqual(["Go", "React", "Figma"]);
+
+    await user.click(button("Hapus Go"));
+    await waitFor(() => expect(order()).toEqual(["React", "Figma"]));
+  });
+
+  it("saves a new order at once", async () => {
+    const { actions, user } = setup();
+    expect(button("Pindahkan Go ke atas")).toBeDisabled();
+    expect(button("Pindahkan Figma ke bawah")).toBeDisabled();
+    await user.click(button("Pindahkan Figma ke atas"));
+    await waitFor(() => expect(order()).toEqual(["Go", "Figma", "React"]));
+    expect(actions.reorderSkill).toHaveBeenCalledWith({
+      items: [{ id: "1", order: 0 }, { id: "3", order: 1 }, { id: "2", order: 2 }],
+    });
+  });
+
+  it("goes back to the old order when saving fails", async () => {
+    const { actions, user } = setup();
+    actions.reorderSkill.mockResolvedValueOnce(failed);
+    await user.click(button("Pindahkan Go ke bawah"));
+    expect(await screen.findByText("Server menolak.")).toBeInTheDocument();
+    expect(order()).toEqual(["Go", "React", "Figma"]);
+  });
+
+  it("does not reorder while a search hides part of the list", async () => {
+    const { user } = setup();
+    await user.type(screen.getByRole("searchbox", { name: "Cari keahlian" }), "a");
+    await waitFor(() => expect(order()).toEqual(["React", "Figma"]));
+    expect(button("Pindahkan Figma ke atas")).toBeDisabled();
+    expect(button("Ubah urutan Figma")).toBeDisabled();
+    await user.type(screen.getByRole("searchbox", { name: "Cari keahlian" }), "zzz");
+    expect(await screen.findByText("Tidak ada keahlian yang cocok")).toBeInTheDocument();
+  });
+});
+
+describe("ServicesManager", () => {
+  function setup() {
+    const actions = {
+      createService: vi.fn(async (values: object): Promise<ActionResult<Service>> => ok(service("new", values))),
+      updateService: vi.fn(async ({ id, values }: { id: string; values: object }): Promise<ActionResult<Service>> => ok(service(id, values))),
+      deleteService: vi.fn(async (): Promise<ActionResult<null>> => ok(null)),
+      reorderService: vi.fn(async (): Promise<ActionResult<null>> => ok(null)),
+      toggleService: vi.fn(async ({ id, is_active }: { id: string; is_active?: boolean }) => ok(service(id, { is_active }))),
+    };
+    render(
+      <ServicesManager
+        initialServices={[service("A", { price_min: 1_000_000, price_max: 5_000_000, duration_label: "2 minggu" }), service("B", { is_active: false })]}
+        {...actions}
+      />,
+    );
+    return { actions, user: userEvent.setup() };
+  }
+
+  it("creates a service with prices as numbers, and empty prices as unknown", async () => {
+    const { actions, user } = setup();
+    await user.click(button("Tambah layanan"));
+    const form = within(screen.getByRole("form", { name: "Layanan baru" }));
+    await user.type(form.getByLabelText(/^Nama/), "Konsultasi");
+    await user.type(form.getByLabelText("Harga minimum"), "500000");
+    await user.click(button("Simpan layanan"));
+    await waitFor(() => expect(order()).toEqual(["Layanan A", "Layanan B", "Konsultasi"]));
+    expect(actions.createService).toHaveBeenCalledWith(expect.objectContaining({ name: "Konsultasi", price_min: 500_000, price_max: null, is_active: true }));
+  });
+
+  it("shows what the server says next to the field and keeps the input", async () => {
+    const { actions, user } = setup();
+    actions.updateService.mockResolvedValueOnce({ success: false, error: "Periksa isian.", fieldErrors: { price_max: "Harus lebih besar." } });
+    await user.click(button("Edit Layanan A"));
+    const name = screen.getByLabelText(/^Nama/);
+    await user.type(name, " baru");
+    await user.click(button("Simpan layanan"));
+    expect(await screen.findByText("Harus lebih besar.")).toBeInTheDocument();
+    expect(screen.getByText("Periksa isian.")).toBeInTheDocument();
+    expect(name).toHaveValue("Layanan A baru");
+  });
+
+  it("asks before it throws away changes", async () => {
+    const { user } = setup();
+    await user.click(button("Edit Layanan A"));
+    await user.click(button("Kembali ke daftar"));
+    expect(confirm).not.toHaveBeenCalled();
+
+    await user.click(button("Edit Layanan A"));
+    await user.type(screen.getByLabelText("Durasi"), "!");
+    confirm.mockReturnValueOnce(false);
+    await user.click(button("Kembali ke daftar"));
+    expect(screen.getByLabelText("Durasi")).toHaveValue("2 minggu!");
+    await user.click(button("Kembali ke daftar"));
+    expect(order()).toEqual(["Layanan A", "Layanan B"]);
+  });
+
+  it("switches a service on and off, and filters by it", async () => {
+    const { actions, user } = setup();
+    await user.selectOptions(screen.getByLabelText("Filter status"), "inactive");
+    expect(order()).toEqual(["Layanan B"]);
+    await user.click(screen.getByRole("switch", { name: "Tampilkan Layanan B ke publik" }));
+    expect(actions.toggleService).toHaveBeenCalledWith({ id: "B", is_active: true });
+    expect(await screen.findByText("Tidak ada layanan yang cocok")).toBeInTheDocument();
+  });
+
+  it("deletes a service", async () => {
+    const { actions, user } = setup();
+    await user.click(button("Hapus Layanan A"));
+    await waitFor(() => expect(order()).toEqual(["Layanan B"]));
+    expect(confirm).toHaveBeenCalledWith('Hapus layanan "Layanan A"?');
+    expect(actions.deleteService).toHaveBeenCalledWith({ id: "A" });
+  });
+});
+
+describe("ProjectsManager", () => {
+  function setup(projects = [project("A", { tech_stack: ["Go", "Postgres"], category: "SaaS" }), project("B")]) {
+    const actions = {
+      createProject: vi.fn(async (values: object): Promise<ActionResult<Project>> => ok(project("new", values))),
+      updateProject: vi.fn(async ({ id, values }: { id: string; values: object }): Promise<ActionResult<Project>> => ok(project(id, values))),
+      deleteProject: vi.fn(async (): Promise<ActionResult<null>> => ok(null)),
+      reorderProject: vi.fn(async (): Promise<ActionResult<null>> => ok(null)),
+      featureProject: vi.fn(async ({ id, is_featured }: { id: string; is_featured: boolean }) => ok(project(id, { is_featured }))),
+    };
+    render(
+      <ToastProvider>
+        <ProjectsManager initialProjects={projects} {...actions} />
+      </ToastProvider>,
+    );
+    return { actions, user: userEvent.setup() };
+  }
+
+  it("creates the first project", async () => {
+    const { actions, user } = setup([]);
+    expect(screen.getByText("Belum ada proyek")).toBeInTheDocument();
+    await user.click(button("Tambah proyek"));
+    // Nothing to save yet, and then one letter, which is too short.
+    expect(button("Simpan proyek")).toBeDisabled();
+    await user.type(screen.getByLabelText(/^Judul/), "T");
+    await user.click(button("Simpan proyek"));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Judul/)).toBeInvalid();
+    expect(actions.createProject).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(/^Judul/), "oko online");
+    await user.click(button("Simpan proyek"));
+    await waitFor(() => expect(order()).toEqual(["Toko online"]));
+    expect(actions.createProject).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "Toko online", is_featured: false }));
+  });
+
+  it("finds projects by technology", async () => {
+    const { user } = setup();
+    await user.type(screen.getByRole("searchbox", { name: "Cari proyek" }), "postgres");
+    await waitFor(() => expect(order()).toEqual(["Proyek A"]));
+  });
+
+  it("features, edits and deletes a project", async () => {
+    const { actions, user } = setup();
+    await user.click(screen.getByRole("switch", { name: "Jadikan Proyek B unggulan" }));
+    await user.selectOptions(screen.getByLabelText("Filter unggulan"), "featured");
+    await waitFor(() => expect(order()).toEqual(["Proyek B"]));
+    await user.click(button("Edit Proyek B"));
+    await user.type(screen.getByLabelText("Kategori"), "Web");
+    await user.click(button("Simpan proyek"));
+    await waitFor(() => expect(actions.updateProject).toHaveBeenCalledWith({ id: "B", values: expect.objectContaining({ category: "Web", is_featured: true }) }));
+    await user.click(await screen.findByRole("button", { name: "Hapus Proyek B" }));
+    expect(await screen.findByText("Tidak ada proyek yang cocok")).toBeInTheDocument();
+  });
+});

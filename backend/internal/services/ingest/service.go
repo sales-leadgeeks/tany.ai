@@ -79,24 +79,6 @@ type Service struct {
 // Option configures the Service.
 type Option func(*Service)
 
-// WithUserAgent overrides the default user agent string.
-func WithUserAgent(agent string) Option {
-	return func(s *Service) {
-		if strings.TrimSpace(agent) != "" {
-			s.userAgent = agent
-		}
-	}
-}
-
-// WithMaxPages sets a cap on how many pages will be crawled per sync.
-func WithMaxPages(max int) Option {
-	return func(s *Service) {
-		if max > 0 {
-			s.maxPages = max
-		}
-	}
-}
-
 // WithRetry overrides the default retry attempts.
 func WithRetry(retries int) Option {
 	return func(s *Service) {
@@ -777,8 +759,6 @@ func stringFrom(value any) string {
 	switch v := value.(type) {
 	case string:
 		return v
-	case fmt.Stringer:
-		return v.String()
 	case json.Number:
 		return v.String()
 	default:
