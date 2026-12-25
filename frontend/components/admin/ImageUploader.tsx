@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { UploadCloud, RotateCcw } from "lucide-react";
+import { clsx } from "clsx";
 
 import { useToast } from "@/components/admin/ToastProvider";
 import { translateApiMessage } from "@/lib/api-messages";
@@ -10,7 +10,7 @@ import type { Translate } from "@/lib/i18n/translator";
 
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import { STATUS_TONES } from "./ui/status-message";
+import { Notice } from "./ui/status-message";
 
 // SVG is off by default in the API (ALLOW_SVG), so it is not offered here.
 const ACCEPTED_TYPES = "image/png,image/jpeg,image/webp";
@@ -32,8 +32,8 @@ type ImageUploaderProps = {
   disabled?: boolean;
   /** Shown in place of the preview when there is no image or it fails to load. */
   fallback?: ReactNode;
-  /** Previews the image as a circle, for avatars. */
-  round?: boolean;
+  /** Previews the image as the square that the site shows, for the photo of a person. */
+  portrait?: boolean;
 };
 
 type UploadState = {
@@ -81,7 +81,7 @@ export function ImageUploader({
   accept = ACCEPTED_TYPES,
   disabled = false,
   fallback,
-  round = false,
+  portrait = false,
 }: ImageUploaderProps) {
   const { t } = useI18n();
   const pushToast = useToast();
@@ -147,7 +147,6 @@ export function ImageUploader({
       xhr.onerror = () => {
         const message = extractErrorMessage(t, xhr);
         setState({ isUploading: false, progress: null, error: message });
-        pushToast({ type: "error", message });
       };
 
       xhr.onload = () => {
@@ -164,11 +163,9 @@ export function ImageUploader({
           }
           const message = t("content.upload.badResponse");
           setState({ isUploading: false, progress: null, error: message });
-          pushToast({ type: "error", message });
         } else {
           const message = extractErrorMessage(t, xhr);
           setState({ isUploading: false, progress: null, error: message });
-          pushToast({ type: "error", message });
         }
       };
 
@@ -205,7 +202,7 @@ export function ImageUploader({
         <Input
           id={id}
           name={name}
-          value={preview}
+          value={value ?? ""}
           onChange={handleManualChange}
           onBlur={onBlur}
           placeholder="https://"
@@ -217,7 +214,7 @@ export function ImageUploader({
           onClick={triggerFilePicker}
           disabled={state.isUploading || disabled}
         >
-          <UploadCloud aria-hidden="true" className="h-4 w-4" /> {t("content.upload.button")}
+          {t("content.upload.button")}
         </Button>
       </div>
       <input
@@ -228,32 +225,32 @@ export function ImageUploader({
         onChange={onFileSelect}
         data-testid="image-uploader-input"
       />
-      <p className="text-xs text-muted-foreground">{t("content.upload.hint")}</p>
+      <p className="text-fine text-ink-2">{t("content.upload.hint")}</p>
       {state.isUploading ? (
         <div className="space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <div className="flex items-center justify-between text-fine text-ink-2">
             <span>{t("content.upload.uploading")}</span>
             {typeof state.progress === "number" ? <span>{state.progress}%</span> : null}
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+          <div className="h-1 w-full overflow-hidden bg-rule">
             <div
-              className="h-full rounded-full bg-primary transition-all"
-              style={{ width: `${state.progress ?? 100}%` }}
+              className="h-full w-full origin-left bg-ink transition-transform duration-(--t-state)"
+              style={{ transform: `scaleX(${(state.progress ?? 100) / 100})` }}
             />
           </div>
         </div>
       ) : null}
       {state.error ? (
-        <div role="alert" className={`flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-xs ${STATUS_TONES.error}`}>
-          <span>{state.error}</span>
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Notice tone="error">{state.error}</Notice>
           {lastFile ? (
-            <button type="button" className="inline-flex shrink-0 items-center gap-1 font-semibold underline" onClick={retryUpload}>
-              <RotateCcw aria-hidden="true" className="h-3 w-3" /> {t("common.retry")}
-            </button>
+            <Button variant="secondary" size="sm" onClick={retryUpload}>
+              {t("common.retry")}
+            </Button>
           ) : null}
         </div>
       ) : null}
-      <div className="flex items-center justify-center rounded-lg border border-dashed border-border bg-muted/50 p-3 text-xs text-muted-foreground">
+      <div className={clsx("flex items-center justify-center bg-shade text-fine text-ink-2", portrait ? "h-32 w-32" : "min-h-24 max-w-80")}>
         {preview && !previewFailed ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -264,14 +261,10 @@ export function ImageUploader({
             src={preview}
             onError={() => setFailedSrc(preview)}
             alt={t("content.upload.preview")}
-            className={round ? "h-32 w-32 rounded-full object-cover" : "max-h-40 w-full rounded-md object-cover"}
+            className={portrait ? "h-full w-full object-cover" : "max-h-48 w-full object-cover"}
           />
-        ) : round ? (
-          <span
-            role="img"
-            aria-label={t("content.upload.initials")}
-            className="flex h-32 w-32 items-center justify-center rounded-full bg-muted text-2xl font-semibold text-foreground"
-          >
+        ) : portrait ? (
+          <span role="img" aria-label={t("content.upload.initials")} className="q-3 text-ink">
             {fallback}
           </span>
         ) : (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 
 import type { ActionResult } from "@/lib/action-result";
 
@@ -13,16 +13,24 @@ export function useOrderedList<T extends { id: string }>(initial: T[], reorder: 
   const [items, setItems] = useState(initial);
   const [status, setStatus] = useState<Status>(null);
   const [busy, startTransition] = useTransition();
+  /** The line that was saved last, so the list can point at it. */
+  const [savedId, setSavedId] = useState<string | null>(null);
 
-  /** Runs an action, reports the result and applies the change on success. */
+  const running = useRef(false);
+
+  /** Runs an action, reports the result and applies the change on success. One at a time. */
   const run = useCallback(<R,>(
     task: () => Promise<ActionResult<R>>,
     apply?: (data: R) => void,
     onFieldErrors?: (errors: Record<string, string>) => void,
   ) => {
+    if (running.current) return;
+    running.current = true;
     startTransition(async () => {
       setStatus(null);
-      const result = await task();
+      const result = await task().finally(() => {
+        running.current = false;
+      });
       if (result.success) {
         apply?.(result.data);
         if (result.message) setStatus({ type: "success", message: result.message });
@@ -57,8 +65,30 @@ export function useOrderedList<T extends { id: string }>(initial: T[], reorder: 
   const replace = useCallback((updated: T) => {
     setItems((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
   }, []);
-  const append = useCallback((created: T) => setItems((current) => [...current, created]), []);
+  /** Shows a changed line at once, and takes the change back if it cannot be saved. */
+  const change = useCallback(
+    (next: T, save: () => Promise<ActionResult<T>>) => {
+      const before = items.find(({ id }) => id === next.id);
+      if (running.current || !before) return;
+      replace(next);
+      run(async () => {
+        const result = await save();
+        if (!result.success) replace(before);
+        return result;
+      }, replace);
+    },
+    [items, replace, run],
+  );
+  /** Adds a new line or replaces an old one, and marks it. */
+  const put = useCallback((saved: T) => {
+    setItems((current) =>
+      current.some(({ id }) => id === saved.id)
+        ? current.map((item) => (item.id === saved.id ? { ...item, ...saved } : item))
+        : [...current, saved],
+    );
+    setSavedId(saved.id);
+  }, []);
   const remove = useCallback((id: string) => setItems((current) => current.filter((item) => item.id !== id)), []);
 
-  return { items, status, setStatus, busy, run, move, replace, append, remove };
+  return { items, status, setStatus, busy, run, move, change, put, remove, savedId };
 }

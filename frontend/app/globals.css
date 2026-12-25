@@ -1,198 +1,385 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+/* Laptops with little height, where the conversation has a column of its own. */
+@custom-variant short (@media (width >= 64rem) and (height < 48rem));
 
+/* Shown until Special Gothic has loaded, with its proportions, so that nothing moves when
+   it arrives. Computed from the font file; Next.js has no numbers for this one. */
+@font-face {
+  font-family: "Gothic Fallback";
+  font-stretch: 100%;
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 95.37%;
+  ascent-override: 105.38%;
+  descent-override: 30.93%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Gothic Fallback";
+  font-stretch: 75%;
+  font-weight: 700;
+  src: local("Arial Narrow Bold"), local("Arial Narrow"), local("Liberation Sans Narrow Bold"), local("Roboto Condensed Bold"), local("Roboto Condensed");
+  size-adjust: 91.06%;
+  ascent-override: 110.36%;
+  descent-override: 32.39%;
+  line-gap-override: 0%;
+}
+
+/* The reasons for every value are in docs/DESIGN.md. */
 :root {
-  --background: 0 0% 100%;
-  --foreground: 226 15% 18%;
-  --card: 0 0% 100%;
-  --card-foreground: 226 15% 18%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 226 15% 18%;
-  --primary: 248 72% 60%;
-  --primary-foreground: 210 40% 98%;
-  --secondary: 220 14% 96%;
-  --secondary-foreground: 226 15% 18%;
-  --muted: 220 14% 96%;
-  --muted-foreground: 221 15% 42%;
-  --accent: 188 76% 56%;
-  --accent-foreground: 226 15% 18%;
-  --destructive: 0 74% 42%;
-  --destructive-foreground: 0 0% 98%;
-  --link: 248 60% 48%;
-  --border: 220 14% 90%;
-  --input: 220 10% 70%;
-  --ring: 248 72% 60%;
-  --radius: 0.75rem;
-  /* Chart series, in fixed order; validated for color-vision deficiencies. */
-  --chart-1: #257de0;
-  --chart-2: #f47230;
-  --chart-3: #00b894;
-  --chart-4: #f2a600;
-  --chart-5: #ee7fac;
-  --app-gradient: radial-gradient(1200px 600px at 80% -10%, rgba(79, 70, 229, 0.15) 0%, transparent 60%);
-  --card-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.9), rgba(241, 245, 249, 0.92));
+  color-scheme: light;
+  --sheet: #ffffff;
+  --shade: #f3f4f3;
+  --ask: #f2bfc8;
+  --ask-field: #ffffff;
+  --ink: #191a1e;
+  --ink-2: #5a5c63;
+  --ask-ink-2: #54383f;
+  --rule: #dadbd8;
+  --ask-rule: #8f5561;
+  --control: #7b7d84;
+  --mark-service: #ffe14a;
+  --mark-project: #9cd3f5;
+  --mark-skill: #bfe08f;
+  --danger: #b3261e;
+  --ok: #1e6b3a;
+  --float: 0 10px 30px rgb(25 26 30 / 0.16);
+
+  --t-feedback: 120ms;
+  --t-state: 200ms;
+  --t-state-out: 130ms;
+  --t-move: 340ms;
+  --t-move-out: 220ms;
+  --t-travel: 380ms;
+  --t-mark: 260ms;
+  --e-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --e-in: cubic-bezier(0.5, 0, 0.9, 0.4);
+  /* A damped spring (0.82) that passes its target by about one percent. */
+  --e-spring: linear(
+    0, 0.112 6%, 0.331 12%, 0.551 18%, 0.727 24%, 0.852 30%, 0.931 36%, 0.977 42%, 1.004 50%, 1.011 58%, 1.01 66%, 1.006 76%, 1.002 88%, 1
+  );
 }
 
 .dark {
   color-scheme: dark;
-  --background: 230 35% 8%;
-  --foreground: 220 33% 94%;
-  --card: 232 35% 12%;
-  --card-foreground: 220 33% 94%;
-  --popover: 232 35% 12%;
-  --popover-foreground: 220 33% 94%;
-  --primary: 248 72% 60%;
-  --primary-foreground: 229 84% 94%;
-  --secondary: 230 30% 18%;
-  --secondary-foreground: 220 33% 94%;
-  --muted: 230 30% 18%;
-  --muted-foreground: 224 20% 70%;
-  --accent: 188 76% 56%;
-  --accent-foreground: 229 84% 94%;
-  --destructive: 0 90% 72%;
-  --destructive-foreground: 229 84% 94%;
-  --link: 246 92% 80%;
-  --border: 228 24% 24%;
-  --input: 228 18% 42%;
-  --ring: 246 92% 76%;
-  --chart-1: #338ced;
-  --chart-2: #e76624;
-  --chart-3: #00a888;
-  --chart-4: #d28e05;
-  --chart-5: #e24d8b;
-  --app-gradient: radial-gradient(1200px 600px at 80% -10%, rgba(30, 41, 99, 0.5) 0%, transparent 60%);
-  --card-glass: linear-gradient(160deg, rgba(18, 23, 42, 0.9), rgba(11, 16, 32, 0.92));
+  --sheet: #1f2124;
+  --shade: #2a2c30;
+  --ask: #4a2b33;
+  --ask-field: #2f1b21;
+  --ink: #f1efea;
+  --ink-2: #b2b4ba;
+  --ask-ink-2: #dcc5ca;
+  --rule: #3e4146;
+  --ask-rule: #b58e97;
+  --control: #868990;
+  --mark-service: #7a6710;
+  --mark-project: #1d5a80;
+  --mark-skill: #47631f;
+  --danger: #ff9f97;
+  --ok: #93d5a5;
+  --float: 0 10px 30px rgb(0 0 0 / 0.45);
 }
 
+/* The defaults of Tailwind are removed, so that a colour, radius, shadow or text size
+   outside of the design does not exist. */
 @theme inline {
-  --font-sans: var(--font-body);
-  --font-display: var(--font-display);
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
-  --color-popover: hsl(var(--popover));
-  --color-popover-foreground: hsl(var(--popover-foreground));
-  --color-primary: hsl(var(--primary));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-  --color-secondary: hsl(var(--secondary));
-  --color-secondary-foreground: hsl(var(--secondary-foreground));
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-  --color-destructive: hsl(var(--destructive));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
-  --color-link: hsl(var(--link));
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
+  --color-*: initial;
+  --color-sheet: var(--sheet);
+  --color-shade: var(--shade);
+  --color-ask: var(--ask);
+  --color-ask-field: var(--ask-field);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ask-ink-2: var(--ask-ink-2);
+  --color-rule: var(--rule);
+  --color-ask-rule: var(--ask-rule);
+  --color-control: var(--control);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+
+  --radius-*: initial;
+  --radius-control: 4px;
+  --radius-mark: 2px;
+
+  --shadow-*: initial;
+  --shadow-float: var(--float);
+
+  --font-*: initial;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --text-*: initial;
+  --text-text: 1rem;
+  --text-text--line-height: 1.5;
+  --text-lead: 1.1875rem;
+  --text-lead--line-height: 1.4;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.45;
+  --text-fine: 0.8125rem;
+  --text-fine--line-height: 1.4;
+
+  --ease-*: initial;
+  --ease-spring: var(--e-spring);
+  --default-transition-duration: var(--t-feedback);
+  --default-transition-timing-function: var(--e-out);
+
+  --animate-*: initial;
 }
 
-/* In the base layer, so that utilities such as border-input or text-white win. */
+@utility skip-link {
+  @apply sr-only fixed top-3 left-3 z-50 rounded-control bg-ink px-4 py-3 font-semibold text-sheet focus:not-sr-only focus:fixed;
+}
+
+/* The question voice: everything that is asked, and names. */
+@utility q-1 {
+  font-size: clamp(2.75rem, 1.9rem + 3.1vw, 4.75rem);
+  line-height: 0.92;
+  @apply question;
+}
+@utility q-2 {
+  font-size: clamp(2.25rem, 1.6rem + 2.2vw, 3.625rem);
+  line-height: 0.94;
+  @apply question;
+}
+/* The title of an admin page. */
+@utility q-page {
+  font-size: clamp(1.875rem, 1.55rem + 1vw, 2.5rem);
+  line-height: 1;
+  @apply question;
+}
+@utility q-3 {
+  font-size: 1.875rem;
+  line-height: 1.04;
+  @apply question;
+}
+@utility q-4 {
+  font-size: 1.375rem;
+  line-height: 1.15;
+  @apply question;
+}
+@utility question {
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
 @layer base {
   * {
-    border-color: hsl(var(--border));
+    border-color: var(--rule);
+  }
+
+  html {
+    background-color: var(--sheet);
+    /* What is scrolled to stops between the bars that stick to the top and the bottom. */
+    scroll-padding-block: 5rem 8rem;
   }
 
   body {
-    background-color: hsl(var(--background));
-    color: hsl(var(--foreground));
-    font-family: var(--font-body), system-ui, -apple-system, sans-serif;
-    min-height: 100vh;
+    min-height: 100dvh;
+    color: var(--ink);
+    font-family: var(--font-gothic), "Gothic Fallback", system-ui, sans-serif;
+    font-size: 1rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* An outline and not a shadow: nothing else on the element can replace it. */
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background-color: var(--mark-service);
+    color: var(--ink);
   }
 }
 
-.bg-app {
-  background: var(--app-gradient), hsl(var(--background));
-}
-
-.surface-card {
-  background: var(--card-glass);
-  border: 1px solid color-mix(in srgb, hsl(var(--foreground)) 10%, transparent);
-  backdrop-filter: blur(18px);
-}
-
-/* In a layer, because the focus ring of the utilities is a shadow too and has to win. */
 @layer components {
-  /* White text needs a dark enough gradient at both ends (4.5:1 or more). */
-  .btn-accent {
-    background: linear-gradient(90deg, #5b4ad9, #0e7490);
-    color: #fff;
-    box-shadow: 0 12px 30px color-mix(in srgb, hsl(var(--accent)) 30%, transparent);
+  /* A name in the colour of its kind. A background and not a pseudo-element, because a
+     name inside an answer can wrap over two lines. */
+  .mark {
+    --mark: var(--mark-service);
+    margin-left: -0.15em;
+    padding-inline: 0.15em;
+    border-radius: var(--radius-mark);
+    background: linear-gradient(var(--mark), var(--mark)) 0 60% / 100% 92% no-repeat;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  .mark[data-kind="project"] {
+    --mark: var(--mark-project);
+  }
+  .mark[data-kind="skill"] {
+    --mark: var(--mark-skill);
   }
 
-  .btn-accent:hover {
-    filter: brightness(1.05);
+  /* The name of a line on the page: the marker waits until an answer names it. */
+  .mark-target {
+    margin-right: -0.15em;
+    background-size: 0% 92%;
+    transition: background-size var(--t-state-out) var(--e-in);
   }
-}
-
-/* Decoration. Everything below is optional: without JavaScript, with reduced
-   motion or in an older browser the content is simply there. */
-.ambient-orb {
-  position: absolute;
-  width: 38rem;
-  height: 38rem;
-  background: radial-gradient(closest-side, var(--orb), transparent);
-}
-
-.pointer-glow {
-  position: fixed;
-  left: -10rem;
-  top: -10rem;
-  z-index: 50;
-  width: 20rem;
-  height: 20rem;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.3s ease, translate 0.12s ease-out;
-  background: radial-gradient(closest-side, rgba(99, 102, 241, 0.16), rgba(56, 189, 248, 0.07) 60%, transparent);
-}
-
-@media screen and (prefers-reduced-motion: no-preference) {
-  .chat-message {
-    animation: rise 0.25s ease-out;
+  [data-marked] .mark-target {
+    background-size: 100% 92%;
+    transition: background-size var(--t-mark) var(--e-out);
   }
 
-  @supports (animation-timeline: view()) {
-    .reveal {
-      animation: rise linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 30%;
+  /* The writer's place in an answer that is still arriving: right behind the last word. */
+  .arriving > p::after,
+  .arriving > div > :last-child:not(ul, ol, pre)::after,
+  .arriving > div > :last-child:is(ul, ol) > li:last-child:not(:has(ul, ol))::after,
+  .arriving > div > :last-child:is(ul, ol) > li:last-child > :last-child:is(ul, ol) > li:last-child:not(:has(ul, ol))::after {
+    content: "";
+    display: inline-block;
+    width: 0.45em;
+    height: 1em;
+    margin-left: 0.25em;
+    translate: 0 0.15em;
+    background-color: var(--ink);
+  }
+
+  .placeholder {
+    animation: page-in var(--t-state) var(--e-out) var(--t-state) both;
+  }
+
+  /* The bar above the sheet gets an edge as soon as something moves below it. */
+  .edge-on-scroll {
+    border-bottom: 1px solid var(--rule);
+  }
+  @supports (animation-timeline: scroll()) {
+    .edge-on-scroll {
+      border-color: transparent;
+      animation: edge linear both;
+      animation-timeline: scroll();
+      animation-range: 0 1rem;
+    }
+  }
+
+  /* A drawer is a sheet that is pushed in from the side, so it stays opaque. */
+  .drawer {
+    transition-property: transform, display, overlay;
+    transition-duration: var(--t-move-out);
+    transition-timing-function: var(--e-in);
+    transition-behavior: allow-discrete;
+    transform: translateX(-100%);
+  }
+  .drawer[open] {
+    transform: none;
+    transition-duration: var(--t-move);
+    transition-timing-function: var(--e-out);
+  }
+  @starting-style {
+    .drawer[open] {
+      transform: translateX(-100%);
+    }
+  }
+  .drawer::backdrop {
+    background-color: rgb(25 26 30 / 0.45);
+    transition:
+      opacity var(--t-move-out) var(--e-in),
+      display var(--t-move-out) allow-discrete,
+      overlay var(--t-move-out) allow-discrete;
+    opacity: 0;
+  }
+  .drawer[open]::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    .drawer[open]::backdrop {
+      opacity: 0;
     }
   }
 }
 
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .ambient-orb {
-    animation: drift 24s ease-in-out infinite;
+@media (prefers-reduced-motion: no-preference) {
+  /* A name that an answer has just completed. */
+  .mark-drawn {
+    animation: mark var(--t-mark) var(--e-out);
   }
 
-  [data-pointer-effect] {
-    transition: transform 0.2s ease-out;
-  }
-
-  [data-pointer-effect="tilt"] {
-    transform: perspective(60rem) rotateX(calc(var(--py, 0) * -4deg)) rotateY(calc(var(--px, 0) * 4deg));
-  }
-
-  [data-pointer-effect="pull"] {
-    transform: translate(calc(var(--px, 0) * 6px), calc(var(--py, 0) * 4px));
+  .arriving ::after {
+    animation: blink 1s steps(2, jump-none) infinite;
   }
 }
 
-@keyframes rise {
+@keyframes mark {
+  from {
+    background-size: 0% 92%;
+  }
+}
+
+@keyframes edge {
+  to {
+    border-color: var(--rule);
+  }
+}
+
+@keyframes blink {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Admin pages: the content cross-fades, the menu stays. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(.page) {
+  animation: page-out var(--t-state-out) var(--e-in) both;
+}
+/* It waits until the old page is almost gone, or two texts would be readable at once. */
+::view-transition-new(.page) {
+  animation: page-in var(--t-state) var(--e-out) calc(var(--t-state-out) * 0.8) both;
+}
+::view-transition-group(.page),
+::view-transition-group(.leave) {
+  animation-duration: 0s;
+}
+::view-transition-old(.leave) {
+  animation: page-out var(--t-state-out) var(--e-in) both;
+}
+/* The bar beside the active item of the menu. */
+::view-transition-group(.glide) {
+  animation-duration: var(--t-move);
+  animation-timing-function: var(--e-spring);
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(1.5rem);
   }
 }
 
-@keyframes drift {
-  33% {
-    transform: translate(2.5rem, -2.5rem) scale(1.1);
+/* Nothing travels. Colour and opacity may still change, quickly. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-state: 120ms;
+    --t-state-out: 80ms;
+    --t-move: 0ms;
+    --t-move-out: 0ms;
+    --t-travel: 0ms;
+    --t-mark: 0ms;
   }
-  66% {
-    transform: translate(-1.5rem, 2rem) scale(0.95);
+
+  .mark-target {
+    transition: none;
   }
 }

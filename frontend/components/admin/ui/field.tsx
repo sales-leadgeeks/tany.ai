@@ -29,10 +29,10 @@ export function Field({ label, error, hint, required = false, inline = false, cl
     <FieldContext.Provider value={{ id, describedBy, invalid: Boolean(error) }}>
       <div className={clsx("space-y-1.5", className)}>
         <div className={clsx(inline ? "flex items-center gap-3" : "space-y-1.5")}>
-          <label htmlFor={id} className="block text-sm font-medium text-foreground">
+          <label htmlFor={id} className="block text-small font-semibold text-ink">
             {label}
             {required ? (
-              <span aria-hidden="true" className="ml-0.5 text-destructive">
+              <span aria-hidden="true" className="ml-0.5 text-danger">
                 *
               </span>
             ) : null}
@@ -40,12 +40,12 @@ export function Field({ label, error, hint, required = false, inline = false, cl
           {children}
         </div>
         {hint ? (
-          <p id={hintId} className="text-xs text-muted-foreground">
+          <p id={hintId} className="text-fine text-ink-2">
             {hint}
           </p>
         ) : null}
         {error ? (
-          <p id={errorId} role="alert" className="text-xs font-medium text-destructive">
+          <p id={errorId} role="alert" className="text-fine font-semibold text-danger">
             {error}
           </p>
         ) : null}

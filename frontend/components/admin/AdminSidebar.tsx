@@ -1,76 +1,41 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { clsx } from "clsx";
 
-import { LogoMark } from "@/components/LogoMark";
-import { ADMIN_NAV_ITEMS, isNavItemActive, type AdminNavItem } from "@/lib/admin-nav";
+import { Wordmark } from "@/components/Wordmark";
+import type { AdminNavItem } from "@/lib/admin-nav";
 import { useI18n } from "@/lib/i18n/client";
 import { homePath } from "@/lib/i18n/config";
 
-type AdminNavProps = { pages: AdminNavItem["id"][]; onNavigate?: () => void };
+import { AdminNav } from "./AdminNav";
 
-/** The admin menu, shared by the sidebar and the mobile drawer. */
-export function AdminNav({ pages, onNavigate }: AdminNavProps) {
-  const { t } = useI18n();
-  const pathname = usePathname();
+type AccountProps = { email: string };
+
+/** Who is signed in, and the way out to the site that visitors see. */
+export function Account({ email }: AccountProps) {
+  const { t, locale } = useI18n();
   return (
-    <nav aria-label={t("admin.menu.label")}>
-      <ul className="space-y-1">
-        {ADMIN_NAV_ITEMS.filter(({ id }) => pages.includes(id)).map(({ href, id, icon: Icon }) => {
-          const active = isNavItemActive(pathname, href);
-          return (
-            <li key={href}>
-              <Link
-                href={href}
-                onClick={onNavigate}
-                aria-current={active ? "page" : undefined}
-                className={clsx(
-                  "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  active
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <Icon aria-hidden="true" className="h-4 w-4" />
-                <span>{t(`admin.nav.${id}.label`)}</span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <div className="space-y-1 border-t border-rule pt-3 text-small">
+      <Link href={homePath(locale)} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4 lg:min-h-8">
+        {t("admin.publicSite")}
+      </Link>
+      <p className="text-fine text-ink-2">
+        {t("admin.signedInAs")} <span className="block break-all">{email}</span>
+      </p>
+    </div>
   );
 }
 
 export function AdminSidebar({ email, pages }: { email: string; pages: AdminNavItem["id"][] }) {
-  const { t, locale } = useI18n();
   return (
-    <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-card px-4 py-6 lg:flex">
-      <Link
-        href="/admin"
-        className="flex items-center gap-3 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors duration-200 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <LogoMark className="h-10 w-10" />
-        <span className="flex flex-col">
-          <span className="text-xs uppercase tracking-[0.25em] text-link">tany.ai</span>
-          <span>{t("admin.panel")}</span>
-        </span>
+    <aside className="hidden bg-shade px-5 py-5 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:gap-6 lg:overflow-y-auto">
+      <Link href="/admin" className="q-4 w-fit">
+        <Wordmark />
       </Link>
-      <div className="mt-6 rounded-lg border border-border p-3 text-xs text-muted-foreground">
-        <p className="font-semibold text-foreground">{t("admin.signedInAs")}</p>
-        <p className="mt-1 break-all">{email}</p>
+      <div className="flex-1">
+        <AdminNav pages={pages} place="side" />
       </div>
-      <div className="mt-6 flex-1">
-        <AdminNav pages={pages} />
-      </div>
-      <Link
-        href={homePath(locale)}
-        className="mt-6 rounded-lg px-3 py-2 text-sm font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {t("admin.publicSite")}
-      </Link>
+      <Account email={email} />
     </aside>
   );
 }

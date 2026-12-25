@@ -43,8 +43,7 @@ describe("LeadForm", () => {
     render(<LeadForm />);
     await userEvent.setup().click(screen.getByRole("button", { name: "Kirim pesan" }));
 
-    expect(await screen.findByText("Minimal 2 karakter")).toBeTruthy();
-    expect(screen.getByText("Wajib diisi")).toBeTruthy();
+    expect(await screen.findAllByText("Wajib diisi")).toHaveLength(3);
     expect(screen.getByLabelText(/^Nama/)).toBe(document.activeElement);
     expect(fetchMock).not.toHaveBeenCalled();
   });

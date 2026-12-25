@@ -1,84 +1,61 @@
-import { act, fireEvent, render, screen } from "@/tests/helpers/render";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@/tests/helpers/render";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminHeader } from "../AdminHeader";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/admin",
+  usePathname: () => "/admin/services",
 }));
 vi.mock("../LogoutButton", () => ({ LogoutButton: () => <button>Keluar</button> }));
 vi.mock("../../ThemeToggle", () => ({ ThemeToggle: () => <button>Tema</button> }));
 
-let mqlListeners: Array<(e: { matches: boolean }) => void> = [];
+let onWidthChange: Array<(event: { matches: boolean }) => void> = [];
 
 beforeEach(() => {
-  mqlListeners = [];
+  onWidthChange = [];
   window.matchMedia = vi.fn().mockImplementation(() => ({
     matches: false,
-    addEventListener: (_: string, cb: (e: { matches: boolean }) => void) => mqlListeners.push(cb),
-    removeEventListener: (_: string, cb: (e: { matches: boolean }) => void) => {
-      mqlListeners = mqlListeners.filter((l) => l !== cb);
-    },
+    addEventListener: (_: string, listener: (event: { matches: boolean }) => void) => onWidthChange.push(listener),
+    removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia;
 });
 
-afterEach(() => {
-  document.body.style.overflow = "";
-});
-
 function open() {
-  render(<AdminHeader email="a@b.c" pages={["dashboard", "services"]} />);
-  const trigger = screen.getByRole("button", { name: "Buka navigasi" });
-  fireEvent.click(trigger);
-  return trigger;
+  render(<AdminHeader email="a@b.c" pages={["dashboard", "services", "leads"]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Buka navigasi" }));
+  return screen.getByRole("dialog", { name: "Navigasi admin" });
 }
 
-describe("AdminHeader mobile drawer", () => {
-  it("opens as a modal dialog, focuses close button and locks scroll", () => {
-    open();
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(document.body.contains(dialog)).toBe(true);
-    expect(screen.getByRole("button", { name: "Tutup navigasi" })).toHaveFocus();
-    expect(document.body.style.overflow).toBe("hidden");
+// The browser itself keeps the focus inside a modal dialog and gives it back. That is
+// tested in tests/e2e/keyboard.spec.ts.
+describe("AdminHeader menu on a phone", () => {
+  it("lists the pages of the account and shows where the reader is", () => {
+    const menu = within(open());
+    expect(menu.getAllByRole("link").map((link) => link.textContent)).toEqual(["Dasbor", "Lead", "Layanan", "Lihat situs publik"]);
+    expect(menu.getByRole("link", { name: "Layanan" })).toHaveAttribute("aria-current", "page");
+    expect(menu.getByRole("list", { name: "Dari pengunjung" })).toContainElement(menu.getByRole("link", { name: "Lead" }));
   });
 
-  it("closes on Escape, restores focus and scroll", () => {
-    const trigger = open();
-    fireEvent.keyDown(document, { key: "Escape" });
+  it("closes with its button, on the backdrop and after a choice", () => {
+    const dialog = open();
+    const reopen = () => fireEvent.click(screen.getByRole("button", { name: "Buka navigasi", hidden: true }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tutup navigasi" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(trigger).toHaveFocus();
-    expect(document.body.style.overflow).toBe("");
-  });
 
-  it("closes on backdrop click", () => {
-    open();
-    const backdrop = document.querySelector<HTMLElement>("div.fixed.inset-0");
-    expect(backdrop).not.toBeNull();
-    fireEvent.click(backdrop!);
+    reopen();
+    fireEvent.click(within(dialog).getByText("tany.ai"));
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    fireEvent.click(dialog);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    reopen();
+    fireEvent.click(within(dialog).getByRole("link", { name: "Lead" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("closes when the viewport reaches lg", () => {
+  it("closes when the menu beside the page appears", () => {
     open();
-    act(() => mqlListeners.forEach((l) => l({ matches: true })));
+    act(() => onWidthChange.forEach((listener) => listener({ matches: true })));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.body.style.overflow).toBe("");
-  });
-
-  it("traps Tab and Shift+Tab inside the panel", () => {
-    open();
-    const dialog = screen.getByRole("dialog");
-    const close = screen.getByRole("button", { name: "Tutup navigasi" });
-    const links = screen.getAllByRole("link");
-    const last = links[links.length - 1];
-
-    last.focus();
-    fireEvent.keyDown(last, { key: "Tab" });
-    expect(close).toHaveFocus();
-
-    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
-    expect(last).toHaveFocus();
-    expect(dialog.contains(document.activeElement)).toBe(true);
   });
 });

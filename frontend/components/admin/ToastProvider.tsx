@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { STATUS_TONES } from "./ui/status-message";
+import { Notice } from "./ui/status-message";
 
 type ToastType = "success" | "error";
 
@@ -36,16 +36,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 top-4 z-50 flex flex-col items-center gap-2 px-4"
+        className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex flex-col items-center gap-2 px-4"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`pointer-events-auto w-full max-w-sm rounded-lg border px-4 py-3 text-sm font-medium shadow-lg transition ${
-              STATUS_TONES[toast.type]
-            }`}
+            className="pointer-events-auto w-full max-w-sm rounded-control border border-ink bg-sheet px-4 py-3 shadow-float transition-[opacity,transform] duration-(--t-state) motion-safe:starting:translate-y-2 starting:opacity-0"
           >
-            {toast.message}
+            <Notice tone={toast.type}>{toast.message}</Notice>
           </div>
         ))}
       </div>

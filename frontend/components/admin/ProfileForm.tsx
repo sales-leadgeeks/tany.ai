@@ -14,7 +14,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { Form } from "@/components/ui/Form";
 import { ImageUploader } from "./ImageUploader";
 import { SaveBar } from "./SaveBar";
-import { Card } from "./ui/card";
+import { Section } from "./ui/section";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
 import { StatusMessage, type Status } from "./ui/status-message";
@@ -70,9 +70,9 @@ export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
   return (
     <Form onSubmit={handleSubmit(submit)}>
       <StatusMessage status={status} className="mb-4" />
-      <div className="grid gap-6 lg:grid-cols-[1fr_minmax(280px,340px)]">
-        <Card>
-          <div className="space-y-4">
+      <div className="space-y-12">
+        <Section layout="side" title={t("content.profile.about")}>
+          <div className="max-w-[40rem] space-y-5">
             <Field label={t("content.profile.name")} required error={errors.name?.message}>
               <Input autoComplete="name" {...register("name")} />
             </Field>
@@ -82,37 +82,37 @@ export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
             <Field label={t("content.profile.bio")} hint={t("content.profile.bioHint")} error={errors.bio?.message}>
               <Textarea {...register("bio")} />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t("content.profile.email")} hint={t("content.profile.emailHint")} error={errors.email?.message}>
-                <Input type="email" autoComplete="email" {...register("email")} />
-              </Field>
-              <Field label={t("content.profile.phone")} hint={t("content.profile.phoneHint")} error={errors.phone?.message}>
-                <Input type="tel" autoComplete="tel" placeholder="+62" {...register("phone")} />
-              </Field>
-            </div>
             <Field label={t("content.profile.location")} error={errors.location?.message}>
               <Input placeholder={t("content.profile.locationExample")} {...register("location")} />
             </Field>
+            <Field label={t("content.profile.photo")} error={errors.avatar_url?.message}>
+              <Controller
+                name="avatar_url"
+                control={control}
+                render={({ field }) => (
+                  <ImageUploader
+                    value={field.value ?? ""}
+                    onChange={(url) => field.onChange(url)}
+                    onBlur={field.onBlur}
+                    disabled={saving}
+                    fallback={initialsFromName(name ?? "")}
+                    portrait
+                  />
+                )}
+              />
+            </Field>
           </div>
-        </Card>
-        <Card>
-          <Field label={t("content.profile.photo")} error={errors.avatar_url?.message}>
-            <Controller
-              name="avatar_url"
-              control={control}
-              render={({ field }) => (
-                <ImageUploader
-                  value={field.value ?? ""}
-                  onChange={(url) => field.onChange(url)}
-                  onBlur={field.onBlur}
-                  disabled={saving}
-                  fallback={initialsFromName(name ?? "")}
-                  round
-                />
-              )}
-            />
-          </Field>
-        </Card>
+        </Section>
+        <Section layout="side" title={t("content.profile.contact")}>
+          <div className="grid max-w-[40rem] gap-5 sm:grid-cols-2">
+            <Field label={t("content.profile.email")} hint={t("content.profile.emailHint")} error={errors.email?.message}>
+              <Input type="email" autoComplete="email" {...register("email")} />
+            </Field>
+            <Field label={t("content.profile.phone")} hint={t("content.profile.phoneHint")} error={errors.phone?.message}>
+              <Input type="tel" autoComplete="tel" placeholder="+62" {...register("phone")} />
+            </Field>
+          </div>
+        </Section>
       </div>
       <SaveBar dirty={isDirty} saving={saving} onDiscard={() => reset()} discardNeedsChanges />
     </Form>

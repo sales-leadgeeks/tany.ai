@@ -1,5 +1,4 @@
 {
-  "panel": "Admin panel",
   "title": "{page} · tany.ai admin",
   "signedInAs": "Signed in as",
   "publicSite": "View public site",
@@ -8,12 +7,17 @@
     "label": "Admin menu",
     "open": "Open navigation",
     "close": "Close navigation",
-    "drawer": "Admin navigation"
+    "drawer": "Admin navigation",
+    "groups": {
+      "visitors": "From visitors",
+      "answers": "What answers use",
+      "assistant": "Assistant"
+    }
   },
   "nav": {
     "dashboard": {
       "label": "Dashboard",
-      "description": "Overview of the data your AI assistant uses."
+      "description": "What visitors asked recently, and what the AI assistant answers with."
     },
     "profile": {
       "label": "Profile",
@@ -71,7 +75,7 @@
   },
   "notFound": {
     "title": "Not found",
-    "description": "This may have been deleted, or its retention period has passed."
+    "description": "The address is wrong, or this has been deleted."
   },
   "save": {
     "submit": "Save changes",
@@ -105,29 +109,16 @@
     "up": "Move {name} up",
     "down": "Move {name} down",
     "edit": "Edit {name}",
-    "delete": "Delete {name}"
+    "delete": "Delete {name}",
+    "moved": "{name} is now number {position} of {total}."
   },
   "dashboard": {
-    "activeServices": "Active services",
     "countOf": "{count} of {total}",
-    "editProfile": "Edit profile",
     "fillProfile": "Fill in profile",
     "noProfile": "The profile is empty. The site and the AI assistant need it.",
-    "name": "Name",
-    "jobTitle": "Job title",
-    "email": "Email",
-    "location": "Location",
-    "updated": "Updated",
-    "latestLeads": "Latest leads",
-    "allLeads": "All leads",
     "noLeads": "No leads yet.",
-    "topServices": "Top services",
-    "manageServices": "Manage services",
     "noServices": "No active services yet.",
-    "topProjects": "Top projects",
-    "manageProjects": "Manage projects",
-    "noProjects": "No projects yet.",
-    "noCategory": "No category"
+    "noProjects": "No projects yet."
   },
   "leads": {
     "items": "leads",
@@ -159,7 +150,8 @@
     "delete": "Delete conversation",
     "deleting": "Deleting…",
     "confirmDelete": "Delete this conversation and all its messages?",
-    "deleteFailed": "The conversation was not deleted."
+    "deleteFailed": "The conversation was not deleted.",
+    "emptyHint": "Questions that visitors ask on the public site will appear here."
   },
   "settings": {
     "password": {

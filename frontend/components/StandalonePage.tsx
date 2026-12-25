@@ -1,23 +1,17 @@
 import type { ReactNode } from "react";
 
-type StandalonePageProps = {
-  /** Status code shown above the title. */
-  code?: string;
-  title: string;
-  description: string;
-  actions: ReactNode;
-};
+import { Wordmark } from "./Wordmark";
 
-/** Layout of pages that stand on their own: not found, forbidden and errors. */
-export function StandalonePage({ code, title, description, actions }: StandalonePageProps) {
+type StandalonePageProps = { title: string; description: string; actions: ReactNode };
+
+/** Pages that stand on their own: not found, forbidden and errors. All of it is the asker's side. */
+export function StandalonePage({ title, description, actions }: StandalonePageProps) {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-app px-6 py-16">
-      <div className="w-full max-w-md space-y-6 text-center">
-        {code ? <p className="text-sm font-semibold tracking-[0.3em] text-destructive">{code}</p> : null}
-        <h1 className="font-display text-3xl font-semibold">{title}</h1>
-        <p className="text-muted-foreground">{description}</p>
-        <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">{actions}</div>
-      </div>
+    <main className="flex min-h-dvh flex-col bg-ask px-5 pt-5 pb-10 sm:px-8 lg:px-14 lg:pb-14">
+      <Wordmark className="q-4 mb-auto pb-10" />
+      <h1 className="q-1 max-w-[9em]">{title}</h1>
+      <p className="mt-5 max-w-[34em] text-lead">{description}</p>
+      <div className="mt-8 flex flex-wrap gap-3">{actions}</div>
     </main>
   );
 }

@@ -1,26 +1,23 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { MapPin, MessageCircle } from "lucide-react";
-import { clsx } from "clsx";
 
 import { ChatWindow } from "@/components/chat/ChatWindow";
+import { AskBar } from "@/components/home/AskBar";
 import { ContactSection } from "@/components/home/ContactSection";
-import { PortfolioShowcase } from "@/components/home/PortfolioShowcase";
-import { Section } from "@/components/home/Section";
-import { ServiceGrid } from "@/components/home/ServiceGrid";
+import { PageSection } from "@/components/home/PageSection";
+import { PriceList } from "@/components/home/PriceList";
+import { ProjectList } from "@/components/home/ProjectList";
 import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
-import { Tags } from "@/components/home/Tags";
-import { AmbientBackground } from "@/components/ui/AmbientBackground";
+import { SkillList } from "@/components/home/SkillList";
 import { AvatarImage } from "@/components/ui/AvatarImage";
-import { PointerEffects } from "@/components/ui/PointerEffects";
 import { buildChatIntro } from "@/lib/chat-intro";
-import { initialsFromName } from "@/lib/format";
 import { I18nProvider } from "@/lib/i18n/client";
 import { homePath, LOCALES } from "@/lib/i18n/config";
 import { isApiError } from "@/lib/api-client";
 import { getI18n, getMessages } from "@/lib/i18n/server";
-import { fetchKnowledgeBase, type KnowledgeProfile, type KnowledgeProject } from "@/lib/knowledge";
+import { fetchKnowledgeBase, type KnowledgeProfile } from "@/lib/knowledge";
+import { linesOf } from "@/lib/marks";
 import { CARD_SIZE, languageAlternates, OPEN_GRAPH_LOCALES } from "@/lib/seo";
 import { siteOrigin } from "@/lib/site";
 import { serializeJsonLd, structuredData } from "@/lib/structured-data";
@@ -64,8 +61,8 @@ export default async function HomePage() {
     if (isApiError(error) && error.status === 404) notFound();
     throw error;
   });
-  const { t, format } = await getI18n();
-  const { profile, services } = knowledge;
+  const { t } = await getI18n();
+  const { profile, services, skills } = knowledge;
   const projects = [...knowledge.projects]
     .sort((a, b) => Number(b.isFeatured) - Number(a.isFeatured))
     .slice(0, MAX_PROJECTS);
@@ -82,127 +79,79 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData(knowledge, await siteOrigin())) }}
       />
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:text-white"
-      >
+      <a href="#main" className="skip-link">
         {t("common.skipToContent")}
       </a>
-      <PointerEffects />
-      <SiteHeader name={profile.name || "tany.ai"} sections={sections} />
-      <main id="main" className="relative bg-app">
-        <AmbientBackground />
-        <div className="relative mx-auto flex max-w-6xl flex-col gap-24 px-6 py-14 lg:px-10 lg:py-20">
-          <Hero profile={profile} project={projects[0]} />
-
-          <Section
-            id="chat"
-            eyebrow={t("site.chat.eyebrow")}
-            title={t("site.chat.title")}
-            description={t("site.chat.description")}
+      <div className="[--ask-width:26rem] xl:[--ask-width:31rem]">
+        <SiteHeader sections={sections} />
+        <main id="main" className="lg:grid lg:grid-cols-[var(--ask-width)_minmax(0,1fr)]">
+          <ChatWindow
+            intro={buildChatIntro(knowledge, t)}
+            // Only what is on the page can be marked on it.
+            lines={linesOf({ services, projects, skills })}
           >
-            <div className="space-y-3">
-              <div className="h-[min(42rem,85dvh)] rounded-3xl border border-border bg-card/80 p-3 shadow-sm sm:p-6">
-                <ChatWindow intro={buildChatIntro(knowledge, t, format)} />
+            <Identity profile={profile} />
+          </ChatWindow>
+          <div className="max-w-[68rem] space-y-24 px-5 pt-14 pb-10 sm:px-8 lg:px-14 lg:pt-28">
+            {services.length || projects.length || skills.length ? (
+              <div className="relative pb-28 lg:pb-0">
+                <div className="space-y-24">
+                {services.length ? (
+                  <PageSection id="services" question={t("site.services.title")}>
+                    <PriceList services={services} />
+                  </PageSection>
+                ) : null}
+                {projects.length ? (
+                  <PageSection id="portfolio" question={t("site.portfolio.title")}>
+                    <ProjectList projects={projects} />
+                  </PageSection>
+                ) : null}
+                {skills.length ? (
+                  <PageSection id="skills" question={t("site.skills.title")}>
+                    <SkillList skills={skills} />
+                  </PageSection>
+                ) : null}
+                </div>
+                <AskBar />
               </div>
-              <p className="text-xs text-muted-foreground">
-                {t("site.chat.notice")}
-                {profile.updatedAt ? ` ${t("site.chat.updated", { date: format.date(profile.updatedAt) })}` : null}
-              </p>
-            </div>
-          </Section>
-
-          {services.length ? (
-            <Section
-              id="services"
-              eyebrow={t("site.nav.services")}
-              title={t("site.services.title")}
-              description={t("site.services.description")}
-            >
-              <ServiceGrid services={services} />
-            </Section>
-          ) : null}
-
-          {projects.length ? (
-            <Section
-              id="portfolio"
-              eyebrow={t("site.nav.portfolio")}
-              title={t("site.portfolio.title")}
-              description={t("site.portfolio.description")}
-            >
-              <PortfolioShowcase projects={projects} />
-            </Section>
-          ) : null}
-
-          <ContactSection profile={profile} />
-        </div>
-      </main>
-      <SiteFooter profile={profile} sections={sections} />
+            ) : null}
+            <ContactSection profile={profile} />
+            <SiteFooter profile={profile} />
+          </div>
+        </main>
+      </div>
     </I18nProvider>
   );
 }
 
-async function Hero({ profile, project }: { profile: KnowledgeProfile; project?: KnowledgeProject }) {
+/** A long word would break in the middle at the largest size. */
+const longestWord = (text: string) => Math.max(...text.split(/\s+/).map((word) => word.length));
+
+async function Identity({ profile }: { profile: KnowledgeProfile }) {
   const { t } = await getI18n();
-  const initialsClass = "flex h-full w-full items-center justify-center text-xl font-semibold";
+  const role = [profile.title, profile.location].filter(Boolean).join(", ");
+  const name = profile.name || "tany.ai";
   return (
-    <section className={clsx("grid gap-10 lg:items-center lg:gap-16", project && "lg:grid-cols-[1.2fr_1fr]")}>
-      <div className="space-y-6">
-        <div className="flex items-center gap-5">
-          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-3xl border border-border bg-muted">
-            {profile.avatarUrl ? (
-              <AvatarImage
-                src={profile.avatarUrl}
-                alt={t("site.hero.photo", { name: profile.name })}
-                name={profile.name}
-                fallbackClassName={initialsClass}
-                fill
-                className="object-cover"
-                sizes="80px"
-                priority
-              />
-            ) : (
-              <div aria-hidden="true" className={initialsClass}>
-                {initialsFromName(profile.name)}
-              </div>
-            )}
-          </div>
-          <div className="min-w-0 space-y-2">
-            <h1 className="font-display text-4xl leading-tight tracking-tight sm:text-5xl">{profile.name || "tany.ai"}</h1>
-            {profile.title ? <p className="text-lg font-medium text-link">{profile.title}</p> : null}
-          </div>
+    <div className="space-y-4 pt-6 lg:pt-12 short:space-y-2 short:pt-6">
+      {profile.avatarUrl ? (
+        <div className="relative h-20 w-20 overflow-hidden rounded-control">
+          <AvatarImage
+            src={profile.avatarUrl}
+            alt={t("site.hero.photo", { name: profile.name })}
+            name={profile.name}
+            fallbackClassName="q-3 flex h-full w-full items-center justify-center bg-ask-field"
+            fill
+            className="object-cover"
+            sizes="80px"
+            priority
+          />
         </div>
-        <p className="max-w-xl text-lg leading-relaxed text-foreground/80">{profile.bio || t("site.defaultBio")}</p>
-        {profile.location ? (
-          <p className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-            <MapPin className="h-4 w-4" aria-hidden="true" /> {profile.location}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-4">
-          <span data-pointer-effect="pull" className="inline-block">
-            <a
-              href="#chat"
-              className="btn-accent inline-flex min-h-12 items-center gap-2 rounded-xl px-6 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              <MessageCircle className="h-5 w-5" aria-hidden="true" /> {t("site.hero.startChat")}
-            </a>
-          </span>
-          <a
-            href="#contact"
-            className="inline-flex min-h-12 items-center px-2 text-base font-semibold text-link underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t("site.hero.sendMessage")}
-          </a>
-        </div>
-      </div>
-      {project ? (
-        <article className="space-y-4 rounded-3xl border border-border bg-card/80 p-6 shadow-sm sm:p-8">
-          <p className="text-sm font-semibold text-link">{t("site.hero.highlight")}</p>
-          <h2 className="font-display text-2xl leading-tight sm:text-3xl">{project.title}</h2>
-          {project.description ? <p className="leading-relaxed text-foreground/80">{project.description}</p> : null}
-          <Tags items={[project.category, project.durationLabel && t("site.duration", { duration: project.durationLabel }), ...project.techStack.slice(0, 3)]} />
-        </article>
       ) : null}
-    </section>
+      <h1 className={longestWord(name) > 12 ? "q-2" : "q-1 short:q-2"}>{name}</h1>
+      <div className="max-w-[27em] space-y-2 text-lead">
+        {role ? <p className="font-semibold">{role}</p> : null}
+        <p>{profile.bio || t("site.defaultBio")}</p>
+      </div>
+    </div>
   );
 }

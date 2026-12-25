@@ -5,37 +5,31 @@ import { i18nFor } from "@/tests/helpers/render";
 import { buildChatIntro } from "./chat-intro";
 import type { KnowledgeBase } from "./knowledge";
 
-const { t, format } = i18nFor();
-const service = (name: string, order: number) => ({ id: name, name, order });
+const { t } = i18nFor();
+const base: KnowledgeBase = {
+  profile: { name: "Tanya" },
+  skills: [],
+  services: [{ id: "a", name: "A", order: 0 }],
+  projects: [{ id: "1", title: "Biasa", techStack: [], isFeatured: false, order: 0 }],
+};
 
 describe("buildChatIntro", () => {
-  it("introduces the owner, services and featured project", () => {
-    const base: KnowledgeBase = {
-      profile: { name: "Tanya" },
-      skills: [],
-      services: ["A", "B", "C", "D"].map(service),
-      projects: [
-        { id: "1", title: "Biasa", techStack: [], isFeatured: false, order: 0 },
-        { id: "2", title: "Unggulan", techStack: [], isFeatured: true, order: 1 },
-      ],
-    };
-    const { greeting, suggestions } = buildChatIntro(base, t, format);
-    expect(greeting).toBe("Halo! Saya asisten AI Tanya. Tanyakan apa saja tentang A, B, dan C. Contoh proyek: Unggulan.");
-    expect(suggestions).toContain("Ceritakan tentang C");
-    expect(suggestions).not.toContain("Ceritakan tentang D");
+  it("names the owner and says who answers", () => {
+    const { greeting, suggestions } = buildChatIntro(base, t);
+    expect(greeting).toBe("Tanya langsung soal Tanya. Asisten AI menjawab dari data yang ditulisnya sendiri.");
+    expect(suggestions).toEqual(["Berapa harga layanannya?", "Berapa lama pengerjaannya?", "Apa saja contoh proyeknya?"]);
   });
 
   it("speaks English on the English page", () => {
-    const english = i18nFor("en");
-    const base: KnowledgeBase = { profile: { name: "Tanya" }, skills: [], services: ["A", "B"].map(service), projects: [] };
-    const { greeting, suggestions } = buildChatIntro(base, english.t, english.format);
-    expect(greeting).toBe("Hello! I am the AI assistant of Tanya. Ask me anything about A and B.");
+    const { greeting, suggestions } = buildChatIntro(base, i18nFor("en").t);
+    expect(greeting).toContain("Tanya");
+    expect(greeting).toContain("AI assistant");
     expect(suggestions).toContain("What do the services cost?");
   });
 
-  it("makes no claims about an empty knowledge base", () => {
-    const { greeting, suggestions } = buildChatIntro({ profile: { name: "" }, skills: [], services: [], projects: [] }, t, format);
-    expect(greeting).toBe("Halo! Saya asisten AI di situs ini. Ada yang bisa saya bantu?");
+  it("does not offer to talk about projects that do not exist", () => {
+    const { greeting, suggestions } = buildChatIntro({ profile: { name: "" }, skills: [], services: [], projects: [] }, t);
+    expect(greeting).not.toMatch(/undefined|\{/);
     expect(suggestions).toHaveLength(2);
   });
 });

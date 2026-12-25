@@ -3,6 +3,16 @@
 Dates are the commit dates in this repository. Versions up to 1.4 were not
 tagged.
 
+## Unreleased
+
+### Changed
+- New design for the public site, the chat, sign-in and the admin panel. The chat stands
+  beside the price list, and an answer marks the lines of the page that it names. See
+  `docs/DESIGN.md`; what it replaces is in `docs/UI_AUDIT.md`.
+- Services are compared on one price scale. Skills are shown on the public site.
+- Each service has a link that asks the assistant about it.
+- The dashboard starts with what visitors asked and wrote.
+
 ## v2.0.0 - 2026-12-25
 
 How to update, and what to check, is in

@@ -2,7 +2,7 @@ import { forwardRef } from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 type ButtonSize = "sm" | "md";
 
 type ButtonStyle = { variant?: ButtonVariant; size?: ButtonSize; className?: string };
@@ -10,18 +10,17 @@ type ButtonStyle = { variant?: ButtonVariant; size?: ButtonSize; className?: str
 /** Classes shared by every button-like element, so links and buttons look the same. */
 export function buttonClass({ variant = "primary", size = "md", className }: ButtonStyle = {}): string {
   return clsx(
-    "inline-flex items-center justify-center gap-2 rounded-md font-semibold transition-colors duration-200",
-    "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-    "disabled:cursor-not-allowed disabled:opacity-60",
+    "inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-small font-semibold",
+    "transition-[background-color,color,border-color,transform] active:translate-y-px motion-reduce:active:translate-y-0",
+    "disabled:pointer-events-none disabled:opacity-45 aria-disabled:cursor-default aria-disabled:opacity-45",
     {
-      // Darker, not transparent: over a white page that would be too light for the text.
-      primary: "bg-primary text-primary-foreground hover:bg-[color-mix(in_srgb,var(--color-primary),black_12%)]",
-      secondary: "border border-border bg-secondary text-secondary-foreground hover:bg-secondary/80",
-      ghost: "border border-transparent bg-transparent text-foreground hover:bg-muted",
-      danger: "bg-red-700 text-white hover:bg-red-800",
+      primary: "border border-ink bg-ink text-sheet hover:bg-[color-mix(in_srgb,var(--ink),var(--sheet)_18%)]",
+      secondary: "border border-control bg-sheet text-ink hover:border-ink hover:bg-shade",
+      quiet: "border border-transparent text-ink hover:bg-shade",
+      danger: "border border-transparent text-danger hover:bg-danger hover:text-sheet",
     }[variant],
     // 44px touch targets on small screens, compact from md up.
-    { sm: "min-h-11 min-w-11 px-3 py-1.5 text-xs md:min-h-8 md:min-w-8", md: "min-h-11 px-4 py-2 text-sm md:min-h-9" }[size],
+    { sm: "min-h-11 min-w-11 px-2.5 md:min-h-8 md:min-w-8", md: "min-h-11 px-4 md:min-h-10" }[size],
     className,
   );
 }

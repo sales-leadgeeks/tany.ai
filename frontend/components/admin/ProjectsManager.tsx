@@ -16,9 +16,8 @@ import { ImageUploader } from "./ImageUploader";
 import { OrderedTable } from "./OrderedTable";
 import { SaveBar } from "./SaveBar";
 import { StringListInput } from "./StringListInput";
-import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
+import { Section } from "./ui/section";
 import { EmptyState } from "./ui/empty-state";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
@@ -53,7 +52,14 @@ export function ProjectsManager({
   const list = useOrderedList(initialProjects, reorderProject);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FeaturedFilter>("all");
+  /** Where the focus goes when the list comes back. */
+  const [returnTo, setReturnTo] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ project?: Project } | null>(null);
+  // From here on the focus belongs to the search, also when the edited line comes back.
+  const filterBy = <V,>(apply: (value: V) => void) => (value: V) => {
+    setReturnTo(null);
+    apply(value);
+  };
   const visible = list.items.filter(
     (project) =>
       (filter === "all" || project.is_featured === (filter === "featured")) &&
@@ -75,12 +81,13 @@ export function ProjectsManager({
           busy={list.busy}
           onClose={() => {
             list.setStatus(null);
+            setReturnTo(project?.id ?? "new");
             setEditor(null);
           }}
           onSubmit={(values, onFieldErrors) => {
             const done = (saved: Project) => {
-              if (project) list.replace(saved);
-              else list.append(saved);
+              list.put(saved);
+              setReturnTo(saved.id);
               setEditor(null);
             };
             list.run(() => (project ? updateProject({ id: project.id, values }) : createProject(values)), done, onFieldErrors);
@@ -94,47 +101,46 @@ export function ProjectsManager({
     <div className="space-y-6">
       <StatusMessage status={list.status} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <SearchInput label={t("content.projects.search")} value={query} onChange={setQuery} />
+        <SearchInput label={t("content.projects.search")} value={query} onChange={filterBy(setQuery)} />
         <Select
           aria-label={t("content.projects.filter")}
           value={filter}
-          onChange={(event) => setFilter(event.target.value as FeaturedFilter)}
+          onChange={(event) => filterBy(setFilter)(event.target.value as FeaturedFilter)}
           className="sm:max-w-44"
         >
           <option value="all">{t("content.projects.all")}</option>
           <option value="featured">{t("content.projects.featured")}</option>
           <option value="regular">{t("content.projects.notFeatured")}</option>
         </Select>
-        <Button className="sm:ml-auto" onClick={() => setEditor({})}>
+        <Button className="sm:ml-auto" autoFocus={returnTo === "new"} onClick={() => setEditor({})}>
           {t("content.projects.add")}
         </Button>
       </div>
 
       {visible.length === 0 ? (
-        <EmptyState title={list.items.length > 0 ? t("content.projects.noMatch") : t("content.projects.empty")} />
+        <EmptyState title={list.items.length > 0 ? t("content.projects.noMatch") : t("content.projects.empty")}>
+          {list.items.length > 0 ? null : t("content.projects.emptyHint")}
+        </EmptyState>
       ) : (
         <OrderedTable
           id="projects"
+          kind="project"
           items={visible}
           allItems={list.items}
           itemName={(project) => project.title}
           primaryHeader={t("content.projects.header")}
-          primary={(project) => (
-            <div className="space-y-1">
-              <p className="break-words font-semibold text-foreground">{project.title}</p>
-              {project.description ? (
-                <p className="line-clamp-2 text-xs text-muted-foreground">{project.description}</p>
-              ) : null}
-              {project.tech_stack?.length ? (
-                <p className="text-xs text-muted-foreground">{project.tech_stack.join(" · ")}</p>
-              ) : null}
+          savedId={list.savedId}
+          returnToId={returnTo}
+          detail={(project) => (
+            <div className="max-w-[34rem] text-small text-ink-2">
+              {project.description ? <p className="line-clamp-2">{project.description}</p> : null}
+              {project.tech_stack?.length ? <p>{project.tech_stack.join(", ")}</p> : null}
             </div>
           )}
           columns={[
             {
               header: t("content.projects.category"),
-              cell: (project) =>
-                project.category ? <Badge>{project.category}</Badge> : <span className="text-muted-foreground">–</span>,
+              cell: (project) => project.category || "–",
             },
             {
               header: t("content.projects.featured"),
@@ -142,13 +148,13 @@ export function ProjectsManager({
                 <span className="inline-flex items-center gap-2">
                   <Switch
                     checked={project.is_featured}
-                    onChange={() =>
-                      list.run(() => featureProject({ id: project.id, is_featured: !project.is_featured }), list.replace)
-                    }
-                    disabled={list.busy}
+                    onChange={() => {
+                      const is_featured = !project.is_featured;
+                      list.change({ ...project, is_featured }, () => featureProject({ id: project.id, is_featured }));
+                    }}
                     aria-label={t("content.projects.feature", { name: project.title })}
                   />
-                  <span className="text-xs text-muted-foreground">{project.is_featured ? t("content.projects.featured") : t("content.projects.regular")}</span>
+                  <span className="text-ink-2">{project.is_featured ? t("content.projects.featured") : t("content.projects.regular")}</span>
                 </span>
               ),
             },
@@ -204,48 +210,15 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
         onSubmit(values, (fieldErrors) => applyFieldErrors(setError, Object.keys(defaultValues), fieldErrors)),
       )}
     >
-      <Card title={project ? t("content.projects.edit") : t("content.projects.new")}>
-        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-          <div className="space-y-4">
+      <div className="space-y-12">
+        <Section layout="side" title={project ? t("content.projects.edit") : t("content.projects.new")}>
+          <div className="max-w-[40rem] space-y-5">
             <Field label={t("content.projects.title")} required error={errors.title?.message}>
-              <Input placeholder={t("content.projects.titleExample")} {...register("title")} />
+              <Input autoFocus placeholder={t("content.projects.titleExample")} {...register("title")} />
             </Field>
             <Field label={t("content.projects.description")} error={errors.description?.message}>
               <Textarea placeholder={t("content.projects.descriptionExample")} {...register("description")} />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t("content.projects.category")} error={errors.category?.message}>
-                <Input placeholder={t("content.projects.categoryExample")} {...register("category")} />
-              </Field>
-              <Field label={t("content.projects.duration")} error={errors.duration_label?.message}>
-                <Input placeholder={t("content.projects.durationExample")} {...register("duration_label")} />
-              </Field>
-              <Field label={t("content.projects.price")} error={errors.price_label?.message}>
-                <Input placeholder={t("content.projects.priceExample")} {...register("price_label")} />
-              </Field>
-              <Field label={t("content.projects.budget")} error={errors.budget_label?.message}>
-                <Input placeholder={t("content.projects.budgetExample")} {...register("budget_label")} />
-              </Field>
-            </div>
-            <Controller
-              name="tech_stack"
-              control={control}
-              render={({ field }) => (
-                <StringListInput
-                  label={t("content.projects.technology")}
-                  itemLabel={t("content.projects.technology")}
-                  addLabel={t("content.projects.addTechnology")}
-                  placeholder={t("content.projects.technologyExample")}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={field.onBlur}
-                  errors={Array.isArray(errors.tech_stack) ? errors.tech_stack : undefined}
-                  disabled={busy}
-                />
-              )}
-            />
-          </div>
-          <div className="space-y-4">
             <Field label={t("content.projects.url")} error={errors.project_url?.message}>
               <Input type="url" placeholder="https://" {...register("project_url")} />
             </Field>
@@ -278,9 +251,44 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
               />
             </Field>
           </div>
-        </div>
-      </Card>
-      <SaveBar dirty={isDirty} saving={busy} submitLabel={t("content.projects.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
+        </Section>
+        <Section layout="side" title={t("content.projects.facts")} description={t("content.projects.factsHint")}>
+          <div className="max-w-[40rem] space-y-5">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label={t("content.projects.category")} error={errors.category?.message}>
+                <Input placeholder={t("content.projects.categoryExample")} {...register("category")} />
+              </Field>
+              <Field label={t("content.projects.duration")} error={errors.duration_label?.message}>
+                <Input placeholder={t("content.projects.durationExample")} {...register("duration_label")} />
+              </Field>
+              <Field label={t("content.projects.price")} error={errors.price_label?.message}>
+                <Input placeholder={t("content.projects.priceExample")} {...register("price_label")} />
+              </Field>
+              <Field label={t("content.projects.budget")} error={errors.budget_label?.message}>
+                <Input placeholder={t("content.projects.budgetExample")} {...register("budget_label")} />
+              </Field>
+            </div>
+            <Controller
+              name="tech_stack"
+              control={control}
+              render={({ field }) => (
+                <StringListInput
+                  label={t("content.projects.technology")}
+                  itemLabel={t("content.projects.technology")}
+                  addLabel={t("content.projects.addTechnology")}
+                  placeholder={t("content.projects.technologyExample")}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  errors={Array.isArray(errors.tech_stack) ? errors.tech_stack : undefined}
+                  disabled={busy}
+                />
+              )}
+            />
+          </div>
+        </Section>
+      </div>
+      <SaveBar isNew={!project} dirty={isDirty} saving={busy} submitLabel={t("content.projects.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
     </Form>
   );
 }

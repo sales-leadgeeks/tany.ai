@@ -147,7 +147,7 @@ test("another AI model can be tested, saved and taken back", async ({ adminPage:
   await model.fill("gpt-6.2-sol");
   await page.getByRole("button", { name: "Kirim uji coba" }).click();
   await expect(page.getByRole("region", { name: "Jawaban uji coba" })).toContainText("Halo! Jawaban contoh");
-  await expect(page.getByText("OpenAI · gpt-6.2-sol")).toContainText("1,2 detik · 75 token");
+  await expect(page.getByText("OpenAI gpt-6.2-sol")).toContainText("1,2 detik, 75 token");
 
   await page.getByLabel("Batas token jawaban").fill("10");
   await page.getByRole("button", { name: "Simpan perubahan" }).click();

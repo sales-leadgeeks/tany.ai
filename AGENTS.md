@@ -16,7 +16,7 @@ Welcome, AI Coding Assistant! This document provides crucial context and guideli
 
 - **Backend:** Go 1.27, Gin framework, sqlx
 - **Database:** PostgreSQL with `pgvector`
-- **Frontend:** Next.js 16, React 19, Tailwind CSS v4 (animations are plain CSS)
+- **Frontend:** Next.js 16, React 19, Tailwind CSS v4 (no motion library: CSS, View Transitions and `lib/motion.ts`)
 - **Language:** TypeScript (for frontend)
 
 ## 3. Development Commands
@@ -67,6 +67,7 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
 - **Forms:** Use `components/ui/Form.tsx` for forms with a submit handler; a plain `<form>` needs `method="post"` or a Server Action, or the values can end up in the address.
 - **Texts:** No text in components. Add it to `messages/id/*.json` and `messages/en/*.json`; use `getI18n()` on the server and `useI18n()` in client components. Client components only get the groups their layout or page passes to `I18nProvider`.
 - **Validation:** Forms and payloads are validated using Zod schemas in `lib/validators.ts`. Each is a function of the translator: `skillSchema(t)`.
+- **Design:** [DESIGN.md](docs/DESIGN.md) says why things look and move as they do. Tailwind's own colours, sizes, radii and shadows are removed, so a class such as `text-sm` or `bg-white` does nothing: use the tokens in `globals.css`. An animation needs one of the five jobs listed there.
 - **CSS:** Element defaults go in `@layer base` in `globals.css`; an unlayered rule overrides every Tailwind utility.
 - **Notifications:** Results of an action appear in a `StatusMessage` next to the form; `ToastProvider` is for results without a place on the page.
 - **Interactivity:** Drag-and-drop functionality implemented with `@dnd-kit`.
@@ -86,6 +87,7 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
 - `backend/internal/config/env.go` — all configuration
 - `backend/internal/retention/retention.go` — what is deleted and when
 - `frontend/proxy.ts` — auth enforcement, session refresh and Content Security Policy
+- `frontend/app/globals.css` — every colour, size, duration and curve
 - `frontend/app/page.tsx` — public landing page
 - `frontend/app/admin/layout.tsx` — admin shell
 

@@ -13,7 +13,7 @@ import type { ExternalItem, ExternalSource, PaginatedResponse } from "@/lib/type
 import { ListToolbar } from "./ListToolbar";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
+import { Section } from "./ui/section";
 import { EmptyState } from "./ui/empty-state";
 import { Pagination } from "./ui/pagination";
 import { Select } from "./ui/select";
@@ -90,9 +90,8 @@ export function ExternalIntegrationView({
   const [items, setItems] = useState(initialItems.items);
   const [prevInitialItems, setPrevInitialItems] = useState(initialItems);
   const [status, setStatus] = useState<Status>(null);
-  const [pendingId, setPendingId] = useState<string | null>(null);
   const [syncingSourceId, setSyncingSourceId] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   // Resync local items when the server re-renders with fresh data.
   if (prevInitialItems !== initialItems) {
@@ -150,47 +149,45 @@ export function ExternalIntegrationView({
     }
   };
 
+  /** The switch moves at once and goes back if the change cannot be saved. */
   const handleToggleVisibility = (item: ExternalItem, visible: boolean) => {
-    setPendingId(item.id);
+    const show = (value: boolean) =>
+      setItems((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, visible: value } : entry)));
+    show(visible);
     startTransition(async () => {
       const result = await toggleItem({ id: item.id, visible });
-      if (result.success) {
-        setItems((prev) =>
-          prev.map((entry) => (entry.id === item.id ? { ...entry, visible: result.data.visible } : entry)),
-        );
-      } else {
-        setStatus({ type: "error", message: result.error });
-      }
-      setPendingId(null);
+      if (result.success) return;
+      show(!visible);
+      setStatus({ type: "error", message: result.error });
     });
   };
 
   const syncButton = (source: ExternalSource) => (
-    <Button size="sm" onClick={() => handleSync(source)} disabled={syncBusy || !source.enabled}>
+    <Button variant="secondary" size="sm" className="self-start sm:self-center" onClick={() => handleSync(source)} disabled={syncBusy || !source.enabled}>
       {syncingSourceId === source.id ? t("insights.integrations.syncing") : t("insights.integrations.sync")}
     </Button>
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-12">
       <StatusMessage status={status} />
 
-      <Card title={t("insights.integrations.sources")} description={t("insights.integrations.sourcesDescription")}>
+      <Section title={t("insights.integrations.sources")} description={t("insights.integrations.sourcesDescription")}>
         {sources.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("insights.integrations.noSources")}</p>
+          <p className="text-ink-2">{t("insights.integrations.noSources")}</p>
         ) : (
-          <ul className="divide-y divide-border">
+          <ul>
             {sources.map((source) => (
               <li
                 key={source.id}
-                className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 border-b border-rule py-4 first:pt-0 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="min-w-0 text-sm">
-                  <p className="font-medium text-foreground">
-                    {source.name} {source.enabled ? null : <Badge tone="warning">{t("insights.integrations.disabled")}</Badge>}
+                <div className="min-w-0">
+                  <p className="font-semibold">
+                    {source.name} {source.enabled ? null : <Badge attention>{t("insights.integrations.disabled")}</Badge>}
                   </p>
-                  <p className="break-all text-muted-foreground">{source.baseUrl}</p>
-                  <p className="text-muted-foreground">
+                  <p className="text-small break-all">{source.baseUrl}</p>
+                  <p className="text-small text-ink-2">
                     {t("insights.integrations.lastSync", { date: format.dateTime(source.lastSyncedAt, t("insights.integrations.never")) })}
                   </p>
                 </div>
@@ -199,9 +196,9 @@ export function ExternalIntegrationView({
             ))}
           </ul>
         )}
-      </Card>
+      </Section>
 
-      <Card
+      <Section
         title={t("insights.integrations.content")}
         description={t("insights.integrations.contentDescription")}
       >
@@ -246,33 +243,33 @@ export function ExternalIntegrationView({
               )}
             </EmptyState>
           ) : (
-            <ul className="divide-y divide-border">
+            <ul>
               {items.map((item) => (
-                <li key={item.id} className="flex items-start justify-between gap-4 py-3">
-                  <div className="min-w-0 space-y-1 text-sm">
-                    <p className="break-words font-medium text-foreground">{item.title}</p>
-                    {item.summary ? <p className="line-clamp-2 text-muted-foreground">{item.summary}</p> : null}
-                    <p className="text-xs text-muted-foreground">
-                      {KIND_LABELS[item.kind] ? t(KIND_LABELS[item.kind]) : item.kind} · {item.sourceName}
-                      {item.publishedAt ? ` · ${format.date(item.publishedAt)}` : ""}
+                <li key={item.id} className="flex items-start justify-between gap-6 border-t border-rule py-4">
+                  <div className="min-w-0 max-w-[44rem] space-y-0.5">
+                    <p className="font-semibold break-words">{item.title}</p>
+                    {item.summary ? <p className="line-clamp-2 text-small">{item.summary}</p> : null}
+                    <p className="text-small text-ink-2">
+                      {[KIND_LABELS[item.kind] ? t(KIND_LABELS[item.kind]) : item.kind, item.sourceName, item.publishedAt && format.date(item.publishedAt)]
+                        .filter(Boolean)
+                        .join(", ")}
                     </p>
                     <a
                       href={item.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-block break-all text-xs font-medium text-link underline underline-offset-2"
+                      className="inline-block text-small break-all underline decoration-control underline-offset-4 hover:decoration-ink"
                     >
                       {item.url}
                     </a>
                   </div>
-                  <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                    <span className="hidden sm:inline">{item.visible ? t("insights.integrations.visible") : t("insights.integrations.hidden")}</span>
+                  <span className="flex shrink-0 flex-col items-center gap-1 text-small text-ink-2 sm:flex-row sm:gap-2">
                     <Switch
                       checked={item.visible}
                       onChange={(event) => handleToggleVisibility(item, event.target.checked)}
-                      disabled={isPending && pendingId === item.id}
                       aria-label={t("insights.integrations.toggle", { title: item.title })}
                     />
+                    <span>{item.visible ? t("insights.integrations.visible") : t("insights.integrations.hidden")}</span>
                   </span>
                 </li>
               ))}
@@ -285,7 +282,7 @@ export function ExternalIntegrationView({
             onPageChange={(page) => params.update({ page })}
           />
         </div>
-      </Card>
+      </Section>
     </div>
   );
 }

@@ -1,16 +1,12 @@
 import type { ReactNode } from "react";
-import { clsx } from "clsx";
+import { CircleAlert } from "lucide-react";
 
-import { STATUS_TONES, type StatusTone } from "./status-message";
-
-export function Badge({ tone = "info", children }: { tone?: StatusTone; children: ReactNode }) {
+/** The state of a line in a word. Only what needs attention stands out. */
+export function Badge({ attention = false, children }: { attention?: boolean; children: ReactNode }) {
+  if (!attention) return <span className="text-small text-ink-2">{children}</span>;
   return (
-    <span
-      className={clsx(
-        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium",
-        STATUS_TONES[tone],
-      )}
-    >
+    <span className="inline-flex items-center gap-1.5 text-small font-semibold">
+      <CircleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
       {children}
     </span>
   );

@@ -14,7 +14,6 @@ export default async function NotFound() {
   const { t, locale } = await getI18n();
   return (
     <StandalonePage
-      code="404"
       title={t("common.notFound.title")}
       description={t("common.notFound.description")}
       actions={<ButtonLink href={homePath(locale)}>{t("common.home")}</ButtonLink>}

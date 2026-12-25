@@ -14,9 +14,8 @@ import { serviceSchema, type ServiceFormInput, type ServiceFormValues } from "@/
 import { Form } from "@/components/ui/Form";
 import { OrderedTable } from "./OrderedTable";
 import { SaveBar } from "./SaveBar";
-import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
+import { Section } from "./ui/section";
 import { EmptyState } from "./ui/empty-state";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
@@ -51,7 +50,14 @@ export function ServicesManager({
   const list = useOrderedList(initialServices, reorderService);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<VisibilityFilter>("all");
+  /** Where the focus goes when the list comes back. */
+  const [returnTo, setReturnTo] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ service?: Service } | null>(null);
+  // From here on the focus belongs to the search, also when the edited line comes back.
+  const filterBy = <V,>(apply: (value: V) => void) => (value: V) => {
+    setReturnTo(null);
+    apply(value);
+  };
   const visible = list.items.filter(
     (service) =>
       (filter === "all" || service.is_active === (filter === "active")) &&
@@ -73,12 +79,13 @@ export function ServicesManager({
           busy={list.busy}
           onClose={() => {
             list.setStatus(null);
+            setReturnTo(service?.id ?? "new");
             setEditor(null);
           }}
           onSubmit={(values, onFieldErrors) => {
             const done = (saved: Service) => {
-              if (service) list.replace(saved);
-              else list.append(saved);
+              list.put(saved);
+              setReturnTo(saved.id);
               setEditor(null);
             };
             list.run(() => (service ? updateService({ id: service.id, values }) : createService(values)), done, onFieldErrors);
@@ -92,46 +99,44 @@ export function ServicesManager({
     <div className="space-y-6">
       <StatusMessage status={list.status} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <SearchInput label={t("content.services.search")} value={query} onChange={setQuery} />
+        <SearchInput label={t("content.services.search")} value={query} onChange={filterBy(setQuery)} />
         <Select
           aria-label={t("content.services.filter")}
           value={filter}
-          onChange={(event) => setFilter(event.target.value as VisibilityFilter)}
+          onChange={(event) => filterBy(setFilter)(event.target.value as VisibilityFilter)}
           className="sm:max-w-44"
         >
           <option value="all">{t("content.services.allStatuses")}</option>
           <option value="active">{t("content.services.active")}</option>
           <option value="inactive">{t("content.services.inactive")}</option>
         </Select>
-        <Button className="sm:ml-auto" onClick={() => setEditor({})}>
+        <Button className="sm:ml-auto" autoFocus={returnTo === "new"} onClick={() => setEditor({})}>
           {t("content.services.add")}
         </Button>
       </div>
 
       {visible.length === 0 ? (
-        <EmptyState title={list.items.length > 0 ? t("content.services.noMatch") : t("content.services.empty")} />
+        <EmptyState title={list.items.length > 0 ? t("content.services.noMatch") : t("content.services.empty")}>
+          {list.items.length > 0 ? null : t("content.services.emptyHint")}
+        </EmptyState>
       ) : (
         <OrderedTable
           id="services"
+          kind="service"
           items={visible}
           allItems={list.items}
           itemName={(service) => service.name}
           primaryHeader={t("content.services.header")}
-          primary={(service) => (
-            <div className="space-y-1">
-              <p className="break-words font-semibold text-foreground">{service.name}</p>
-              {service.description ? <p className="text-xs text-muted-foreground">{service.description}</p> : null}
-              {service.duration_label ? <Badge>{service.duration_label}</Badge> : null}
-            </div>
-          )}
+          savedId={list.savedId}
+          returnToId={returnTo}
+          detail={(service) =>
+            service.description ? <p className="line-clamp-2 max-w-[34rem] text-small text-ink-2">{service.description}</p> : null
+          }
           columns={[
+            { header: t("content.services.duration"), cell: (service) => service.duration_label || "–" },
             {
               header: t("content.services.price"),
-              cell: (service) => (
-                <span className="text-muted-foreground">
-                  {format.priceRange({ min: service.price_min, max: service.price_max, currency: service.currency })}
-                </span>
-              ),
+              cell: (service) => format.priceRange({ min: service.price_min, max: service.price_max, currency: service.currency }),
             },
             {
               header: t("content.services.status"),
@@ -139,13 +144,13 @@ export function ServicesManager({
                 <span className="inline-flex items-center gap-2">
                   <Switch
                     checked={service.is_active}
-                    onChange={() =>
-                      list.run(() => toggleService({ id: service.id, is_active: !service.is_active }), list.replace)
-                    }
-                    disabled={list.busy}
+                    onChange={() => {
+                      const is_active = !service.is_active;
+                      list.change({ ...service, is_active }, () => toggleService({ id: service.id, is_active }));
+                    }}
                     aria-label={t("content.services.show", { name: service.name })}
                   />
-                  <span className="text-xs text-muted-foreground">{service.is_active ? t("content.services.active") : t("content.services.inactive")}</span>
+                  <span className="text-ink-2">{service.is_active ? t("content.services.active") : t("content.services.inactive")}</span>
                 </span>
               ),
             },
@@ -198,12 +203,12 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
         onSubmit(values, (fieldErrors) => applyFieldErrors(setError, Object.keys(defaultValues), fieldErrors)),
       )}
     >
-      <Card title={service ? t("content.services.edit") : t("content.services.new")}>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <Section layout="side" title={service ? t("content.services.edit") : t("content.services.new")}>
+        <div className="grid max-w-[40rem] gap-5 sm:grid-cols-2">
           <Field label={t("content.services.name")} required error={errors.name?.message}>
-            <Input placeholder={t("content.services.nameExample")} {...register("name")} />
+            <Input autoFocus placeholder={t("content.services.nameExample")} {...register("name")} />
           </Field>
-          <Field label={t("content.services.duration")} error={errors.duration_label?.message}>
+          <Field label={t("content.services.duration")} hint={t("content.services.durationHint")} error={errors.duration_label?.message}>
             <Input placeholder={t("content.services.durationExample")} {...register("duration_label")} />
           </Field>
           <Field
@@ -252,8 +257,8 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
             />
           </Field>
         </div>
-      </Card>
-      <SaveBar dirty={isDirty} saving={busy} submitLabel={t("content.services.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
+      </Section>
+      <SaveBar isNew={!service} dirty={isDirty} saving={busy} submitLabel={t("content.services.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
     </Form>
   );
 }

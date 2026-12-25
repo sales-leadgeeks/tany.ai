@@ -11,7 +11,7 @@ import { useI18n } from "@/lib/i18n/client";
 
 import { Form } from "@/components/ui/Form";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
+import { Section } from "./ui/section";
 import { Field } from "./ui/field";
 import { PasswordInput } from "./ui/password-input";
 import { StatusMessage, type Status } from "./ui/status-message";
@@ -62,9 +62,9 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card title={t("admin.settings.password.title")} description={t("admin.settings.password.description")}>
-        <Form onSubmit={handleSubmit(save)} className="space-y-4">
+    <>
+      <Section layout="side" title={t("admin.settings.password.title")} description={t("admin.settings.password.description")}>
+        <Form onSubmit={handleSubmit(save)} className="max-w-[26rem] space-y-5">
           {/* Tells password managers which account this belongs to. */}
           <input type="email" value={email} autoComplete="username" readOnly hidden />
           <Field label={t("admin.settings.password.current")} required error={errors.currentPassword?.message}>
@@ -86,8 +86,9 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
           </Button>
           <StatusMessage status={status} />
         </Form>
-      </Card>
-      <Card
+      </Section>
+      <Section
+        layout="side"
         title={t("admin.settings.sessions.title")}
         description={t("admin.settings.sessions.description")}
       >
@@ -97,7 +98,7 @@ export function SettingsSecurity({ email, changePassword, logoutAll }: SettingsS
           </Button>
           <StatusMessage status={sessionStatus} />
         </div>
-      </Card>
-    </div>
+      </Section>
+    </>
   );
 }

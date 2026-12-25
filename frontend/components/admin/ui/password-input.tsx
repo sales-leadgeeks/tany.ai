@@ -21,7 +21,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputProps, "type
         onClick={() => setVisible((shown) => !shown)}
         aria-label={t(visible ? "common.password.hide" : "common.password.show")}
         aria-controls={id}
-        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-control text-ink-2 -outline-offset-2 hover:text-ink"
       >
         <Icon aria-hidden="true" className="h-4 w-4" />
       </button>

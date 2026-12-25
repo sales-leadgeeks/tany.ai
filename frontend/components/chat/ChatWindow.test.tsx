@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@/tests/helpers/render";
+import { act, render, screen, waitFor, within } from "@/tests/helpers/render";
 import userEvent from "@testing-library/user-event";
 
+import { ask as askChat } from "@/lib/ask-event";
 import * as chat from "@/lib/chat";
+import type { Line } from "@/lib/marks";
 import { getVisitorToken } from "@/lib/visitor";
 
 import { ChatWindow } from "./ChatWindow";
@@ -80,7 +82,7 @@ describe("ChatWindow", () => {
     const user = userEvent.setup();
     render(<ChatWindow intro={intro} />);
     await user.type(screen.getByRole("textbox"), "Halo{Enter}");
-    expect((await screen.findByRole("alert")).textContent).toContain("terjadi kendala");
+    expect((await screen.findByRole("alert")).textContent).toContain("Jawaban gagal dibuat");
 
     answerWith("Hai juga");
     await user.click(screen.getByRole("button", { name: "Coba lagi" }));
@@ -134,12 +136,101 @@ describe("ChatWindow", () => {
     const user = userEvent.setup();
     render(<ChatWindow intro={intro} />);
 
-    const history = within(await screen.findByRole("complementary", { name: "Riwayat percakapan" }));
+    await user.click(screen.getByRole("button", { name: "Riwayat" }));
+    const history = within(screen.getByRole("dialog", { name: "Riwayat percakapan" }));
     const button = await history.findByRole("button", { name: "Hapus percakapan Harga" });
     await user.click(button);
     expect(chat.deleteSession).not.toHaveBeenCalled();
     await user.click(button);
     expect(chat.deleteSession).toHaveBeenCalledWith("c1");
     await waitFor(() => expect(history.queryByText("Harga")).toBeNull());
+  });
+
+  it("marks the lines of the page that an answer names, until the next question", async () => {
+    const lines: Line[] = [
+      { kind: "service", id: "s1", name: "Landing Page" },
+      { kind: "project", id: "p1", name: "Toko Batik" },
+    ];
+    const user = userEvent.setup();
+    render(
+      <>
+        <ChatWindow intro={intro} lines={lines} />
+        <ul>
+          <li id="service-s1">Landing Page</li>
+          <li id="project-p1">Toko Batik</li>
+        </ul>
+      </>,
+    );
+    const line = (id: string) => document.getElementById(id)!;
+
+    answerWith("Coba **landing page**, mulai IDR 2.500.000.");
+    await user.type(screen.getByRole("textbox"), "Harga?{Enter}");
+    expect(await conversation().findByRole("link", { name: "landing page" })).toHaveAttribute("href", "#service-s1");
+    expect(line("service-s1")).toHaveAttribute("data-marked");
+    expect(line("project-p1")).not.toHaveAttribute("data-marked");
+    expect(conversation().getByRole("link", { name: "Lihat 1 baris yang ditandai" })).toHaveAttribute("href", "#service-s1");
+
+    answerWith("Contohnya Toko Batik.");
+    await user.type(screen.getByRole("textbox"), "Contoh?{Enter}");
+    await waitFor(() => expect(line("project-p1")).toHaveAttribute("data-marked"));
+    expect(line("service-s1")).not.toHaveAttribute("data-marked");
+  });
+
+  it("answers a question that a line of the page asks", async () => {
+    answerWith("Sekitar 2 minggu.");
+    // jsdom does not scroll.
+    window.scrollBy = vi.fn();
+    render(<ChatWindow intro={intro} />);
+    act(() => askChat({ question: "Berapa lama Landing Page?" }));
+    expect(await conversation().findByText("Berapa lama Landing Page?")).toBeTruthy();
+    expect(await conversation().findByText("Sekitar 2 minggu.")).toBeTruthy();
+  });
+
+  it("ends an answer that a new question interrupts", async () => {
+    ask.mockImplementationOnce(() => new Promise(() => {}));
+    render(<ChatWindow intro={intro} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: intro.suggestions[0] }));
+    expect(conversation().getByText("Asisten sedang mengetik…")).toBeTruthy();
+
+    answerWith("Sekitar 2 minggu.");
+    act(() => askChat({ question: "Berapa lama?" }));
+    expect(await conversation().findByText("Sekitar 2 minggu.")).toBeTruthy();
+    expect(conversation().queryByText("Asisten sedang mengetik…")).toBeNull();
+    expect(conversation().getByText(/terhenti/)).toBeTruthy();
+  });
+
+  it("does not present half an answer as a whole one", async () => {
+    ask.mockImplementationOnce((_request, { onDelta }) => {
+      onDelta("Website mulai IDR");
+      return new Promise(() => {});
+    });
+    const user = userEvent.setup();
+    render(<ChatWindow intro={intro} />);
+    await user.type(screen.getByRole("textbox"), "Harga?{Enter}");
+    expect(await conversation().findByText("Website mulai IDR")).toBeTruthy();
+
+    answerWith("Sekitar 2 minggu.");
+    act(() => askChat({ question: "Berapa lama?" }));
+    expect(await conversation().findByText("Sekitar 2 minggu.")).toBeTruthy();
+    expect(conversation().getByText(/terhenti/)).toBeTruthy();
+    expect(conversation().getAllByRole("button", { name: /salin/i })).toHaveLength(1);
+  });
+
+  it("marks the lines of an older answer when one of its names is followed", async () => {
+    const user = userEvent.setup();
+    const lines: Line[] = [
+      { kind: "service", id: "s1", name: "Landing Page" },
+      { kind: "project", id: "p1", name: "Toko Batik" },
+    ];
+    render(<><ChatWindow intro={intro} lines={lines} /><p id="service-s1" /><p id="project-p1" /></>);
+    for (const [question, answer] of [["Harga?", "Landing Page mulai 2 juta."], ["Contoh?", "Toko Batik."]]) {
+      answerWith(answer);
+      await user.type(screen.getByRole("textbox"), `${question}{Enter}`);
+      await conversation().findByText(question);
+    }
+    expect(document.getElementById("service-s1")).not.toHaveAttribute("data-marked");
+    await user.click(conversation().getByRole("link", { name: "Landing Page" }));
+    expect(document.getElementById("service-s1")).toHaveAttribute("data-marked");
+    expect(document.getElementById("project-p1")).not.toHaveAttribute("data-marked");
   });
 });

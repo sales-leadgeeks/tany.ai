@@ -15,7 +15,7 @@ type AvatarImageProps = Omit<ImageProps, "alt" | "onError"> & {
 
 export function AvatarImage({
   name,
-  fallbackClassName = "flex h-full w-full items-center justify-center text-xl font-semibold text-white/80",
+  fallbackClassName = "q-4 flex h-full w-full items-center justify-center",
   src,
   alt,
   ...rest

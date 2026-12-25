@@ -15,21 +15,21 @@ simulated phone with a slow connection; the median of three runs counts.
 |---|---|---|---|---|---|---|---|
 | Limit | 90 | 95 | 95 | 95 | | | |
 | `/` | 98 | 100 | 100 | 100 | 0.9 s | 150 ms | 0 |
-| `/en` | 99 | 100 | 100 | 100 | 0.9 s | 160 ms | 0 |
+| `/en` | 98 | 100 | 100 | 100 | 0.9 s | 170 ms | 0 |
 | `/login` | | 100 | 100 | | | | |
 | 12 admin pages | | 100 each | | | | | |
 
 ### Downloads
 
-Compressed sizes of a first visit. CSS is 12 kB and the two fonts 75 kB everywhere.
+Compressed sizes of a first visit. CSS is 10 kB and the font 71 kB everywhere.
 
 | Page | JavaScript | What it adds |
 |---|---|---|
-| `/` | 170 kB | React and Next.js are 120 kB of it. A test fails above 185 kB |
-| `/login`, `/admin`, lists | 154–167 kB | |
-| Pages with forms | 207–209 kB | `react-hook-form` and `zod` |
-| Skills, services, projects | 223–229 kB | `dnd-kit` for sorting, only on these pages |
-| Analytics | 261 kB | `recharts`, 92 kB, loaded after the numbers are on the screen |
+| `/` | 172 kB | React and Next.js are 120 kB of it. A test fails above 185 kB |
+| `/login`, `/admin`, lists | 155–164 kB | |
+| Pages with forms | 206–208 kB | `react-hook-form` and `zod` |
+| Skills, services, projects | 224–229 kB | `dnd-kit` for sorting, only on these pages |
+| Analytics | 258 kB | `recharts`, 92 kB, loaded after the numbers are on the screen |
 
 Images go through `next/image`. Fonts are served from the site itself, reduced to Latin
 letters.

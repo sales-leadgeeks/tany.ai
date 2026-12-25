@@ -1,6 +1,8 @@
 import { Fragment, type ReactNode } from "react";
 import { clsx } from "clsx";
 
+import { type Line, lineAnchor, type Marker } from "@/lib/marks";
+
 // A deliberately small Markdown subset for assistant answers: paragraphs, bold,
 // italic, inline code, code blocks, headings, lists and links. The model's output
 // is untrusted, so it only ever becomes React elements and text: there is no HTML
@@ -20,6 +22,36 @@ const INLINE = new RegExp(
   "g",
 );
 
+/** How plain text becomes elements: as it is, or with the names of lines marked. */
+type RenderText = (text: string, key: number) => ReactNode;
+
+const plain: RenderText = (text) => text;
+
+function marked(mark: Marker, drawn: boolean, linkTo: (line: Line) => string): RenderText {
+  return function renderMarked(text, key) {
+    const parts = mark(text);
+    if (parts.length === 1 && !parts[0].line) return text;
+    return (
+      <Fragment key={`text-${key}`}>
+        {parts.map(({ text: part, line }, index) =>
+          line ? (
+            <a
+              key={index}
+              href={linkTo(line)}
+              data-kind={line.kind}
+              className={clsx("mark font-semibold hover:underline hover:underline-offset-4", drawn && "mark-drawn")}
+            >
+              {part}
+            </a>
+          ) : (
+            part
+          ),
+        )}
+      </Fragment>
+    );
+  };
+}
+
 function renderLink(href: string, children: ReactNode, key: number): ReactNode {
   if (!SAFE_URL.test(href)) {
     return <Fragment key={key}>{children}</Fragment>;
@@ -30,33 +62,34 @@ function renderLink(href: string, children: ReactNode, key: number): ReactNode {
       href={href}
       target="_blank"
       rel="noopener noreferrer nofollow"
-      className="break-words font-medium underline underline-offset-2"
+      className="font-semibold break-words underline underline-offset-4"
     >
       {children}
     </a>
   );
 }
 
-function renderInline(text: string): ReactNode[] {
+function renderInline(text: string, renderText: RenderText): ReactNode[] {
   const nodes: ReactNode[] = [];
   let last = 0;
   for (const match of text.matchAll(INLINE)) {
-    if (match.index > last) nodes.push(text.slice(last, match.index));
+    if (match.index > last) nodes.push(renderText(text.slice(last, match.index), last));
     last = match.index + match[0].length;
     const key = match.index;
     if (match[1] !== undefined) nodes.push(match[1]);
     else if (match[2] !== undefined) {
       nodes.push(
-        <code key={key} className="rounded bg-foreground/10 px-1 py-0.5 font-mono text-[0.9em]">
+        <code key={key} className="rounded-mark bg-ask-field px-1 py-0.5 font-mono text-[0.9em]">
           {match[2]}
         </code>,
       );
-    } else if (match[4] !== undefined) nodes.push(renderLink(match[4], renderInline(match[3]), key));
-    else if (match[6] !== undefined) nodes.push(<strong key={key}>{renderInline(match[6])}</strong>);
-    else if (match[8] !== undefined) nodes.push(<em key={key}>{renderInline(match[8])}</em>);
+      // A link inside a link is not possible, so names in it stay unmarked.
+    } else if (match[4] !== undefined) nodes.push(renderLink(match[4], renderInline(match[3], plain), key));
+    else if (match[6] !== undefined) nodes.push(<strong key={key}>{renderInline(match[6], renderText)}</strong>);
+    else if (match[8] !== undefined) nodes.push(<em key={key}>{renderInline(match[8], renderText)}</em>);
     else if (match[9] !== undefined) nodes.push(renderLink(match[9], match[9], key));
   }
-  if (last < text.length) nodes.push(text.slice(last));
+  if (last < text.length) nodes.push(renderText(text.slice(last), last));
   return nodes;
 }
 
@@ -151,14 +184,14 @@ function parseBlocks(source: string): Block[] {
   return blocks;
 }
 
-function renderList(list: ListBlock, key: number): ReactNode {
+function renderList(list: ListBlock, key: number, renderText: RenderText): ReactNode {
   const items = list.items.map((item, index) => (
     <li key={index}>
-      {renderInline(item.text)}
-      {item.children.map(renderList)}
+      {renderInline(item.text, renderText)}
+      {item.children.map((child, childKey) => renderList(child, childKey, renderText))}
     </li>
   ));
-  const className = "my-1 space-y-1 pl-5";
+  const className = "space-y-1 pl-5";
   return list.ordered ? (
     <ol key={key} start={list.start} className={clsx(className, "list-decimal")}>
       {items}
@@ -170,13 +203,13 @@ function renderList(list: ListBlock, key: number): ReactNode {
   );
 }
 
-function renderBlock(block: Block, key: number): ReactNode {
+function renderBlock(block: Block, key: number, renderText: RenderText): ReactNode {
   switch (block.type) {
     case "list":
-      return renderList(block, key);
+      return renderList(block, key, renderText);
     case "code":
       return (
-        <pre key={key} className="overflow-x-auto rounded-lg bg-foreground/10 p-3 font-mono text-[0.9em]">
+        <pre key={key} className="overflow-x-auto rounded-control bg-ask-field p-3 font-mono text-small">
           <code>{block.text}</code>
         </pre>
       );
@@ -184,18 +217,18 @@ function renderBlock(block: Block, key: number): ReactNode {
       // Not a heading element: the answer must not change the page outline.
       return (
         <p key={key} className="font-semibold">
-          {renderInline(block.text)}
+          {renderInline(block.text, renderText)}
         </p>
       );
     case "rule":
-      return <hr key={key} className="border-foreground/20" />;
+      return <hr key={key} className="border-current opacity-40" />;
     case "paragraph":
       return (
         <p key={key} className="break-words">
           {block.lines.map((line, index) => (
             <Fragment key={index}>
               {index > 0 ? <br /> : null}
-              {renderInline(line)}
+              {renderInline(line, renderText)}
             </Fragment>
           ))}
         </p>
@@ -203,6 +236,29 @@ function renderBlock(block: Block, key: number): ReactNode {
   }
 }
 
-export function Markdown({ text, className }: { text: string; className?: string }) {
-  return <div className={clsx("space-y-2", className)}>{parseBlocks(text).map(renderBlock)}</div>;
+/**
+ * Closes or drops a bold marker whose end has not arrived yet. Without it an answer that
+ * is being written shows asterisks and changes its shape when they close.
+ */
+export function settleMarkdown(text: string): string {
+  if ((text.match(/\*\*/g)?.length ?? 0) % 2 === 0) return text.replace(/(?<!\*)\*$/, "");
+  return /\*\*\s*$/.test(text) ? text.replace(/\*\*\s*$/, "") : `${text.replace(/\*$/, "").trimEnd()}**`;
+}
+
+type MarkdownProps = {
+  text: string;
+  className?: string;
+  /** Finds the names of lines on the page. */
+  mark?: Marker;
+  /** The marker runs over a name when it appears. */
+  drawn?: boolean;
+  /** Where a name leads to. Default: the line on the same page. */
+  linkTo?: (line: Line) => string;
+};
+
+const toLine = (line: Line) => `#${lineAnchor(line)}`;
+
+export function Markdown({ text, className, mark, drawn = false, linkTo = toLine }: MarkdownProps) {
+  const renderText = mark ? marked(mark, drawn, linkTo) : plain;
+  return <div className={clsx("space-y-3", className)}>{parseBlocks(text).map((block, key) => renderBlock(block, key, renderText))}</div>;
 }

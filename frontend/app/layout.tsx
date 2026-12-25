@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { Special_Gothic } from "next/font/google";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getI18n, getMessages } from "@/lib/i18n/server";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -8,15 +8,13 @@ import { siteOrigin } from "@/lib/site";
 import { headers } from "next/headers";
 import "./globals.css";
 
-const display = Plus_Jakarta_Sans({
-  variable: "--font-display",
+// One variable file for both voices: narrow for questions, normal for answers.
+const gothic = Special_Gothic({
+  variable: "--font-gothic",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const body = Inter({
-  variable: "--font-body",
-  subsets: ["latin"],
+  axes: ["wdth"],
+  // globals.css has a fallback for each of the two widths.
+  adjustFontFallback: false,
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -36,9 +34,7 @@ export default async function RootLayout({
 
   return (
     <html lang={locale} suppressHydrationWarning>
-      <body
-        className={`${display.variable} ${body.variable} min-h-screen bg-background font-sans text-foreground antialiased transition-colors duration-300`}
-      >
+      <body className={gothic.variable}>
         <ThemeProvider nonce={nonce || undefined} defaultTheme={storedTheme ?? "system"}>
           <I18nProvider locale={locale} messages={await getMessages("common")}>
             {children}

@@ -1,3 +1,4 @@
+import { ViewTransition } from "react";
 import type { Metadata } from "next";
 
 import { AdminHeader } from "@/components/admin/AdminHeader";
@@ -23,23 +24,23 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
 
   return (
     <I18nProvider messages={await getMessages("admin", "content", "insights", "errors")}>
-    <ToastProvider>
-      <a
-        href="#admin-main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-indigo-600 focus:px-4 focus:py-2 focus:text-sm focus:text-white"
-      >
-        {t("common.skipToContent")}
-      </a>
-      <div className="flex min-h-screen bg-background text-foreground transition-colors duration-300">
-        <AdminSidebar email={user.email} pages={pages} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <AdminHeader email={user.email} pages={pages} />
-          <main id="admin-main" className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
-            {children}
-          </main>
+      <ToastProvider>
+        <a href="#admin-main" className="skip-link">
+          {t("common.skipToContent")}
+        </a>
+        <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+          <AdminSidebar email={user.email} pages={pages} />
+          {/* Only the menu asks for this: searching and saving change the page in place. */}
+          <ViewTransition update={{ page: "page", default: "none" }} default="none">
+            <div className="min-w-0">
+              <AdminHeader email={user.email} pages={pages} />
+              <main id="admin-main" className="max-w-[76rem] px-5 pt-8 pb-16 sm:px-8 lg:px-12">
+                {children}
+              </main>
+            </div>
+          </ViewTransition>
         </div>
-      </div>
-    </ToastProvider>
+      </ToastProvider>
     </I18nProvider>
   );
 }

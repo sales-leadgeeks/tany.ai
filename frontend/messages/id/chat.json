@@ -1,6 +1,6 @@
 {
   "you": "Anda",
-  "assistant": "Asisten",
+  "assistant": "Asisten AI",
   "typing": "Asisten sedang mengetik…",
   "answered": "Jawaban asisten: {answer}",
   "conversation": "Isi percakapan",
@@ -18,17 +18,16 @@
   "copyWhat": "jawaban",
   "input": {
     "label": "Pertanyaan Anda",
-    "placeholder": "Tanyakan layanan, harga, …",
-    "send": "Kirim",
-    "answering": "Menjawab…",
-    "hint": "Ketik / untuk perintah cepat, Shift+Enter untuk baris baru."
+    "placeholder": "Tanya harga, waktu, atau proyek",
+    "send": "Tanya",
+    "hint": "Ketik / untuk pertanyaan siap pakai."
   },
   "shortcuts": {
-    "title": "Perintah cepat",
+    "title": "Pertanyaan siap pakai",
     "price": {
       "label": "/harga",
       "description": "Lihat struktur paket dan kisaran biaya",
-      "question": "Bisakah jelaskan paket harga layanan Anda?"
+      "question": "Bisa jelaskan paket dan harganya?"
     },
     "consultation": {
       "label": "/konsultasi",
@@ -44,10 +43,15 @@
   "error": {
     "tooMany": "Terlalu banyak pertanyaan dalam waktu singkat. Tunggu sebentar, lalu coba lagi.",
     "busy": "Asisten sedang melayani banyak pertanyaan. Coba lagi sebentar lagi.",
-    "failed": "Maaf, terjadi kendala saat memproses pertanyaan Anda.",
+    "failed": "Jawaban gagal dibuat. Coba lagi, atau kirim pesan lewat formulir kontak.",
     "offline": "Koneksi terputus sebelum jawaban selesai.",
     "open": "Percakapan itu tidak dapat dibuka. Coba lagi nanti.",
     "delete": "Percakapan gagal dihapus. Coba lagi nanti.",
     "fallback": "Layanan AI sedang terganggu, jadi jawaban ini mungkin tidak lengkap."
-  }
+  },
+  "marked": {
+    "other": "Lihat {count} baris yang ditandai"
+  },
+  "open": "Sedang dibuka",
+  "stopped": "Jawaban ini terhenti dan belum lengkap."
 }

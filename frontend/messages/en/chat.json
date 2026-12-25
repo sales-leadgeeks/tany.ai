@@ -1,6 +1,6 @@
 {
   "you": "You",
-  "assistant": "Assistant",
+  "assistant": "AI assistant",
   "typing": "The assistant is typing…",
   "answered": "The assistant answered: {answer}",
   "conversation": "Conversation",
@@ -18,13 +18,12 @@
   "copyWhat": "answer",
   "input": {
     "label": "Your question",
-    "placeholder": "Ask about services, prices, …",
-    "send": "Send",
-    "answering": "Answering…",
-    "hint": "Type / for quick questions, Shift+Enter for a new line."
+    "placeholder": "Ask about price, time or projects",
+    "send": "Ask",
+    "hint": "Type / for ready-made questions."
   },
   "shortcuts": {
-    "title": "Quick questions",
+    "title": "Ready-made questions",
     "price": {
       "label": "/price",
       "description": "See the packages and what they cost",
@@ -44,10 +43,16 @@
   "error": {
     "tooMany": "Too many questions in a short time. Wait a moment, then try again.",
     "busy": "The assistant is busy right now. Try again in a moment.",
-    "failed": "Sorry, something went wrong with your question.",
+    "failed": "There is no answer. Try again, or send a message with the contact form.",
     "offline": "The connection was lost before the answer was complete.",
     "open": "That conversation cannot be opened. Try again later.",
     "delete": "The conversation was not deleted. Try again later.",
     "fallback": "The AI service has a problem, so this answer may be incomplete."
-  }
+  },
+  "marked": {
+    "one": "See {count} marked line",
+    "other": "See {count} marked lines"
+  },
+  "open": "Open now",
+  "stopped": "This answer was stopped and is not complete."
 }

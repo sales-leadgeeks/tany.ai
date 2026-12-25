@@ -34,7 +34,7 @@ const webUrl = (t: Translate) =>
   z.string().url({ protocol: /^https?$/, error: t("errors.field.url") }).max(2048, t("errors.field.urlTooLong"));
 
 const text = (t: Translate, min: number, max: number) =>
-  z.string().trim().min(min, t("errors.field.minCharacters", { n: min })).max(max, t("errors.field.maxCharacters", { n: max }));
+  z.string().trim().min(1, t("errors.field.required")).min(min, t("errors.field.minCharacters", { n: min })).max(max, t("errors.field.maxCharacters", { n: max }));
 
 const optionalText = (t: Translate, max: number) => optionalString(z.string().max(max, t("errors.field.maxCharacters", { n: max })));
 

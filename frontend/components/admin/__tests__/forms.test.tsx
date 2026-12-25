@@ -39,6 +39,7 @@ describe("ProfileForm", () => {
     const onSubmit = vi.fn(async (values: object): Promise<ActionResult<Profile>> => ({ success: true, data: { ...profile, ...values } }));
     render(
       <ToastProvider>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- the guard has to work for every kind of link */}
         <a href="/admin/skills">Keahlian</a>
         <a href="https://other.example/">Situs lain</a>
         <ProfileForm profile={value} onSubmit={onSubmit} />
@@ -199,7 +200,7 @@ describe("AISettingsForm", () => {
     await user.selectOptions(chatProvider(), "openai");
     await press(user, "Kirim uji coba");
     expect(await screen.findByText("Halo, saya asisten.")).toBeInTheDocument();
-    expect(screen.getByText(/120 token · biaya tidak diketahui/)).toBeInTheDocument();
+    expect(screen.getByText(/120 token, biaya tidak diketahui/)).toBeInTheDocument();
     expect(test).toHaveBeenCalledWith(expect.objectContaining({ chat: expect.objectContaining({ provider: "openai" }) }));
     expect(save).not.toHaveBeenCalled();
   });
