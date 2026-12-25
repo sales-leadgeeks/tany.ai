@@ -19,21 +19,22 @@ var (
 )
 
 const (
-	defaultAppEnv               = "local"
-	defaultMaxOpenConns         = 10
-	defaultMaxIdleConns         = 5
-	defaultConnMaxLifetime      = time.Hour
-	defaultAccessTTLMin         = 15
-	defaultRefreshTTLDays       = 7
-	defaultRefreshCookie        = "__Host-refresh"
-	defaultLoginPerMin          = 5
-	defaultLoginBurst           = 10
-	defaultStorageDriver        = string(StorageDriverSupabase)
-	defaultUploadMaxMB          = 5
-	defaultUploadRatePerMin     = 10
-	defaultUploadRateBurst      = 10
-	defaultKBCacheTTLSeconds    = 60
-	defaultKnowledgeRatePer5Min = 30
+	defaultAppEnv            = "local"
+	defaultMaxOpenConns      = 10
+	defaultMaxIdleConns      = 5
+	defaultConnMaxLifetime   = time.Hour
+	defaultAccessTTLMin      = 15
+	defaultRefreshTTLDays    = 7
+	defaultRefreshCookie     = "__Host-refresh"
+	defaultLoginPerMin       = 5
+	defaultLoginBurst        = 10
+	defaultStorageDriver     = string(StorageDriverSupabase)
+	defaultUploadMaxMB       = 5
+	defaultUploadRatePerMin  = 10
+	defaultUploadRateBurst   = 10
+	defaultKBCacheTTLSeconds = 60
+	// The web server asks again after every change, and the answer comes from memory.
+	defaultKnowledgeRatePer5Min = 300
 	defaultChatRatePer5Min      = 30
 	// A visitor rarely needs more; several people can share one address.
 	defaultChatVisitorRatePer5Min = 20

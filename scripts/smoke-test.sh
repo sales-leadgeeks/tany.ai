@@ -82,7 +82,8 @@ check 'API is ready' status 200 "$api/readyz"
 if grep -q '"degraded"' "$work/body" 2>/dev/null; then
   printf 'note    a dependency fails: %s\n' "$(cat "$work/body")"
 fi
-check 'API serves the knowledge base' contains '"profile"' "$api/api/v1/knowledge-base"
+# With several sites the origin says whose content it is.
+check 'API serves the knowledge base' contains '"profile"' -H "Origin: $site" "$api/api/v1/knowledge-base"
 check 'API accepts the site as origin' cors
 check 'API protects the admin routes' status 401 "$api/api/admin/profile"
 check 'API keeps its metrics private' metrics_closed

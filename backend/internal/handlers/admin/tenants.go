@@ -114,6 +114,9 @@ func (h *TenantsHandler) Create(c *gin.Context) {
 		httpapi.RespondInvalid(c, problems)
 		return
 	}
+	if h.reserved(c, domains) {
+		return
+	}
 	hash, err := auth.HashPassword(req.AdminPassword)
 	if handleRepoError(c, err) {
 		return
@@ -142,6 +145,9 @@ func (h *TenantsHandler) Update(c *gin.Context) {
 	}
 	if problem != "" {
 		httpapi.RespondInvalid(c, map[string]string{"domains": problem})
+		return
+	}
+	if id != tenant.Default && h.reserved(c, domains) {
 		return
 	}
 	updated, err := h.repo.Update(c.Request.Context(), models.Tenant{ID: id, Name: req.Name, Domains: domains})
@@ -186,6 +192,11 @@ func (h *TenantsHandler) enabled(c *gin.Context) bool {
 func (h *TenantsHandler) changed(c *gin.Context, event string, id uuid.UUID) {
 	h.sites.Forget()
 	slog.InfoContext(c.Request.Context(), event, "tenant_id", id.String())
+}
+
+// reserved answers the request when a domain belongs to the first site already.
+func (h *TenantsHandler) reserved(c *gin.Context, domains []string) bool {
+	return slices.ContainsFunc(domains, h.sites.Reserved) && h.conflict(c, repos.ErrDomainTaken)
 }
 
 func (h *TenantsHandler) conflict(c *gin.Context, err error) bool {

@@ -58,6 +58,16 @@ function cacheSeconds(): number {
 }
 
 /**
+ * When the API answers with an error, Next.js goes on using the old copy. That is
+ * right for an outage and wrong for a site that was deleted, so with several sites a
+ * copy lives for an hour at most: the hour is part of what it is stored under.
+ */
+function siteHeaders(origin: string): Record<string, string> {
+  // Tells the API whose content it is. Next.js caches one copy per set of headers.
+  return { Origin: origin, "X-Copy-Hour": String(Math.floor(Date.now() / 3_600_000)) };
+}
+
+/**
  * The public knowledge base, for Server Components. It is cached so that page
  * views do not each cost an API request, which the API limits per address. The
  * request ID is left out, because Next.js would cache one copy per ID.
@@ -65,8 +75,7 @@ function cacheSeconds(): number {
 export async function fetchKnowledgeBase(): Promise<KnowledgeBase> {
   const seconds = cacheSeconds();
   return apiFetch<KnowledgeBase>("/api/v1/knowledge-base", {
-    // Tells the API whose content it is. Next.js caches one copy per set of headers.
-    ...(isMultiTenant() ? { headers: { Origin: await siteOrigin() } } : {}),
+    ...(isMultiTenant() ? { headers: siteHeaders(await siteOrigin()) } : {}),
     ...(seconds > 0 ? { next: { revalidate: seconds, tags: [KNOWLEDGE_TAG] } } : { cache: "no-store" }),
   });
 }

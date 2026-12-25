@@ -693,7 +693,8 @@ const routes = [
     ({ req }) => {
       const host = req.headers.origin ? new URL(req.headers.origin).host : "";
       const site = state.sites.find((candidate) => candidate.domains.includes(host));
-      if (host.includes("unknown")) throw notFound("unknown site");
+      // Like the API: only the configured address belongs to the first site.
+      if (!site && host && !host.startsWith("localhost:")) throw notFound("unknown site");
       // A new site has nothing but the name of its owner.
       const body = site ? { profile: { name: site.name }, skills: [], services: [], projects: [], posts: [] } : knowledgeBase();
       const etag = `W/"${createHash("sha256").update(JSON.stringify(body)).digest("hex")}"`;

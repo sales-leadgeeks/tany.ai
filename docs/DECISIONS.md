@@ -62,3 +62,5 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-25 | Lighthouse runs from a small script against the mock API. | Lighthouse CI. | It needs a session for the admin pages, and a server for reports would be one more thing to run. |
 | 2026-12-25 | Search in conversations reads the table. | A trigram index. | 0.4 s with 425,000 messages; the index would slow down every answer. |
 | 2026-12-25 | Drop three indexes on `analytics_events`. | Keep them. | No query used them with 350,000 rows. |
+| 2026-12-25 | With several sites, the web server's copy of a site lives for an hour at most. | Never reuse copies; tell every web server about a deletion. | It bounds how long a deleted site can stay visible, and an outage of the API of less than that still goes unnoticed most of the time. |
+| 2026-12-25 | At most three background jobs per API instance. | A larger connection pool. | Every job holds a connection. The owner can try again; visitors cannot. |

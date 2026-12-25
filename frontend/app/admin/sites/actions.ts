@@ -8,7 +8,8 @@ import type { Site } from "@/lib/types/admin";
 import { newSiteSchema, siteSchema, type NewSiteFormValues, type SiteFormValues } from "@/lib/validators";
 
 const fallback: MessageKey = "admin.sites.saveFailed";
-const options = { fallback, revalidate: ["/admin/sites"] };
+// The web server keeps a copy of every site. A deleted one must not stay public.
+const options = { fallback, revalidate: ["/admin/sites"], changesKnowledge: true };
 
 export async function createSiteAction(values: NewSiteFormValues): Promise<ActionResult<Site>> {
   return runValidatedAction(newSiteSchema, values, createSite, { ...options, message: "admin.sites.created" });

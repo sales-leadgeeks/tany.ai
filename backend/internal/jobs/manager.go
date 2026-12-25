@@ -124,13 +124,19 @@ type Manager struct {
 	mu      sync.Mutex
 	closed  bool
 	running sync.WaitGroup
+	// slots limits the jobs of this instance. Each one holds a database connection
+	// for its lock, and requests need some too.
+	slots chan struct{}
 }
+
+// maxJobs is how many jobs of all tenants one instance runs at once.
+const maxJobs = 3
 
 // NewManager creates a job manager with a lifecycle independent of any one
 // HTTP request. Close it when the server shuts down.
 func NewManager(db *sqlx.DB) *Manager {
 	ctx, cancel := context.WithCancelCause(context.Background())
-	return &Manager{db: db, ctx: ctx, cancel: cancel}
+	return &Manager{db: db, ctx: ctx, cancel: cancel, slots: make(chan struct{}, maxJobs)}
 }
 
 // Submit starts a job of the context's tenant in the background and returns its
@@ -199,13 +205,20 @@ func (m *Manager) begin(ctx context.Context, kind Kind, work Work, notWithin tim
 		return Job{}, nil, errClosed
 	}
 
+	select {
+	case m.slots <- struct{}{}:
+	default:
+		return Job{}, nil, ErrActive
+	}
 	conn, err := m.lock(ctx, kind)
 	if err != nil {
+		<-m.slots
 		return Job{}, nil, err
 	}
 	defer func() {
 		if err != nil {
 			m.unlock(conn, tenant.ID(ctx), kind)
+			<-m.slots
 		}
 	}()
 
@@ -234,6 +247,7 @@ func (m *Manager) begin(ctx context.Context, kind Kind, work Work, notWithin tim
 	m.running.Add(1)
 	return job, func() {
 		defer m.running.Done()
+		defer func() { <-m.slots }()
 		defer m.unlock(conn, tenant.ID(ctx), kind)
 		detached := tenant.With(requestid.WithContext(m.ctx, requestid.FromContext(ctx)), tenant.ID(ctx))
 		m.execute(detached, conn, job, work)

@@ -59,7 +59,8 @@ export default defineConfig({
       command: "npm run start",
       port: SITES_PORT,
       reuseExistingServer: false,
-      env: { ...appEnv, PORT: String(SITES_PORT), MULTI_TENANT: "true" },
+      // Keeps copies like in production, to show that a deleted site is gone.
+      env: { ...appEnv, PORT: String(SITES_PORT), MULTI_TENANT: "true", KNOWLEDGE_CACHE_SECONDS: "1" },
     },
     {
       command: "node ./tests/e2e/mock-backend.mjs",

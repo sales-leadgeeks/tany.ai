@@ -14,6 +14,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 	"github.com/tanydotai/tanyai/backend/internal/requestid"
+	"github.com/tanydotai/tanyai/backend/internal/tenant"
 	"github.com/tanydotai/tanyai/backend/internal/testdb"
 )
 
@@ -82,6 +83,42 @@ func TestOneJobAtATimeAcrossInstances(t *testing.T) {
 		_, err := b.Submit(ctx, KindExternalSync, noop)
 		return err == nil
 	}, time.Second, 10*time.Millisecond, "the lock is free again")
+}
+
+// Every job holds a connection. The jobs of many tenants must leave some for the
+// requests of everybody else.
+func TestJobsLeaveConnectionsForRequests(t *testing.T) {
+	db := testdb.New(t)
+	db.SetMaxOpenConns(maxJobs + 1)
+	manager := instance(t, db)
+	owners := make([]context.Context, maxJobs+1)
+	for i := range owners {
+		id := uuid.New()
+		db.MustExec(`INSERT INTO tenants (id, name) VALUES ($1, 'Tenant')`, id)
+		owners[i] = tenant.With(t.Context(), id)
+	}
+	releases := make([]chan struct{}, maxJobs)
+	for i := range releases {
+		var work Work
+		var started chan struct{}
+		work, started, releases[i] = blocking()
+		_, err := manager.Submit(owners[i], KindReindex, work)
+		require.NoError(t, err)
+		<-started
+	}
+	_, err := manager.Submit(owners[maxJobs], KindReindex, noop)
+	require.ErrorIs(t, err, ErrActive)
+	quick, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	require.NoError(t, db.PingContext(quick))
+
+	for _, release := range releases {
+		close(release)
+	}
+	require.Eventually(t, func() bool {
+		_, err := manager.Submit(owners[maxJobs], KindReindex, noop)
+		return err == nil
+	}, 5*time.Second, 10*time.Millisecond, "a finished job makes room")
 }
 
 func TestFailuresAndPanicsAreRecorded(t *testing.T) {

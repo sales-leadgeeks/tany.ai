@@ -1,142 +1,62 @@
-# tany.ai Backend (Golang + Gin)
+# tany.ai backend
 
-API tany.ai: knowledge base, chat, autentikasi, dan panel admin. Cara menjalankan
-semuanya dari nol ada di [README utama](../README.md).
+The Go API: knowledge base, chat, sign-in and everything the admin panel does. How to
+run it from nothing is in the [main README](../README.md#quick-start).
 
-## 🚀 Fitur
-- Endpoint `GET /healthz` untuk pemeriksaan kesehatan database.
-- Endpoint `GET /api/v1/knowledge-base` yang mengagregasi profil, skills, layanan aktif, dan proyek dari PostgreSQL lengkap dengan cache in-memory single-flight, invalidasi versi lintas instance, dan header `ETag`.
-- Endpoint `POST /api/v1/chat` yang menyusun prompt grounded dari knowledge base internal, meneruskan ke provider AI (Gemini atau mock), serta menyimpan riwayat percakapan ke tabel `chat_history`.
-- Invalidasi cache otomatis ketika data admin (profil/skills/services/projects) berubah.
-- Analytics admin dengan rentang tanggal half-open dan metrik session/user yang terpisah.
-- Retensi harian untuk chat, lead, dan analytics.
-- Reindex embedding dan external sync berjalan sebagai background job dengan status dan guard concurrency.
-- Rate limit dan logging terstruktur untuk endpoint publik (`/knowledge-base`, `/chat`).
+## Where things are
 
-## 🤖 AI Provider
+| Path | Content |
+|---|---|
+| `cmd/api` | The server |
+| `cmd/migrate` | `up`, `down`, `version`, `force` |
+| `cmd/seed` | Sample data and the first admin account |
+| `cmd/external-sync` | Synchronizes external sites once, for a schedule |
+| `cmd/eval` | Checks the assistant's answers, see [AI providers](../docs/AI_PROVIDERS.md) |
+| `internal/server` | Routes and dependencies. Start reading here |
+| `internal/handlers` | HTTP; `internal/repos` has the SQL |
+| `internal/services/kb`, `internal/services/prompt` | What the assistant knows, and how it is told |
+| `internal/assistant`, `internal/ai` | Which model answers, and how to talk to it |
+| `internal/tenant` | Which owner a request belongs to |
+| `migrations` | The schema, see [data model](../docs/DATA-MODEL.md) |
 
-Gemini, OpenAI, Anthropic, dan Ollama didukung. Isi API key salah satunya dan pilih dengan `AI_PROVIDER`, atau lewat panel admin. Lihat [`docs/AI_PROVIDERS.md`](../docs/AI_PROVIDERS.md).
+The other packages are described in [ARCHITECTURE.md](../docs/ARCHITECTURE.md), and the
+rules for changes in [AGENTS.md](../AGENTS.md).
 
-## 🧱 Struktur Direktori
-```
-cmd/api/main.go          # Entry point server
-internal/server/         # Konfigurasi Gin dan routing
-internal/handlers/       # Handler HTTP (chat, admin, health)
-internal/services/kb     # Aggregator knowledge base + cache
-internal/services/prompt # Builder prompt yang aman
-internal/jobs/           # Coordinator job reindex/sync dan endpoint status
-internal/repos/          # Repository database (profil, skills, services, projects, chat history)
-```
+## Configuration
 
-## 🧪 Testing
-```
-go test ./...
-```
+Only environment variables. [`.env.example`](.env.example) lists all of them with their
+defaults. The API refuses to start with a setting it does not understand.
 
-Test yang butuh database memakai server di `POSTGRES_URL`, membuat database sementara sendiri, dan dilewati kalau variabel itu kosong.
-
-Test mencakup:
-- Aggregator knowledge base (memastikan filter layanan aktif, featured project diurutkan, cache hit/miss).
-- Prompt builder menghasilkan struktur teks konsisten.
-- Handler chat menyimpan riwayat dan men-set header/metadata.
-- Repository `chat_history` untuk memastikan SQL dijalankan benar.
-- Job manager menolak reindex dan sync yang berjalan bersamaan.
-- Analytics menghitung session terpisah dari user teridentifikasi.
-- Retensi hanya menghapus data yang melewati batas.
-- Migrasi berjalan naik, turun, lalu naik lagi.
-
-## 🌱 Seeder & Test Notes
-- Seeder kini menggunakan `go:embed` untuk memaketkan data JSON dalam `internal/seed/data`. Tidak ada lagi ketergantungan pada working directory saat membaca file.
-- Override lokasi data dapat dilakukan dengan environment variable `SEED_DATA_PATH`. Set nilai ini ke direktori berisi berkas JSON jika ingin menggunakan seed eksternal (misal di CI/CD atau staging).
-- Test unit seeder berjalan deterministik menggunakan data embedded. Tidak diperlukan setup file tambahan ketika menjalankan `go test ./...`.
-
-## ▶️ Menjalankan Server
-```
-PORT=8080 go run ./cmd/api
-```
-
-Server akan berjalan di `http://localhost:8080`.
-Endpoint publik dibatasi `KB_RATE_LIMIT_PER_5MIN` / `CHAT_RATE_LIMIT_PER_5MIN` per IP dengan burst sesuai konfigurasi.
-
-## 🗄️ Database Tooling
-
-Backend kini menggunakan PostgreSQL (Supabase kompatibel) sebagai sumber knowledge base. Workflow dasar:
+## Tests
 
 ```bash
-cp .env.example .env        # konfigurasi kredensial DB
-make migrate                # jalankan migrasi SQL
-make seed                   # isi contoh data profil/skills/services/projects
+export POSTGRES_URL='postgres://postgres:postgres@localhost:5432/tanyai_dev?sslmode=disable'
+go test ./... -race
 ```
 
-Endpoint `GET /healthz` akan mengembalikan status koneksi database melalui field `database`.
+Database tests create their own database on that server and drop it again. Without
+`POSTGRES_URL` they are skipped. Some tests guard the whole code base:
 
-Migrasi harus dijalankan sebelum server start, termasuk migrasi untuk kolom
-session analytics dan tabel `knowledge_base_cache_version`. Pada deployment
-multi-instance, semua API harus berbagi database yang sama agar invalidasi cache
-terdistribusi bekerja.
+- every route is in [`openapi.yaml`](../docs/openapi.yaml), and the other way round;
+- every SQL statement on an owner's data names the tenant;
+- no route runs a query per row;
+- every migration works up, down and up again;
+- every log call passes a context.
 
-## 🛠️ Admin API
+## Seeding
 
-Kontrak lengkap semua endpoint, termasuk contoh dan skema, ada di
-[`docs/openapi.yaml`](../docs/openapi.yaml). `go test ./internal/server`
-gagal kalau spesifikasi itu tidak cocok dengan route yang terdaftar.
+`make seed` can run again at any time. It restores the sample data and never changes an
+existing account. `ADMIN_BOOTSTRAP_PASSWORD` is needed only while there is no admin.
+`SEED_DATA_PATH` points to a directory with other JSON files of the same names as in
+`internal/seed/data`.
 
-- Semua endpoint `/api/admin/**` memerlukan header `Authorization: Bearer <accessToken>` dari akun dengan role `admin`.
-- Respons sukses berbentuk `{ "data": ... }`, atau `{ items, page, limit, total }` untuk list. Error berbentuk `{ "error": { code, message, details } }`.
-- `DELETE` pada skills, services, dan projects adalah hard delete.
-- Sync eksternal dan reindex mengembalikan `202` dengan `jobId`. Pantau `GET /api/admin/jobs/:id` sampai `succeeded` atau `failed`. API mengembalikan `409` kalau job lain sedang berjalan.
+## The API
 
-## 🔁 Workflow Pengembangan
+The contract is [`openapi.yaml`](../docs/openapi.yaml); what may change and how is in
+[ADR-018](../docs/ADR/018-api-versioning.md).
 
-```
-make migrate   # jalankan migrasi database
-make seed      # isi data contoh
-go fmt ./...
-go vet ./...
-go test ./...
-go build ./...
-```
-
-## 🔐 Authentication Setup
-
-1. Salin konfigurasi lingkungan dan isi secret JWT minimal 32 karakter.
-
-   ```bash
-   cp .env.example .env
-   # edit .env dan set JWT_SECRET, ACCESS_TOKEN_TTL_MIN, REFRESH_TOKEN_TTL_DAY, dsb.
-   ```
-
-2. Jalankan migrasi dan seed. Akun admin pertama dibuat hanya jika `ADMIN_BOOTSTRAP_PASSWORD` diberikan.
-
-   ```bash
-   make migrate
-   ADMIN_BOOTSTRAP_PASSWORD='<password-kuat-sekali-pakai>' make seed
-   ```
-
-   `ADMIN_BOOTSTRAP_PASSWORD` hanya digunakan ketika akun admin belum ada. Seeder
-   tidak menyimpan password dan tidak pernah mengganti password akun yang sudah ada.
-
-3. Login melalui endpoint berikut untuk mendapatkan access token dan cookie refresh:
-
-   ```http
-   POST /api/auth/login
-   Content-Type: application/json
-
-   { "email": "admin@example.com", "password": "<password-yang-dipakai-saat-bootstrap>" }
-   ```
-
-   Response akan berisi `accessToken` (Bearer JWT) dan informasi user, serta mengatur cookie `__Host-refresh` (HttpOnly, Secure) untuk keperluan refresh.
-
-4. Gunakan endpoint `POST /api/auth/refresh` untuk memperoleh access token baru ketika mendekati kedaluwarsa, dan `POST /api/auth/logout` untuk mencabut sesi.
-
-> **Catatan**
-> - Semua request ke `/api/admin/**` harus menyertakan header `Authorization: Bearer <accessToken>`.
-> - Login dibatasi default 5 percobaan per menit per kombinasi IP/email.
-> 
-### Analytics
-
-Endpoint admin analytics berada di `/api/admin/analytics`. `from` inklusif dan
-`to` eksklusif; nilai date-only pada `to` mencakup seluruh hari tersebut.
-`unique_sessions` menghitung chat/session berbeda, sedangkan `unique_users`
-hanya menghitung user ID terautentikasi. Retensi semua data dijelaskan di
-[`docs/DATA-PRIVACY.md`](../docs/DATA-PRIVACY.md).
+- Success is `{ "data": … }`, or `{ items, page, limit, total }` for a list. Failure is
+  `{ "error": { code, message, details } }`.
+- `/api/admin` needs `Authorization: Bearer <access token>` from `POST /api/auth/login`.
+- A sync or a re-index answers `202` with a `jobId`; ask `GET /api/admin/jobs/{id}` for
+  its result. A second one at the same time gets `409`.

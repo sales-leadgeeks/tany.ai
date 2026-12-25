@@ -16,7 +16,9 @@ which is every installation today, must not notice.
 - **Shared tables with a `tenant_id`.** Every table with an owner's data has it, not
   null, with a foreign key and `ON DELETE CASCADE`. The migration gives existing rows
   to the *default tenant*, which has a fixed ID. The same ID is the column's default, so
-  the previous version of the API keeps working during an update and after a rollback.
+  the previous version of the API keeps working during an update, and after a rollback
+  **while there is one tenant**. It has no idea of tenants and would mix the data of
+  several; the [deployment guide](../DEPLOYMENT.md#6-rollback) says what to do then.
 - **Off by default.** Without `MULTI_TENANT=true` everything belongs to the default
   tenant, no domain has to be configured, and the panel shows nothing about sites.
 - **The site decides for visitors.** Public requests belong to the tenant whose domain
@@ -54,6 +56,10 @@ which is every installation today, must not notice.
   because of that.
 - **Negative:** Domains and certificates of new sites are still set up by hand, and a
   second admin for a site can only be added in the database.
+- The knowledge base has a rate limit per site and address, because the web server
+  loads the pages of all sites from one address.
+- The web server keeps copies of the knowledge base and reuses them when the API fails.
+  With several sites a copy lives for an hour at most, so that a deleted site ends.
 - **Limitation:** Uploaded images of a deleted tenant stay in the object storage, like
   those of any deleted record.
 - `knowledge_base_cache_version` and `embedding_config` moved into `tenants`. They stay

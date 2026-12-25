@@ -6,7 +6,7 @@ const BUDI = `budi.localhost:${SITES_PORT}`;
 test.describe("with several sites", () => {
   test.use({ baseURL: `http://${SITE}` });
 
-  test("a new site has its own address and content", async ({ page }) => {
+  test("a new site has its own address and content", async ({ page, consoleErrors }) => {
     await login(page);
     await page.getByRole("navigation", { name: "Menu admin" }).getByRole("link", { name: "Situs" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Situs");
@@ -53,6 +53,9 @@ test.describe("with several sites", () => {
     await page.getByRole("button", { name: "Hapus: Budi Santoso" }).click();
     await expect(page.getByText("Situs dihapus.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Budi Santoso" })).toHaveCount(0);
+    // The web server still had a copy of it.
+    expect((await page.goto(`http://${BUDI}/`))?.status()).toBe(404);
+    consoleErrors.splice(0);
   });
 
   test("the admin of one site does not see the installation", async ({ page, mockState }) => {

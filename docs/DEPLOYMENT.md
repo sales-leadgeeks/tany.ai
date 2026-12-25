@@ -70,7 +70,7 @@ Ada dua cara:
 | --- | --- | --- |
 | `GET /livez` | Proses hidup; tidak menyentuh database | Restart otomatis |
 | `GET /readyz` | `503` kalau database tidak bisa dijangkau. `degraded` (tetap `200`) kalau storage atau penyedia AI bermasalah | Menerima traffic |
-| `GET /healthz` | Gabungan, untuk kompatibilitas | Pemeriksaan manual |
+| `GET /healthz` | Usang sejak v2.0.0; pakai dua yang di atas | - |
 
 **Alamat klien.** Rate limit berlaku per alamat klien. API hanya mempercayai
 `X-Forwarded-For` dari jaringan yang terdaftar di `TRUSTED_PROXIES`:
@@ -154,6 +154,12 @@ docker compose up --build
 
 Kembalikan aplikasi dulu. Migrasi dibuat aditif, jadi versi API sebelumnya tetap
 jalan dengan skema baru. Rollback skema jarang diperlukan.
+
+> **Jangan kembali ke v1.x kalau sudah ada lebih dari satu situs.** Versi itu tidak
+> mengenal pemilik data: isi, lead, dan percakapan semua situs akan tercampur dan bisa
+> dilihat publik atau admin pertama. Perbaiki dengan versi baru. Kalau memang harus
+> kembali, hentikan API, buat backup, lalu jalankan rollback skema (6.3) sampai sebelum
+> migrasi `202612240050_tenants`. Itu **menghapus** semua situs selain yang pertama.
 
 ### 6.1 Frontend
 
@@ -307,6 +313,8 @@ saja. Semuanya memakai database dan `JWT_SECRET` yang sama, tanpa sticky session
   pernah berjalan dua kali bersamaan. `POSTGRES_URL` harus mengarah langsung ke
   PostgreSQL atau ke pooler mode **session**. Mode *transaction* (port 6543 di
   Supabase) merusak kunci ini.
+- Satu instance menjalankan paling banyak tiga job bersamaan, karena setiap job memakai
+  satu koneksi database. Yang keempat ditolak dengan `409`.
 - Jumlah koneksi: instance × `DB_MAX_OPEN_CONNS` (default 10) harus di bawah
   `max_connections` PostgreSQL (default 100), dengan sisa untuk backup dan migrasi.
 
@@ -336,6 +344,10 @@ dengan domain, isi, pengunjung, dan admin sendiri:
    `deploy/.env`: `SITE_DOMAIN="example.com, budi.com"`, dan isi `SITE_ORIGINS` dengan
    alamat situs pertama saja. Di Vercel, tambahkan domainnya ke proyek.
 
+Situs yang dihapus langsung hilang dari API dan dari instance frontend yang melayani
+penghapusan itu. Instance frontend lain bisa menampilkan salinannya sampai satu jam;
+restart kalau harus lebih cepat.
+
 Domain baru dikenali oleh semua instance API dalam 30 detik. Domain di
 `FRONTEND_ORIGIN` selalu milik situs pertama; domain yang tidak dikenal mendapat `404`.
 Model AI, kuncinya, dan masa simpan data berlaku untuk semua situs. Desain dan cara
@@ -344,7 +356,9 @@ pemisahan datanya diuji ada di [ADR-019](ADR/019-multi-tenancy.md).
 ### CDN
 
 CDN di depan situs dan API bekerja tanpa pengaturan khusus, asalkan mengikuti
-`Cache-Control` dari server:
+`Cache-Control` dan `Vary` dari server. Dengan beberapa pemilik di satu instalasi,
+pastikan header `Origin` menjadi bagian dari cache key untuk `/api/v1/knowledge-base`:
+isinya berbeda per situs, dan tidak semua CDN menghormati `Vary: Origin`.
 
 | Alamat | Cache |
 | --- | --- |

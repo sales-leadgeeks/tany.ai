@@ -25,6 +25,11 @@ and it is often behind a proxy whose address is the only one it sees.
   further questions get `503` at once.
 - If the store fails, requests are allowed and the failure is logged.
 
+**Amendment (v2.0.0).** The knowledge base allows 300 requests in 5 minutes instead of
+30, and counts per site. The web server asks for it after every change in the admin
+panel. With the old limit, an owner who changed 30 things in a row got an error page
+instead of their site, and with several sites one of them could cause that for all.
+
 ## Consequences
 
 - **Positive:** No extra service to run, for one instance or many. Limits are

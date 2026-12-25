@@ -203,7 +203,7 @@ func New(database *sqlx.DB, cfg config.Config) (*Server, error) {
 	{
 		api.POST("/chat", perAddress(cfg.Limits.Chat), perVisitor, long, chatHandler.HandleChat)
 		api.POST("/chat/stream", perAddress(cfg.Limits.Chat), perVisitor, long, chatHandler.HandleChatStream)
-		api.GET("/knowledge-base", perAddress(cfg.Limits.Knowledge), short, chatHandler.HandleKnowledgeBase)
+		api.GET("/knowledge-base", middleware.RateLimit(limiter, cfg.Limits.Knowledge, middleware.SiteAndAddress), short, chatHandler.HandleKnowledgeBase)
 
 		// Contact requests are rare and each one needs a human, so the limit is low.
 		api.POST("/leads", perAddress(ratelimit.Per("leads", 1, time.Minute, 5)), short, leadHandler.Create)

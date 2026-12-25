@@ -57,6 +57,10 @@ func NewResolver(db *sqlx.DB, enabled bool, origins []string) *Resolver {
 // Enabled reports whether the installation has several tenants.
 func (r *Resolver) Enabled() bool { return r.enabled }
 
+// Reserved reports whether the configuration gives a domain to the default tenant.
+// That wins over the database, so no other tenant can be reached there.
+func (r *Resolver) Reserved(domain string) bool { return slices.Contains(r.defaults, domain) }
+
 // Resolve returns the tenant of a public request. Browsers say in the Origin
 // header which site a request comes from, and the web server does the same. A site
 // that reaches the API under its own address needs no Origin.

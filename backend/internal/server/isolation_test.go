@@ -254,8 +254,14 @@ func TestTenantAdminsDoNotRunTheInstallation(t *testing.T) {
 		require.Contains(t, in.must(http.StatusConflict, "POST", "/api/admin/tenants", in.owner, "", body), field)
 	}
 
+	// The configuration gives this one to the first site, whatever the database says.
+	require.Contains(t, in.must(http.StatusConflict, "POST", "/api/admin/tenants", in.owner, "",
+		`{"name":"Eve","domains":["main.example"],"adminEmail":"eve@example.com","adminPassword":"sungai hutan biru 8"}`), `"domains":"is already in use"`)
+
 	var budi string
 	require.NoError(t, in.db.Get(&budi, `SELECT id FROM tenants WHERE name = 'Budi'`))
+	in.must(http.StatusConflict, "PUT", "/api/admin/tenants/"+budi, in.owner, "", `{"name":"Budi","domains":["main.example"]}`)
+	in.must(http.StatusOK, "PUT", "/api/admin/tenants/00000000-0000-0000-0000-000000000001", in.owner, "", `{"name":"Sari","domains":["main.example"]}`)
 	in.must(http.StatusOK, "PUT", "/api/admin/tenants/"+budi, in.owner, "", `{"name":"Budi","domains":["baru.example"]}`)
 	in.must(http.StatusNotFound, "GET", "/api/v1/knowledge-base", "", "https://budi.example", "")
 	in.must(http.StatusOK, "GET", "/api/v1/knowledge-base", "", "https://baru.example", "")
@@ -264,6 +270,19 @@ func TestTenantAdminsDoNotRunTheInstallation(t *testing.T) {
 	in.must(http.StatusNoContent, "DELETE", "/api/admin/tenants/"+budi, in.owner, "", "")
 	in.must(http.StatusUnauthorized, "GET", "/api/admin/profile", in.budi, "", "")
 	in.must(http.StatusNotFound, "GET", "/api/v1/knowledge-base", "", "https://baru.example", "")
+}
+
+// The web server loads the pages of all sites, so for the API they come from one
+// address. A busy site must not make the others unavailable.
+func TestEachSiteHasItsOwnLimit(t *testing.T) {
+	in := newInstallation(t)
+	status := http.StatusOK
+	for requests := 0; status == http.StatusOK; requests++ {
+		require.Less(t, requests, 1000, "there is no limit")
+		status, _ = in.call("GET", "/api/v1/knowledge-base", "", "https://main.example", "")
+	}
+	require.Equal(t, http.StatusTooManyRequests, status)
+	in.must(http.StatusOK, "GET", "/api/v1/knowledge-base", "", "https://budi.example", "")
 }
 
 func TestASingleTenantInstallationHasNoSites(t *testing.T) {
