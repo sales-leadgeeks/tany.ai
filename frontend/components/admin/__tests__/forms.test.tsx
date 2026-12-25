@@ -1,4 +1,4 @@
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fireEvent, render, screen, waitFor } from "@/tests/helpers/render";
@@ -13,6 +13,11 @@ import { SitesManager } from "../SitesManager";
 import { ToastProvider } from "../ToastProvider";
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
+/** Clicks a button once it can be clicked. While something is being saved, it cannot. */
+async function press(user: UserEvent, name: string | RegExp) {
+  await waitFor(() => expect(button(name)).toBeEnabled());
+  await user.click(button(name));
+}
 const confirm = vi.fn(() => true);
 
 beforeEach(() => vi.stubGlobal("confirm", confirm));
@@ -56,10 +61,10 @@ describe("ProfileForm", () => {
     expect(screen.getByText("Semua perubahan sudah tersimpan.")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Lokasi"), ", Indonesia");
     expect(screen.getByText("Ada perubahan yang belum disimpan.")).toBeInTheDocument();
-    await user.click(button("Simpan perubahan"));
+    await press(user, "Simpan perubahan");
     expect(await screen.findByText("Profil tersimpan.")).toBeInTheDocument();
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: "Sari", location: "Bandung, Indonesia" }));
-    expect(screen.getByText("Semua perubahan sudah tersimpan.")).toBeInTheDocument();
+    expect(await screen.findByText("Semua perubahan sudah tersimpan.")).toBeInTheDocument();
   });
 
   it("warns before unsaved changes are lost, but only then", async () => {
@@ -77,21 +82,21 @@ describe("ProfileForm", () => {
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(fireEvent(window, new Event("beforeunload", { cancelable: true }))).toBe(false);
 
-    await user.click(button("Batalkan perubahan"));
+    await press(user, "Batalkan perubahan");
     expect(fireEvent(window, new Event("beforeunload", { cancelable: true }))).toBe(true);
   });
 
   it("starts empty for a new site and shows the errors of the server", async () => {
     const { onSubmit, user } = setup(null);
     await user.type(screen.getByLabelText("Lokasi"), "Solo");
-    await user.click(button("Simpan perubahan"));
+    await press(user, "Simpan perubahan");
     expect(await screen.findAllByRole("alert")).toHaveLength(2);
     expect(screen.getByLabelText(/^Nama/)).toBeInvalid();
     expect(onSubmit).not.toHaveBeenCalled();
     await user.type(screen.getByLabelText(/^Nama/), "Budi");
     await user.type(screen.getByLabelText(/^Jabatan/), "Teknisi");
     onSubmit.mockResolvedValueOnce({ success: false, error: "Gagal.", fieldErrors: { phone: "Nomor tidak valid." } });
-    await user.click(button("Simpan perubahan"));
+    await press(user, "Simpan perubahan");
     expect(await screen.findByText("Nomor tidak valid.")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Nama/)).toHaveValue("Budi");
   });
@@ -111,12 +116,12 @@ describe("SettingsSecurity", () => {
     await user.type(field("Password saat ini"), "lama lama lama");
     await user.type(field("Password baru"), "gunung laut merah 7");
     await user.type(field("Ulangi password baru"), "gunung laut merah 8");
-    await user.click(button("Ganti password"));
+    await press(user, "Ganti password");
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(changePassword).not.toHaveBeenCalled();
 
     await user.type(field("Ulangi password baru"), "{Backspace}7");
-    await user.click(button("Ganti password"));
+    await press(user, "Ganti password");
     expect(await screen.findByText(/^Password diganti/)).toBeInTheDocument();
     expect(field("Password saat ini")).toHaveValue("");
     expect(field("Password baru")).toHaveValue("");
@@ -128,16 +133,16 @@ describe("SettingsSecurity", () => {
     await user.type(field("Password saat ini"), "salah salah");
     await user.type(field("Password baru"), "gunung laut merah 7");
     await user.type(field("Ulangi password baru"), "gunung laut merah 7");
-    await user.click(button("Ganti password"));
+    await press(user, "Ganti password");
     expect(await screen.findByText("Password salah.")).toBeInTheDocument();
   });
 
   it("ends all sessions only after a confirmation", async () => {
     const { logoutAll, user } = setup();
     confirm.mockReturnValueOnce(false);
-    await user.click(button("Keluar dari semua perangkat"));
+    await press(user, "Keluar dari semua perangkat");
     expect(logoutAll).not.toHaveBeenCalled();
-    await user.click(button("Keluar dari semua perangkat"));
+    await press(user, "Keluar dari semua perangkat");
     expect(await screen.findByText("Sesi gagal diakhiri.")).toBeInTheDocument();
   });
 });
@@ -178,7 +183,7 @@ describe("AISettingsForm", () => {
     // Backups are asked in the order of the server, whatever order they are switched on in.
     await user.click(screen.getByRole("switch", { name: /anthropic-chat/ }));
     await user.click(screen.getByRole("switch", { name: /gemini-chat/ }));
-    await user.click(button("Simpan perubahan"));
+    await press(user, "Simpan perubahan");
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ chat: expect.objectContaining({ provider: "openai", model: "openai-chat", fallbacks: ["gemini", "anthropic"] }) }));
   });
@@ -192,7 +197,7 @@ describe("AISettingsForm", () => {
   it("tests what is on the page, saved or not", async () => {
     const { test, save, user } = setup();
     await user.selectOptions(chatProvider(), "openai");
-    await user.click(button("Kirim uji coba"));
+    await press(user, "Kirim uji coba");
     expect(await screen.findByText("Halo, saya asisten.")).toBeInTheDocument();
     expect(screen.getByText(/120 token · biaya tidak diketahui/)).toBeInTheDocument();
     expect(test).toHaveBeenCalledWith(expect.objectContaining({ chat: expect.objectContaining({ provider: "openai" }) }));
@@ -205,7 +210,7 @@ describe("AISettingsForm", () => {
   ])("says so when %s", async (_name, outcome, message) => {
     const { test, user } = setup();
     test.mockImplementationOnce(outcome);
-    await user.click(button("Kirim uji coba"));
+    await press(user, "Kirim uji coba");
     expect(await screen.findByText(message)).toBeInTheDocument();
   });
 
@@ -220,9 +225,9 @@ describe("AISettingsForm", () => {
   it("returns to the settings of the server", async () => {
     const { resetToDefaults, user } = setup();
     confirm.mockReturnValueOnce(false);
-    await user.click(button("Kembalikan ke bawaan"));
+    await press(user, "Kembalikan ke bawaan");
     expect(resetToDefaults).not.toHaveBeenCalled();
-    await user.click(button("Kembalikan ke bawaan"));
+    await press(user, "Kembalikan ke bawaan");
     expect(await screen.findByText("Dikembalikan.")).toBeInTheDocument();
     expect(screen.getByText("Saat ini memakai pengaturan dari server.")).toBeInTheDocument();
   });
@@ -248,20 +253,20 @@ describe("SitesManager", () => {
 
   it("creates a site with its first admin", async () => {
     const { createSite, user } = setup();
-    await user.click(button("Tambah situs"));
+    await press(user, "Tambah situs");
     await user.type(screen.getByLabelText(/^Nama pemilik/), "Citra");
     await user.type(screen.getByPlaceholderText("example.com"), "citra.example");
     await user.type(screen.getByLabelText(/^Email admin/), "citra@example.com");
     await user.type(screen.getByLabelText(/^Password sementara/), "pendek");
-    await user.click(button("Buat situs"));
+    await press(user, "Buat situs");
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(createSite).not.toHaveBeenCalled();
 
     await user.type(screen.getByLabelText(/^Password sementara/), " tetapi cukup panjang");
     createSite.mockResolvedValueOnce({ success: false, error: "Periksa isian.", fieldErrors: { adminEmail: "Sudah dipakai." } });
-    await user.click(button("Buat situs"));
+    await press(user, "Buat situs");
     expect(await screen.findByText("Sudah dipakai.")).toBeInTheDocument();
-    await user.click(button("Buat situs"));
+    await press(user, "Buat situs");
     expect(await screen.findByText("Situs dibuat.")).toBeInTheDocument();
     expect(createSite).toHaveBeenLastCalledWith({ name: "Citra", domains: ["citra.example"], adminEmail: "citra@example.com", adminPassword: "pendek tetapi cukup panjang" });
     expect(screen.queryByLabelText(/^Email admin/)).not.toBeInTheDocument();
@@ -269,10 +274,10 @@ describe("SitesManager", () => {
 
   it("changes the name and domains, never the account", async () => {
     const { updateSite, user } = setup();
-    await user.click(button("Ubah: Situs b"));
+    await press(user, "Ubah: Situs b");
     expect(screen.queryByLabelText(/^Email admin/)).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(/^Nama pemilik/), " baru");
-    await user.click(button("Simpan"));
+    await press(user, "Simpan");
     expect(await screen.findByText("Situs diperbarui.")).toBeInTheDocument();
     expect(updateSite).toHaveBeenCalledWith({ id: "b", values: { name: "Situs b baru", domains: ["b.example"] } });
   });
@@ -282,11 +287,11 @@ describe("SitesManager", () => {
     expect(screen.queryByRole("button", { name: "Hapus: Situs a" })).not.toBeInTheDocument();
     for (const answer of [null, "", "situs b"]) {
       prompt.mockReturnValueOnce(answer);
-      await user.click(button("Hapus: Situs b"));
+      await press(user, "Hapus: Situs b");
     }
     expect(deleteSite).not.toHaveBeenCalled();
     prompt.mockReturnValueOnce("Situs b ");
-    await user.click(button("Hapus: Situs b"));
+    await press(user, "Hapus: Situs b");
     expect(await screen.findByText("Situs dihapus.")).toBeInTheDocument();
     expect(deleteSite).toHaveBeenCalledWith({ id: "b" });
   });

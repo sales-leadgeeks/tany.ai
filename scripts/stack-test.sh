@@ -60,8 +60,27 @@ SUPABASE_BUCKET=none
 SUPABASE_SERVICE_ROLE=none
 ENV
 
+# Everything on the ports 80 and 443, whatever its state.
+port_users() {
+  { sudo -n ss -Htuanp 2>/dev/null || ss -Htuanp 2>/dev/null; } | awk '$5 ~ /:(80|443)$/' || true
+}
+
+# Another program can hold a port for a moment, which says nothing about the stack.
+start() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if compose up --detach --wait --wait-timeout 180 2>&1 | tee "$work/start"; then
+      return 0
+    fi
+    grep -q 'address already in use' "$work/start" || return 1
+    printf 'attempt %s: a port is in use by\n%s\n' "$attempt" "$(port_users)"
+    sleep 5
+  done
+  return 1
+}
+
 printf '\n==> start\n'
-compose up --detach --wait --wait-timeout 180
+start
 ADMIN_PASSWORD="$(secret)"
 export ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD
 compose run --rm --no-deps -e ADMIN_BOOTSTRAP_PASSWORD="$ADMIN_PASSWORD" --entrypoint /app/seed api

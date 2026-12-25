@@ -54,6 +54,7 @@ describe("LeadsList", () => {
     deleteLead.mockResolvedValueOnce({ success: false, error: "Lead gagal dihapus." });
     await user.click(remove);
     expect(await screen.findByText("Lead gagal dihapus.")).toBeInTheDocument();
+    await waitFor(() => expect(remove).toBeEnabled());
     await user.click(remove);
     expect(await screen.findByText("Lead dihapus.")).toBeInTheDocument();
   });
