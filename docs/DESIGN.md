@@ -123,10 +123,13 @@ capitals for effect, no letter spacing for effect, no italics.
 - **Grid of 4 px.** Rows are separated by 1 px rules, sections by space (96 px on the
   public page, 48 px in the admin panel). A frame is only for something that floats or
   takes input.
-- **Radius:** 4 px for controls, 2 px for marks and bars, 0 for areas. Round only where
-  the thing is round: switch and radio button.
-- **Depth:** one shadow, for menus, dialogs and messages above the page. Nothing else
-  leaves the sheet.
+- **Radius:** 4 px for controls in the admin panel and at the login, 12 px on the public
+  page (`--control-radius`), 22 px for its cards and the question field, 2 px for marks and
+  bars, 0 for areas.
+- **Cards** (`.card`) are only on the public page: the price list, each project, the contact
+  form. White on white, so a wide soft shadow shows where they end. In the dark a shadow
+  cannot be seen, and an edge of 1 px takes its place.
+- **Depth:** besides the cards one shadow, for menus, dialogs and messages above the page.
 - **Density:** the public page breathes. The admin panel is for work: rows of 44 to 56 px
   for one line of text, more with a description.
 
@@ -140,14 +143,14 @@ capitals for effect, no letter spacing for effect, no italics.
 │ John Doe                   │                                              │
 │                            │ Berapa harganya,                             │
 │ what, where, bio, desk     │ dan berapa lama?                             │
-│                            │                       Lama     0   10   20 jt│
-│ ────────────────────────── │ ───────────────────────────────────────────  │
-│ A question, large          │ ▒Website Development▒ 3-6      ▪▪▪▪▪▪▪▪▪▪▪▪   │
-│ The answer names ▒Website▒ │ description           minggu   IDR 5 – 20 jt │
-│                            │ ───────────────────────────────────────────  │
-│ ┌────────────────────────┐ │ Landing Page Sprint   …                      │
-│ │ Tanya harga…    [Tanya]│ │                                              │
-│ └────────────────────────┘ │ Pernah mengerjakan apa?                      │
+│                            │╭────────────────────────────────────────────╮│
+│ ────────────────────────── ││                      Lama     0  10   20 jt││
+│ A question, large          ││▒Website Development▒ 3-6      ▪▪▪▪▪▪▪▪▪▪▪▪ ││
+│ The answer names ▒Website▒ ││description           minggu   IDR 5 – 20 jt││
+│                            ││─────────────────────────────────────────── ││
+│ ╭────────────────────────╮ ││Landing Page Sprint   …                     ││
+│ │ Tanya harga…    (Tanya)│ │╰────────────────────────────────────────────╯│
+│ ╰────────────────────────╯ │ Pernah mengerjakan apa?                      │
 │ Riwayat   Percakapan baru  │                                              │
 └────────────────────────────┴──────────────────────────────────────────────┘
 ```
@@ -238,7 +241,8 @@ The quieter half of the same idea. It runs once per question.
 2. The answer arrives as text, at the speed of the network. Nothing is played for effect.
 3. As soon as a name from the page is complete in the answer, the marker runs over it. In
    the list it does so when the line is in view, so a visitor who scrolls down later still
-   sees it, left to right, in the order of the text.
+   sees it, left to right, in the order of the text. Behind the bar of a service the marker
+   then fills its price.
 4. The next question lifts the marks.
 
 An older answer can be marked again: following one of its names makes it the current one.
@@ -250,6 +254,34 @@ was *named*, which is true, and not that it was the source, which the browser ca
 
 Everything survives without it. The marked name is a link to its line; without JavaScript
 the page is complete; with reduced motion the marks are simply there.
+
+### The opening
+
+**Ask here, and the owner's own price list answers there.** On the first visit of a session
+the page shows that sentence once, with its own parts:
+
+| Moment | What moves | What to notice |
+|---|---|---|
+| The page has been calm for a second | The question of the first "Tanya soal ini" types itself into the field | This is where to ask |
+| It is complete | "Tanya" is pressed and sends out one ring | This sends it |
+| | The highlighter leaves the desk and flies to that service | The answer is over there |
+| It has landed | It pulls the marker across the name and parks behind it | This line is meant |
+| | The marker fills the price, which comes closer, and all rests | This is what it costs |
+| | The price goes back, the pen flies home | The page is as before |
+
+- On a phone the list is out of sight. The question is typed and sent, and the line is marked
+  when the visitor scrolls to it. Below about 710 px of height there is no pen, and the
+  marker runs by itself.
+- **It is an example and claims nothing.** No question is sent, no answer is written. It ends
+  with a clean page, and is hidden from screen readers.
+- **It never stands in the way.** The page is complete before, meanwhile and after. The first
+  key, click, touch or scroll ends it at once. It takes less than five seconds, so it needs
+  no button to pause it. The name at the top and the menu do not move.
+- It is left out with reduced motion, after the first time in a session, when a conversation
+  is open. A field that is too narrow for the name of a service gets the question about prices.
+- [`ask-scene.ts`](../frontend/components/home/ask-scene.ts) says what happens when,
+  [`living-ui.js`](../frontend/src/motion/living-ui.js) how things move. Both are loaded after
+  the page. The kit has only what the scene needs: `typeIn`, `press`, `glide`, `push`.
 
 ## 8. Motion
 
@@ -263,10 +295,13 @@ sight, direct attention once, or play the signature. Without a job it is not bui
 | `--t-move` | 400 ms | What travels: rows, a title, the marker, a drawn check |
 | `--e` | `cubic-bezier(0.23, 1, 0.32, 1)` | Everything: fast start, long settling |
 
-Scripts read the same tokens from the page (`lib/motion.ts`), so there is one source.
+Scripts read the same tokens from the page (`lib/motion.ts`), so there is one source. The
+opening is slower than the interface, because it is watched and not used: 0.6 to 0.8 s for
+big moves, with `cubic-bezier(.65, 0, .35, 1)` for what travels or fills.
 
 | Where | What moves | Job | How |
 |---|---|---|---|
+| Public page, first visit | The opening | Signature | `ask-scene.ts`, Web Animations |
 | Public page | The desk gathers | Signature | Scroll-driven, transform |
 | Asking | The question travels, names get marked | Signature | Web Animations; marker in CSS |
 | Table rows and lists | Rows glide to their new place, a new one fades in | Continuity | `useListMotion`, transform only |

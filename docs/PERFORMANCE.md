@@ -25,7 +25,7 @@ Compressed sizes of a first visit. CSS is 12 kB and the font 71 kB everywhere.
 
 | Page | JavaScript | What it adds |
 |---|---|---|
-| `/` | 175 kB | React and Next.js are 120 kB of it. A test fails above 185 kB |
+| `/` | 179 kB | React and Next.js are 120 kB of it, the opening scene 3 kB, only on a first visit. A test fails above 185 kB |
 | `/login`, `/admin`, lists | 156–169 kB | |
 | Pages with forms | 209–212 kB | `react-hook-form` and `zod` |
 | Skills, services, projects | 229–234 kB | `dnd-kit` for sorting, only on these pages |

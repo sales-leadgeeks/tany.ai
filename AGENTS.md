@@ -68,6 +68,7 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
 - **Texts:** No text in components. Add it to `messages/id/*.json` and `messages/en/*.json`; use `getI18n()` on the server and `useI18n()` in client components. Client components only get the groups their layout or page passes to `I18nProvider`.
 - **Validation:** Forms and payloads are validated using Zod schemas in `lib/validators.ts`. Each is a function of the translator: `skillSchema(t)`.
 - **Design:** [DESIGN.md](docs/DESIGN.md) says why things look and move as they do. Tailwind's own colours, sizes, radii and shadows are removed, so a class such as `text-sm` or `bg-white` does nothing: use the tokens in `globals.css`. An animation needs one of the five jobs listed there.
+- **Opening scene:** `components/home/ask-scene.ts` with the kit in `src/motion/`. It must stay under five seconds, end at the first touch and leave nothing behind; `tests/e2e/opening.spec.ts` checks it.
 - **CSS:** Element defaults go in `@layer base` in `globals.css`; an unlayered rule overrides every Tailwind utility.
 - **Notifications:** Results of a form appear in a `StatusMessage` next to it; results of a list or of several rows in a toast (`useToast`). Ask before anything that cannot be undone with `useConfirm`, never with `window.confirm` or a toast.
 - **Interactivity:** Drag-and-drop functionality implemented with `@dnd-kit`.

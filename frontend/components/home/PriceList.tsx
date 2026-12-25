@@ -15,7 +15,7 @@ export async function PriceList({ services }: { services: KnowledgeService[] }) 
   const { t, format } = await getI18n();
   const scale = createPriceScale(services.map(({ priceRange }) => priceRange));
   return (
-    <div>
+    <div className="card px-4 pt-5 pb-1 sm:px-7 lg:-mx-7">
       <div aria-hidden="true" className={clsx("pb-2 text-fine text-ink-2", COLUMNS)}>
         <span className="col-start-2 hidden @2xl:block">{t("site.services.duration")}</span>
         {scale ? (
@@ -34,7 +34,7 @@ export async function PriceList({ services }: { services: KnowledgeService[] }) 
           <span className="hidden @2xl:block">{t("site.services.price")}</span>
         )}
       </div>
-      <ul className="border-b border-rule">
+      <ul>
         {services.map((service, index) => {
           const span = scale?.spans[index];
           return (
@@ -57,16 +57,16 @@ export async function PriceList({ services }: { services: KnowledgeService[] }) 
                   </>
                 ) : null}
               </p>
-              <div className="@2xl:row-span-2 @2xl:pt-0.5">
+              <div data-price="" className="@2xl:row-span-2 @2xl:pt-0.5">
                 <p className="font-semibold">{format.knowledgePriceRange(service.priceRange, service.currency)}</p>
                 {span ? (
                   <div aria-hidden="true" className="relative mt-2 h-2">
                     {/* Beside the axis the bar speaks for itself; on a phone the axis scrolls away. */}
                     <span className="absolute inset-x-0 top-1/2 h-px bg-rule @2xl:hidden" />
-                    <span
-                      className="absolute inset-y-0 min-w-1 rounded-mark bg-ink"
-                      style={{ left: percent(span.from), width: percent(span.to - span.from) }}
-                    />
+                    <span className="absolute inset-y-0 min-w-1" style={{ left: percent(span.from), width: percent(span.to - span.from) }}>
+                      <span className="price-band absolute -inset-x-1 -inset-y-1 rounded-mark" />
+                      <span className="absolute inset-0 rounded-mark bg-ink" />
+                    </span>
                   </div>
                 ) : null}
               </div>

@@ -35,6 +35,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
   const send = async () => {
     const question = textareaRef.current?.value.trim();
     // The ref is set synchronously; the state updates too late to stop a double Enter.
+    if (!question) textareaRef.current?.focus();
     if (!question || answering || sendingRef.current) return;
     sendingRef.current = true;
     setIsSending(true);
@@ -91,7 +92,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setShowShortcuts(false);
           }}
-          className="absolute inset-x-0 bottom-full z-30 mb-2 rounded-control border border-ink bg-sheet px-4 pt-3 pb-1 shadow-float transition-[opacity,transform] duration-(--t-ui) motion-safe:starting:translate-y-1.5 starting:opacity-0"
+          className="absolute inset-x-0 bottom-full z-30 mb-2 rounded-card border border-ink bg-sheet px-5 pt-4 pb-2 shadow-float transition-[opacity,transform] duration-(--t-ui) motion-safe:starting:translate-y-1.5 starting:opacity-0"
         >
           <p id="chat-shortcuts" className="pb-2 text-fine text-ink-2">
             {t("chat.shortcuts.title")}
@@ -121,8 +122,11 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           event.preventDefault();
           void send();
         }}
-        className="flex w-full items-end gap-2 rounded-control border border-ink bg-ask-field p-1 pl-4 outline-ink focus-within:outline-2"
+        data-ask-field=""
+        // The button follows the corner of the field: its radius less the space between them.
+        className="relative flex w-full items-end gap-2 rounded-card border border-ink bg-ask-field p-1.5 pl-4.5 shadow-(--card) outline-ink transition-shadow [--control-radius:0.9375rem] focus-within:outline-2 hover:shadow-float short:p-1 short:pl-4.5 short:[--control-radius:1.0625rem]"
       >
+        <span data-example="" aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-22 left-4.5 my-auto h-6 overflow-hidden leading-6 whitespace-nowrap max-lg:text-small max-lg:leading-6" />
         <textarea
           ref={textareaRef}
           // The bar below the price list leads here. On a phone the field then stands at the
@@ -141,7 +145,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           disabled={!hydrated}
           // Not disabled, or the button would lose the focus while the answer arrives.
           aria-disabled={busy || undefined}
-          className={buttonClass({ className: "min-w-20 md:min-h-11" })}
+          className={buttonClass({ className: "min-w-18 md:min-h-11" })}
         >
           {t("chat.input.send")}
         </button>

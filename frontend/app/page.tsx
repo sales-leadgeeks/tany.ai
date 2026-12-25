@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 
 import { ChatWindow } from "@/components/chat/ChatWindow";
 import { AskBar } from "@/components/home/AskBar";
+import { AskScene } from "@/components/home/AskScene";
+import type { ExampleLine } from "@/components/home/ask-scene";
 import { ContactSection } from "@/components/home/ContactSection";
 import { PageSection } from "@/components/home/PageSection";
 import { PriceList } from "@/components/home/PriceList";
@@ -17,8 +19,9 @@ import { I18nProvider } from "@/lib/i18n/client";
 import { homePath, LOCALES } from "@/lib/i18n/config";
 import { isApiError } from "@/lib/api-client";
 import { getI18n, getMessages } from "@/lib/i18n/server";
-import { fetchKnowledgeBase, type KnowledgeProfile } from "@/lib/knowledge";
-import { linesOf } from "@/lib/marks";
+import type { Translate } from "@/lib/i18n/translator";
+import { fetchKnowledgeBase, type KnowledgeProfile, type KnowledgeService } from "@/lib/knowledge";
+import { lineAnchor, linesOf } from "@/lib/marks";
 import { CARD_SIZE, languageAlternates, OPEN_GRAPH_LOCALES } from "@/lib/seo";
 import { siteOrigin } from "@/lib/site";
 import { serializeJsonLd, structuredData } from "@/lib/structured-data";
@@ -83,7 +86,7 @@ export default async function HomePage() {
       <a href="#main" className="skip-link">
         {t("common.skipToContent")}
       </a>
-      <div className="[--ask-width:26rem] xl:[--ask-width:31rem]">
+      <div className="[--ask-width:26rem] [--control-radius:0.75rem] xl:[--ask-width:31rem]">
         <SiteHeader sections={sections} />
         <main id="main" className="lg:grid lg:grid-cols-[var(--ask-width)_minmax(0,1fr)]">
           <ChatWindow
@@ -101,6 +104,7 @@ export default async function HomePage() {
                 {services.length ? (
                   <PageSection id="services" question={t("site.services.title")}>
                     <PriceList services={services} />
+                    <AskScene lines={exampleLines(services, t)} />
                   </PageSection>
                 ) : null}
                 {projects.length ? (
@@ -124,6 +128,12 @@ export default async function HomePage() {
       </div>
     </I18nProvider>
   );
+}
+
+/** The questions that the list itself asks, and a short one for fields that are too narrow. */
+function exampleLines(services: KnowledgeService[], t: Translate): ExampleLine[] {
+  const lines = services.map(({ id, name }) => ({ anchor: lineAnchor({ kind: "service", id }), question: t("site.intro.askAbout", { name }) }));
+  return [...lines, { anchor: lines[0].anchor, question: t("site.intro.askPrice") }];
 }
 
 /** A long word would break in the middle at the largest size. */

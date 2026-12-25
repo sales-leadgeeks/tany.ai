@@ -11,9 +11,9 @@ export async function AskBar() {
   return (
     <div className="pointer-events-none absolute -inset-x-5 top-[72dvh] bottom-0 z-20 flex flex-col justify-end sm:-inset-x-8 lg:hidden">
       <a href="#question" className="pointer-events-auto sticky bottom-0 bg-ask px-5 py-3 -outline-offset-2 sm:px-8">
-        <span className="flex items-center justify-between gap-3 rounded-control border border-ink bg-ask-field p-1 pl-4">
+        <span className="flex items-center justify-between gap-3 rounded-card border border-ink bg-ask-field p-1.5 pl-4.5 [--control-radius:0.9375rem]">
           <span className="truncate text-ink-2">{t("chat.input.placeholder")}</span>
-          <span className={buttonClass({ className: "min-w-20" })}>{t("chat.input.send")}</span>
+          <span className={buttonClass({ className: "min-w-18" })}>{t("chat.input.send")}</span>
         </span>
       </a>
     </div>

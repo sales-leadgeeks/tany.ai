@@ -14,9 +14,11 @@ export async function ContactSection({ profile }: { profile: KnowledgeProfile })
     <PageSection id="contact" question={t("site.contact.title")}>
       <div className="max-w-[40rem] space-y-6">
         <p>{t("site.contact.description")}</p>
-        <LeadForm />
+        <div className="card px-4 py-6 sm:p-7 lg:-mx-7">
+          <LeadForm />
+        </div>
         {email || whatsApp ? (
-          <div className="border-t border-rule pt-5">
+          <div className="pt-2">
             <h3 className="font-semibold">{t("site.contact.direct")}</h3>
             <ul className="mt-1 flex flex-wrap gap-x-8">
               {email ? (

@@ -16,7 +16,7 @@ function address(url: string): string {
 export async function ProjectList({ projects }: { projects: KnowledgeProject[] }) {
   const { t, format } = await getI18n();
   return (
-    <ul className="border-b border-rule">
+    <ul className="space-y-5 lg:-mx-7">
       {projects.map((project) => {
         const facts = [
           [t("site.portfolio.category"), project.category],
@@ -29,7 +29,7 @@ export async function ProjectList({ projects }: { projects: KnowledgeProject[] }
           <li
             key={project.id}
             id={lineAnchor({ kind: "project", id: project.id })}
-            className="space-y-4 border-t border-rule py-6 @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] @2xl:gap-x-10 @2xl:space-y-0"
+            className="card space-y-4 px-4 py-6 sm:p-7 @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] @2xl:gap-x-10 @2xl:space-y-0"
           >
             <div className="space-y-2">
               <h3 className="q-3">

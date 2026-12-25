@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../src/motion/living-ui.css" layer(components);
 @custom-variant dark (&:where(.dark, .dark *));
 /* Laptops with little height, where the conversation has a column of its own. */
 @custom-variant short (@media (width >= 64rem) and (height < 54rem));
@@ -42,6 +43,9 @@
   --danger: #b3261e;
   --ok: #1e6b3a;
   --float: 0 10px 30px rgb(25 26 30 / 0.16);
+  --card: 0 0 0 1px rgb(25 26 30 / 0.04), 0 2px 6px rgb(25 26 30 / 0.04), 0 24px 60px -12px rgb(25 26 30 / 0.16);
+  --card-edge: transparent;
+  --control-radius: 4px;
 
   /* The things on the desk. Paper stays paper in the dark. */
   --paper: #ffffff;
@@ -73,6 +77,8 @@
   --danger: #ff9f97;
   --ok: #93d5a5;
   --float: 0 10px 30px rgb(0 0 0 / 0.45);
+  --card: none;
+  --card-edge: var(--rule);
   --paper: #efece5;
   --paper-line: #c5c2bb;
   --folder: #8f5263;
@@ -97,7 +103,8 @@
   --color-ok: var(--ok);
 
   --radius-*: initial;
-  --radius-control: 4px;
+  --radius-control: var(--control-radius);
+  --radius-card: 22px;
   --radius-mark: 2px;
 
   --shadow-*: initial;
@@ -222,6 +229,34 @@
   [data-marked] .mark-target {
     background-size: 100% 92%;
     transition: background-size var(--t-move) var(--e);
+  }
+
+  /* The price of a marked line: the marker runs behind its bar, after the name. */
+  .price-band {
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    background-color: var(--mark);
+    transition: transform var(--t-press) var(--e);
+  }
+  [data-marked] .price-band {
+    transform: none;
+    transition: transform 0.8s cubic-bezier(0.65, 0, 0.35, 1) var(--t-move);
+  }
+
+  /* White paper on the white page: only its shadow shows it, and in the dark an edge. */
+  .card {
+    border: 1px solid var(--card-edge);
+    border-radius: var(--radius-card, 22px);
+    background-color: var(--sheet);
+    box-shadow: var(--card);
+  }
+
+  /* An example that is typed into the question field takes the place of the hint. */
+  [data-ask-field][data-showing] textarea::placeholder {
+    color: transparent !important;
+  }
+  [data-ask-field]:not([data-showing]) [data-example] {
+    display: none;
   }
 
   /* The writer's place in an answer that is still arriving: right behind the last word. */
@@ -789,8 +824,9 @@
   }
 
   .mark-target,
+  .price-band,
   .fold {
-    transition: none;
+    transition: none !important;
   }
 
   .dialog,
