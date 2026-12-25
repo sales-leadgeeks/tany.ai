@@ -18,6 +18,7 @@ import { Form } from "@/components/ui/Form";
 import { SaveBar } from "./SaveBar";
 import { Button } from "./ui/button";
 import { Section } from "./ui/section";
+import { useConfirm } from "./ui/confirm";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
 import { Select } from "./ui/select";
@@ -65,7 +66,8 @@ export function AISettingsForm({ overview: initial, save, resetToDefaults, test 
   });
   const chatProvider = useWatch({ control, name: "chat.provider" });
   const embeddingModel = useWatch({ control, name: "embeddings" });
-  useUnsavedChanges(isDirty && !saving);
+  const leave = useUnsavedChanges(isDirty && !saving);
+  const { confirm, dialog } = useConfirm();
 
   const { providers } = overview;
   const backups = providers.filter(
@@ -91,8 +93,9 @@ export function AISettingsForm({ overview: initial, save, resetToDefaults, test 
     startSaving(async () => apply(await save(getValues())));
   };
 
-  const restoreServerSettings = () => {
-    if (!window.confirm(t("insights.ai.confirmRestore"))) return;
+  const restoreServerSettings = async () => {
+    const yes = await confirm({ title: t("insights.ai.confirmRestore"), description: t("common.cannotUndo"), action: t("insights.ai.restore") });
+    if (!yes) return;
     setStatus(null);
     startSaving(async () => apply(await resetToDefaults()));
   };
@@ -113,6 +116,8 @@ export function AISettingsForm({ overview: initial, save, resetToDefaults, test 
 
   return (
     <Form onSubmit={handleSubmit(submit)}>
+      {leave.dialog}
+      {dialog}
       <StatusMessage status={status} className="mb-4" />
       <div className="space-y-12">
         <Section
@@ -292,7 +297,7 @@ function TestSection({ run }: { run: (prompt: string) => Promise<ActionResult<AI
         <Field label={t("insights.ai.testPrompt")}>
           <Textarea rows={2} maxLength={2000} value={prompt} onChange={(event) => setPrompt(event.target.value)} />
         </Field>
-        <Button variant="secondary" onClick={start} disabled={testing || prompt.trim() === ""}>
+        <Button variant="secondary" onClick={start} disabled={prompt.trim() === ""} pending={testing}>
           {testing ? t("insights.ai.testWaiting") : t("insights.ai.testSend")}
         </Button>
         <div role="status" aria-live="polite">

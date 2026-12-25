@@ -53,5 +53,7 @@
     "other": "Lihat {count} baris yang ditandai"
   },
   "open": "Sedang dibuka",
-  "stopped": "Jawaban ini terhenti dan belum lengkap."
+  "stopped": "Jawaban ini terhenti dan belum lengkap.",
+  "noHistoryHint": "Percakapan Anda di browser ini tersimpan di sini, jadi bisa dilanjutkan nanti.",
+  "startAsking": "Tanya sesuatu"
 }

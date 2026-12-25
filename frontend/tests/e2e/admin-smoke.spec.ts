@@ -1,7 +1,6 @@
-import { expect, login, test } from "./fixtures";
+import { answer, expect, login, test } from "./fixtures";
 
 test("skills can be added, reordered, renamed, searched and deleted", async ({ adminPage: page }) => {
-  page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/admin/skills");
 
   await page.getByLabel("Nama keahlian").fill("Playwright");
@@ -25,6 +24,7 @@ test("skills can be added, reordered, renamed, searched and deleted", async ({ a
   await expect(rows).toHaveCount(1);
   await page.getByRole("searchbox", { name: "Cari keahlian" }).fill("");
   await page.getByRole("button", { name: "Hapus Playwright E2E" }).click();
+  await answer(page, "Hapus");
   await expect(rows).toHaveCount(2);
 });
 
@@ -44,7 +44,6 @@ test("a deactivated service disappears from the public site", async ({ adminPage
 });
 
 test("projects can be created and deleted", async ({ adminPage: page }) => {
-  page.on("dialog", (dialog) => dialog.accept());
   const title = `Proyek QA ${Date.now()}`;
   await page.goto("/admin/projects");
   await page.getByRole("button", { name: "Tambah proyek" }).click();
@@ -56,6 +55,7 @@ test("projects can be created and deleted", async ({ adminPage: page }) => {
   await expect(row).toBeVisible();
 
   await row.getByRole("button", { name: `Hapus ${title}` }).click();
+  await answer(page, "Hapus");
   await expect(row).toHaveCount(0);
 });
 
@@ -77,13 +77,13 @@ test("unsaved profile changes are not lost by accident", async ({ adminPage: pag
   await page.goto("/admin/profile");
   await page.getByLabel("Lokasi").fill("Bandung");
 
-  page.once("dialog", (dialog) => dialog.dismiss());
   await page.getByRole("link", { name: "Keahlian" }).click();
+  await answer(page, "Lanjut mengedit");
   await expect(page).toHaveURL(/\/admin\/profile/);
   await expect(page.getByLabel("Lokasi")).toHaveValue("Bandung");
 
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("link", { name: "Keahlian" }).click();
+  await answer(page, "Tinggalkan");
   await expect(page).toHaveURL(/\/admin\/skills/);
 });
 
@@ -101,11 +101,11 @@ test("conversations can be read and deleted", async ({ page, adminPage }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Salin jawaban" })).toBeVisible();
 
-  adminPage.on("dialog", (dialog) => dialog.accept());
   await adminPage.goto("/admin/chats");
   await adminPage.getByRole("link", { name: /Apakah bisa cicilan/ }).click();
   await expect(adminPage.locator("strong", { hasText: "Layanan aktif" })).toBeVisible();
   await adminPage.getByRole("button", { name: "Hapus percakapan" }).click();
+  await answer(adminPage, "Hapus");
   await expect(adminPage).toHaveURL(/\/admin\/chats$/);
   await expect(adminPage.getByText("Belum ada percakapan")).toBeVisible();
 });
@@ -127,7 +127,6 @@ test("analytics says when it is switched off", async ({ adminPage: page, mockSta
 });
 
 test("another AI model can be tested, saved and taken back", async ({ adminPage: page }) => {
-  page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/admin/ai");
   await expect(page.getByText("Saat ini memakai pengaturan dari server.")).toBeVisible();
   await expect(page.getByLabel("Penyedia", { exact: false }).first().locator("option", { hasText: "Ollama" })).toBeDisabled();
@@ -160,6 +159,7 @@ test("another AI model can be tested, saved and taken back", async ({ adminPage:
   await expect(page.getByLabel("Batas token jawaban")).toHaveValue("4096");
 
   await page.getByRole("button", { name: "Kembalikan ke bawaan" }).click();
+  await answer(page, "Kembalikan ke bawaan");
   await expect(model).toHaveValue("gemini-3.8-flash");
   await expect(page.getByRole("button", { name: "Kembalikan ke bawaan" })).toHaveCount(0);
 });
@@ -229,9 +229,9 @@ test("the password can be changed, and other devices are signed out", async ({ a
 });
 
 test("signing out everywhere ends this session too", async ({ adminPage: page }) => {
-  page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/admin/settings");
   await page.getByRole("button", { name: "Keluar dari semua perangkat" }).click();
+  await answer(page, "Keluar dari semua perangkat");
   await expect(page).toHaveURL(/\/login/);
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/login/);

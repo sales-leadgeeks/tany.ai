@@ -119,3 +119,8 @@ export async function expectEnglish(page: Page): Promise<void> {
   const key = /^(admin|chat|common|content|errors|insights|login|site)(\.\w+)+$/;
   expect(shown.filter((text) => key.test(text)), `message keys on ${page.url()}`).toEqual([]);
 }
+
+/** Answers the question in the open dialog with one of its buttons. */
+export async function answer(page: Page, button: string) {
+  await page.getByRole("dialog").getByRole("button", { name: button, exact: true }).click();
+}

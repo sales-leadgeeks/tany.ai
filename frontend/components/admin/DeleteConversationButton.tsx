@@ -6,6 +6,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { useI18n } from "@/lib/i18n/client";
 
 import { Button } from "./ui/button";
+import { useConfirm } from "./ui/confirm";
 import { StatusMessage, type Status } from "./ui/status-message";
 
 type DeleteConversationButtonProps = {
@@ -18,8 +19,11 @@ export function DeleteConversationButton({ id, deleteConversation }: DeleteConve
   const [status, setStatus] = useState<Status>(null);
   const [pending, startTransition] = useTransition();
 
-  const handleClick = () => {
-    if (!window.confirm(t("admin.chats.confirmDelete"))) return;
+  const { confirm, dialog } = useConfirm();
+
+  const handleClick = async () => {
+    const yes = await confirm({ title: t("admin.chats.confirmDelete"), description: t("common.cannotUndo"), action: t("common.delete"), danger: true });
+    if (!yes) return;
     startTransition(async () => {
       const result = await deleteConversation(id);
       // On success the action redirects to the list.
@@ -29,8 +33,9 @@ export function DeleteConversationButton({ id, deleteConversation }: DeleteConve
 
   return (
     <div className="flex flex-wrap items-center gap-3">
+      {dialog}
       <StatusMessage status={status} />
-      <Button variant="danger" onClick={handleClick} disabled={pending}>
+      <Button variant="danger" onClick={handleClick} pending={pending}>
         {pending ? t("admin.chats.deleting") : t("admin.chats.delete")}
       </Button>
     </div>

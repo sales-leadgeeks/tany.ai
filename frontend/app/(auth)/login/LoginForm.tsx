@@ -27,7 +27,7 @@ export function LoginForm({ nextPath = "/admin" }: { nextPath?: string }) {
         <PasswordInput name="password" autoComplete="current-password" />
       </Field>
       <StatusMessage status={state ? { type: "error", message: state.error } : null} />
-      <Button type="submit" className="w-full" disabled={isPending}>
+      <Button type="submit" className="w-full" pending={isPending}>
         {isPending ? t("login.submitting") : t("login.submit")}
       </Button>
     </form>

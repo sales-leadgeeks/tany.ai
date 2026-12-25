@@ -47,18 +47,20 @@ list next to it, and a portfolio has no answers. Without both, the marker has no
 ## 2. Where the look comes from
 
 The desk on which such deals are made in Indonesia: the pastel cardboard folder that every
-proposal arrives in (*stopmap*), a printed price list, and a highlighter. Nothing is
-imitated: no paper texture, no torn edges, no handwriting. Only the logic is taken over.
+proposal arrives in (*stopmap*), a printed price list, and a highlighter. The things are
+drawn flat, see [section 7](#7-the-signature); nothing imitates paper or handwriting.
 
 - **Pink is the asker's side.** The chat, and in the admin panel the questions of visitors.
 - **White is what the owner has written.**
 - **The marker points at a line**: one that an answer names, or the one that was just
-  saved. Its colour says what kind of line it is. Anywhere else it would be decoration.
+  saved. Anywhere else it would be decoration.
+- **Green means done**: a finished step, a sent message, something that was saved.
 
 ## 3. Colour
 
-Roles, never names of hues, in the code. Ratios are for WCAG 2.2: 4.5 for text, 3 for
-controls and focus.
+Neutrals and three colours: pink for what is asked, yellow for the marker, green for done.
+Red appears only for errors and deleting. Roles, never names of hues, in the code. Ratios
+are for WCAG 2.2: 4.5 for text, 3 for controls and focus.
 
 | Token | Light | Dark | Use | Contrast light / dark |
 |---|---|---|---|---|
@@ -72,11 +74,10 @@ controls and focus.
 | `rule` | `#DADBD8` | `#3E4146` | Lines between rows; not needed to understand anything | |
 | `ask-rule` | `#8F5561` | `#B58E97` | The same on `ask` | |
 | `control` | `#7B7D84` | `#868990` | Outline of fields | 4.1 / 4.6 |
-| `mark-service` | `#FFE14A` | `#7A6710` | Marker: a service | ink on it 13.4 / 4.8 |
-| `mark-project` | `#9CD3F5` | `#1D5A80` | Marker: a project | 10.8 / 6.5 |
-| `mark-skill` | `#BFE08F` | `#47631F` | Marker: a skill | 11.8 / 6.0 |
+| `mark` | `#FFE14A` | `#7A6710` | Marker behind text | ink on it 13.4 / 4.8 |
 | `danger` | `#B3261E` | `#FF9F97` | Errors, deleting | 6.5 / 8.2 |
-| `ok` | `#1E6B3A` | `#93D5A5` | Saved, running | 6.5 / 9.5 |
+| `ok` | `#1E6B3A` | `#93D5A5` | Done, saved, running | 6.5 / 9.5 |
+| `paper`, `paper-ink`, `paper-line`, `pen`, `folder`, `folder-back` | | | The things on the desk. They carry no information | |
 
 - Red on pink reaches only 4.1. Errors on `ask` therefore sit in a box with `sheet` as
   its ground.
@@ -138,7 +139,7 @@ capitals for effect, no letter spacing for effect, no italics.
 │                            │            Layanan  Portofolio  Kontak  EN ◐ │
 │ John Doe                   │                                              │
 │                            │ Berapa harganya,                             │
-│ what, where, bio           │ dan berapa lama?                             │
+│ what, where, bio, desk     │ dan berapa lama?                             │
 │                            │                       Lama     0   10   20 jt│
 │ ────────────────────────── │ ───────────────────────────────────────────  │
 │ A question, large          │ ▒Website Development▒ 3-6      ▪▪▪▪▪▪▪▪▪▪▪▪   │
@@ -185,31 +186,59 @@ same place leads back to it.
 └────────────────┴────────────────────────────────────────────────────────┘
 ```
 
-**Admin form.** What a group is about stands to its left, the fields to its right.
+**List with selected rows.** The filters give their place to a dark bar with the number of
+selected rows and what can be done with them. It has the same height, so the list below
+does not move, and it stays in view while the list scrolls.
 
 ```
-│ Kontak               │ Email      [                         ]           │
-│ shown on the site    │ Telepon    [                         ]           │
+│ ▐ ☑ 2 dipilih                                      ◉  ⌀  ⌫  │  ✕ ▌        │
+│ ☑ ⠿ Website Development   IDR 5 – 20 jt   (on)   ↑ ↓ ✎ ⌫                  │
+```
+
+**Admin form.** The groups of a form are steps, from top to bottom. A step whose fields are
+filled in gets a green check. Nothing is locked: the steps show what is left, not an order.
+
+```
+│ ✓ Kontak               Email      [                         ]             │
+│ │                      Telepon    [                         ]             │
+│ ○ Tautan               ...                                                │
 ```
 
 **Conversation in the admin panel.** The same two sides: the question on `ask` to the
 left, the answer on `sheet` to the right of it.
 
 **Page that stands alone.** Login has the asker's side on the left and the form on the
-right. 403, 404 and errors are the asker's side alone: one sentence, and what to do.
+right, below it the tidy desk. 403, 404 and errors are the asker's side alone with the untidy
+one: one sentence, and what to do.
 
 ## 7. The signature
 
-**Ask, then see where the answer stands.** It runs once per question and carries all the
-boldness; everything around it stays quiet.
+**The desk that tidies itself.** Six things from section 2 lie loosely around the question
+field: folder, price list, calendar, envelope, a card with a question mark, highlighter.
+While the visitor scrolls through the prices and projects, they gather into one finished
+quotation in the folder, and the highlighter marks a row of it. That is what the product
+does: loose questions in, one clear answer out.
+
+- One file, [`Desk.tsx`](../frontend/components/Desk.tsx), flat SVG, no outlines, light from
+  the top left. Every thing has a loose and a tidy pose; CSS moves it from one to the other.
+- Scrolling drives it (`animation-timeline`), so it runs at the visitor's speed and backwards.
+  Browsers without that, and visitors with reduced motion, see the loose desk and nothing
+  is missing: the picture is decoration and hidden from screen readers.
+- Pointing at a suggested question lifts the thing that belongs to it: the price list, the
+  calendar or the folder.
+- It leaves when a conversation begins. The space is needed for answers.
+
+### Ask, then see where the answer stands
+
+The quieter half of the same idea. It runs once per question.
 
 1. The question leaves the field, or the button that asked it, and becomes a heading in
-   the conversation. 380 ms on a spring: it is the same sentence, so it travels.
+   the conversation: it is the same sentence, so it travels.
 2. The answer arrives as text, at the speed of the network. Nothing is played for effect.
 3. As soon as a name from the page is complete in the answer, the marker runs over it. In
    the list it does so when the line is in view, so a visitor who scrolls down later still
-   sees it. 260 ms, left to right, in the order of the text.
-4. The next question lifts the marks within 130 ms.
+   sees it, left to right, in the order of the text.
+4. The next question lifts the marks.
 
 An older answer can be marked again: following one of its names makes it the current one.
 
@@ -228,34 +257,34 @@ sight, direct attention once, or play the signature. Without a job it is not bui
 
 | Token | Value | Use |
 |---|---|---|
-| `--t-feedback` | 120 ms | Press, hover, copy |
-| `--t-state` | 200 ms | Switch, message, menu |
-| `--t-state-out` | 130 ms | The same, leaving |
-| `--t-move` | 340 ms | Rows that move, drawer |
-| `--t-move-out` | 220 ms | The same, leaving |
-| `--t-travel` | 380 ms | The question in the signature |
-| `--t-mark` | 260 ms | The marker |
-| `--e-out` | `cubic-bezier(0.2, 0.7, 0.2, 1)` | Things that arrive |
-| `--e-in` | `cubic-bezier(0.5, 0, 0.9, 0.4)` | Things that leave |
-| `--e-spring` | `linear(…)`, damping 0.82 | Things that travel; about 1 % past the target |
+| `--t-press` | 140 ms | Press, hover, anything that leaves |
+| `--t-ui` | 220 ms | Menus, dialogs, bars, switches |
+| `--t-move` | 400 ms | What travels: rows, a title, the marker, a drawn check |
+| `--e` | `cubic-bezier(0.23, 1, 0.32, 1)` | Everything: fast start, long settling |
 
 Scripts read the same tokens from the page (`lib/motion.ts`), so there is one source.
 
 | Where | What moves | Job | How |
 |---|---|---|---|
+| Public page | The desk gathers | Signature | Scroll-driven, transform |
 | Asking | The question travels, names get marked | Signature | Web Animations; marker in CSS |
 | Table rows and lists | Rows glide to their new place, a new one fades in | Continuity | `useListMotion`, transform only |
+| List to detail | The name travels from its row to the heading, and back | Continuity | `Morph`, a React `ViewTransition` |
 | Admin pages | The old content fades, then the new one; the menu stays | Continuity | View Transitions through React |
 | Loading | The placeholder fades out over the finished content | Continuity | View Transitions through React |
+| Selecting rows | The filters leave upwards, the actions take their place | What changed | `.swap`, transform and opacity |
+| Finished step | The circle turns green, the check is drawn, the line runs on | What changed | `StepMark`, `stroke-dashoffset` |
 | Saved line | The marker runs over its name | What changed | Marker in CSS |
+| Message in a corner | Comes up; a thin line shows the time it has left | What changed | `ToastProvider` |
+| Message sent, no leads yet | A small picture plays once | What changed | `Lottie`, see below |
+| Dialog, drawer | Comes from its side, leaves faster | Continuity | `@starting-style`, `allow-discrete` |
+| Menu icons | One small move under the pointer: the envelope opens, the needle turns | Feedback | transform, only with a real pointer |
 | Active menu item | The bar moves to the new item | Continuity | transform |
-| Drawer | Comes from its side, leaves faster | Continuity | `@starting-style`, `allow-discrete` |
-| Menu, message | Appears with a short fade, leaves at once | What changed | `@starting-style` |
 | Bar above the sheet | Gets an edge when something scrolls below it | What changed | Scroll-driven, colour; without support the edge is always there |
-| Buttons | 1 px down while pressed | Feedback | transform |
-| Switch | The knob slides | Feedback | transform |
+| Buttons, switch | 1 px down while pressed; the knob slides | Feedback | transform |
 
-- **Only transform and opacity**, with two exceptions. The marker inside an answer grows
+- **Only transform and opacity**, with small exceptions. A check is drawn along its line, and
+  a message opens to the height of its details. The marker inside an answer grows
   its `background-size`, because a name can wrap over two lines and only a background
   follows it; it repaints one line of text. Colours change on hover.
 - **Nothing blocks.** Every animation can be interrupted by the next action: a drawer
@@ -263,9 +292,24 @@ Scripts read the same tokens from the page (`lib/motion.ts`), so there is one so
 - **Nothing starts hidden.** The largest element of every page is in the HTML and visible.
 - **Without support** for View Transitions or `@starting-style` things appear at once.
 - **With reduced motion** nothing travels. Marks, rows and pages are at their place at
-  once; only colour and opacity still change, within 120 ms.
+  once; only colour and opacity still change, within 140 ms. The small pictures show their
+  last frame.
+- **Keyboard shortcuts and typing** are never animated.
 
-There is no motion library. The browser covers all of this in about 100 lines.
+There is no motion library for the interface.
+
+### The two small pictures
+
+`message-sent` (contact form) and `sleeping-envelope` (lead list without leads) are
+Lottie files, because their parts move one after the other in a way that is tedious in CSS.
+
+- `npm run lottie` writes them to `assets/lottie/` from
+  [`scripts/lottie/build.mjs`](../frontend/scripts/lottie/build.mjs). Change the script, not
+  the JSON. Shape layers only, in the colours of this page, under 15 kB each.
+- [`Lottie.tsx`](../frontend/components/ui/Lottie.tsx) loads the player when a picture is
+  needed, so no page starts with it. Its space is reserved, and without the player the text
+  next to it still says everything.
+- There are two, and there should not be more: a third would make none of them special.
 
 ## 9. Voice
 
@@ -292,12 +336,18 @@ Controls are in `components/admin/ui/` and serve both sides.
 
 | Component | Notes |
 |---|---|
-| `Button`, `ButtonLink`, `buttonClass()` | `primary` is ink, `secondary` has an outline, `quiet` is text, `danger` is red text until it is hovered |
+| `Button`, `ButtonLink`, `buttonClass()` | `primary` is ink, one per screen; `secondary` has an outline, `quiet` is text, `danger` is red text until it is hovered, `destructive` is red and only in dialogs. `pending` shows a ring |
 | `Field` | Label, hint and error, connected to the control inside it |
 | `Section` | A titled group. `layout="side"` puts the title to the left of forms |
 | `OrderedTable` | Rows that can be moved, on a phone as blocks |
 | `StatusMessage` | Result of the last action, in a live region that stays in place |
-| `Mark` | A name in the colour of its kind |
+| `useToast()` | Result without a place on the page: from a list, or for several rows. Leaves after 6 seconds, waits under the pointer and the focus, stays after a click. Errors stay |
+| `useConfirm()` | A question before something that cannot be undone. Never a message in a corner. `typed` asks for the name as well |
+| `BulkToolbar`, `useBulk()` | Selected rows: the bar, and one request after the other with one report |
+| `Steps`, `Step` | Form in steps with checks |
+| `Morph` | The same thing in a list and in its detail |
+| `EmptyState` | A title, one sentence, one action, if needed a picture |
+| `Mark` | A name with the marker over it |
 
 Rules that are easy to break:
 
@@ -320,4 +370,5 @@ WCAG 2.2 AA. axe runs on every route in four variants, and a test walks through 
 with Tab: everything has to be reachable, in view, and look different with focus. Fields
 and buttons are at least 44 px high on small screens. A chat answer is announced once,
 when it is complete, and so is the new place of a row. The focus follows the work: into an
-editor, back to the row it came from, and to the next row after deleting.
+editor, back to the row it came from, to the next row after deleting, and into a dialog on
+the button that changes nothing.

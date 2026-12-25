@@ -89,6 +89,7 @@ export function ExternalIntegrationView({
   const params = useListParams();
   const [items, setItems] = useState(initialItems.items);
   const [prevInitialItems, setPrevInitialItems] = useState(initialItems);
+  const [clears, setClears] = useState(0);
   const [status, setStatus] = useState<Status>(null);
   const [syncingSourceId, setSyncingSourceId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -163,7 +164,7 @@ export function ExternalIntegrationView({
   };
 
   const syncButton = (source: ExternalSource) => (
-    <Button variant="secondary" size="sm" className="self-start sm:self-center" onClick={() => handleSync(source)} disabled={syncBusy || !source.enabled}>
+    <Button variant="secondary" size="sm" className="self-start sm:self-center" onClick={() => handleSync(source)} disabled={syncBusy || !source.enabled} pending={syncingSourceId === source.id}>
       {syncingSourceId === source.id ? t("insights.integrations.syncing") : t("insights.integrations.sync")}
     </Button>
   );
@@ -203,7 +204,7 @@ export function ExternalIntegrationView({
         description={t("insights.integrations.contentDescription")}
       >
         <div className="space-y-4" aria-busy={params.pending}>
-          <ListToolbar searchLabel={t("insights.integrations.search")} query={params.get("q")} onSearch={(q) => params.update({ q })}>
+          <ListToolbar key={clears} searchLabel={t("insights.integrations.search")} query={params.get("q")} onSearch={(q) => params.update({ q })}>
             <Select
               aria-label={t("insights.integrations.filterKind")}
               className="sm:max-w-40"
@@ -230,17 +231,25 @@ export function ExternalIntegrationView({
           </ListToolbar>
 
           {items.length === 0 && filtered ? (
-            <EmptyState title={t("insights.integrations.noMatch")} />
+            <EmptyState
+              title={t("insights.integrations.noMatch")}
+              action={
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setClears(clears + 1);
+                    params.update({ q: "", kind: "", visible: "" });
+                  }}
+                >
+                  {t("admin.showAll")}
+                </Button>
+              }
+            >
+              {t("admin.noMatchHint")}
+            </EmptyState>
           ) : items.length === 0 ? (
-            <EmptyState title={t("insights.integrations.empty")}>
-              {firstEnabledSource ? (
-                <div className="space-y-3">
-                  {firstEnabledSource.lastSyncedAt ? null : <p>{t("insights.integrations.neverSynced")}</p>}
-                  {syncButton(firstEnabledSource)}
-                </div>
-              ) : (
-                <p>{t("insights.integrations.noActive")}</p>
-              )}
+            <EmptyState title={t("insights.integrations.empty")} action={firstEnabledSource ? syncButton(firstEnabledSource) : null}>
+              {t(!firstEnabledSource ? "insights.integrations.noActive" : firstEnabledSource.lastSyncedAt ? "insights.integrations.emptyHint" : "insights.integrations.neverSynced")}
             </EmptyState>
           ) : (
             <ul>

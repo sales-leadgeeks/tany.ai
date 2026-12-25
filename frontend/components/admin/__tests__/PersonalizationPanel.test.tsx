@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@/tests/helpers/render";
+import { answer, fireEvent, render, screen } from "@/tests/helpers/render";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -68,17 +68,17 @@ describe("PersonalizationPanel", () => {
     }
   });
 
-  it("does not reset when confirm is cancelled", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false);
+  it("does not reset when the question is cancelled", async () => {
     const { reset } = setup();
     await userEvent.click(screen.getByRole("button", { name: "Hapus data" }));
+    await answer(userEvent.setup(), false);
     expect(reset).not.toHaveBeenCalled();
   });
 
-  it("resets when confirm is accepted", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+  it("resets when the question is accepted", async () => {
     const { reset } = setup();
     await userEvent.click(screen.getByRole("button", { name: "Hapus data" }));
+    await answer(userEvent.setup(), true);
     expect(reset).toHaveBeenCalledTimes(1);
   });
 

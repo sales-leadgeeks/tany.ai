@@ -1,4 +1,4 @@
-import { API_BASE_URL, expect, expectAccessible, expectEnglish, expectNoHorizontalOverflow, login, test } from "./fixtures";
+import { answer, API_BASE_URL, expect, expectAccessible, expectEnglish, expectNoHorizontalOverflow, login, test } from "./fixtures";
 
 const PUBLIC_ROUTES = ["/", "/login", "/403"];
 const ADMIN_ROUTES = [
@@ -92,6 +92,21 @@ for (const variant of VARIANTS) {
         await expectNoHorizontalOverflow(page);
         await expectAccessible(page);
       }
+      for (const route of ["/admin/services", "/admin/projects", "/admin/skills", "/admin/leads"]) {
+        await page.goto(route);
+        await page.getByRole("checkbox", { name: /^Pilih (?!semua)/ }).first().press("Space");
+        await expect(page.getByRole("toolbar")).toContainText("1 dipilih");
+        await expectNoHorizontalOverflow(page);
+        await expectAccessible(page);
+      }
+      await page.getByRole("button", { name: "Hapus yang dipilih" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expectAccessible(page);
+      await answer(page, "Hapus");
+      await expect(page.getByText("Lead dihapus.").or(page.getByText("1 lead dihapus."))).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+
       await page.request.post(`${API_BASE_URL}/api/v1/chat`, {
         headers: { "X-Visitor-Token": "a".repeat(43) },
         data: { question: "Berapa harga website?" },

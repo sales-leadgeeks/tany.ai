@@ -47,7 +47,8 @@
     "send": "Kirim pesan",
     "sending": "Mengirim…",
     "sent": "Pesan Anda sudah kami terima. Balasannya dikirim ke email Anda.",
-    "failed": "Pesan gagal terkirim. Periksa koneksi Anda, lalu coba lagi."
+    "failed": "Pesan gagal terkirim. Periksa koneksi Anda, lalu coba lagi.",
+    "another": "Tulis pesan lain"
   },
   "footer": {
     "whatsApp": "di WhatsApp (membuka tab baru)",

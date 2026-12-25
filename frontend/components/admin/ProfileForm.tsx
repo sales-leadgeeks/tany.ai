@@ -14,7 +14,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { Form } from "@/components/ui/Form";
 import { ImageUploader } from "./ImageUploader";
 import { SaveBar } from "./SaveBar";
-import { Section } from "./ui/section";
+import { Step, Steps } from "./ui/steps";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
 import { StatusMessage, type Status } from "./ui/status-message";
@@ -50,8 +50,8 @@ export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
     reset,
     formState: { errors, isDirty },
   } = useForm<ProfileFormValues>({ resolver: zodResolver(profileSchema(t)), defaultValues: toFormValues(profile) });
-  const name = useWatch({ control, name: "name" });
-  useUnsavedChanges(isDirty && !saving);
+  const [name, title, email, phone] = useWatch({ control, name: ["name", "title", "email", "phone"] });
+  const leave = useUnsavedChanges(isDirty && !saving);
 
   const submit = (values: ProfileFormValues) => {
     startTransition(async () => {
@@ -70,8 +70,9 @@ export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
   return (
     <Form onSubmit={handleSubmit(submit)}>
       <StatusMessage status={status} className="mb-4" />
-      <div className="space-y-12">
-        <Section layout="side" title={t("content.profile.about")}>
+      {leave.dialog}
+      <Steps>
+        <Step heading="h2" title={t("content.profile.about")} done={Boolean(name?.trim() && title?.trim())}>
           <div className="max-w-[40rem] space-y-5">
             <Field label={t("content.profile.name")} required error={errors.name?.message}>
               <Input autoComplete="name" {...register("name")} />
@@ -102,8 +103,8 @@ export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
               />
             </Field>
           </div>
-        </Section>
-        <Section layout="side" title={t("content.profile.contact")}>
+        </Step>
+        <Step heading="h2" title={t("content.profile.contact")} description={t("content.profile.contactHint")} done={Boolean(email?.trim() || phone?.trim())}>
           <div className="grid max-w-[40rem] gap-5 sm:grid-cols-2">
             <Field label={t("content.profile.email")} hint={t("content.profile.emailHint")} error={errors.email?.message}>
               <Input type="email" autoComplete="email" {...register("email")} />
@@ -112,8 +113,8 @@ export function ProfileForm({ profile, onSubmit }: ProfileFormProps) {
               <Input type="tel" autoComplete="tel" placeholder="+62" {...register("phone")} />
             </Field>
           </div>
-        </Section>
-      </div>
+        </Step>
+      </Steps>
       <SaveBar dirty={isDirty} saving={saving} onDiscard={() => reset()} discardNeedsChanges />
     </Form>
   );

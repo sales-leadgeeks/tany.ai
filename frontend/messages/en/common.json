@@ -36,5 +36,8 @@
     "title": "This page could not be loaded",
     "description": "The server has a problem. Try again in a moment.",
     "code": "Error code: {code}"
-  }
+  },
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "cannotUndo": "This cannot be undone."
 }

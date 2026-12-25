@@ -32,7 +32,7 @@ export function Notice({ tone, className, children }: { tone: StatusTone; classN
   return (
     <div
       className={clsx(
-        "flex items-start gap-2 text-small transition-opacity duration-(--t-state) starting:opacity-0",
+        "flex items-start gap-2 text-small transition-opacity duration-(--t-ui) starting:opacity-0",
         result ? "font-semibold" : "bg-shade px-4 py-3",
         { success: "text-ok", error: "text-danger", info: "text-ink", warning: "text-ink" }[tone],
         className,

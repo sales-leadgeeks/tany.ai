@@ -48,7 +48,6 @@ test("offers a retry when the request fails, without repeating the question", as
 });
 
 test("conversations are restored, private to the visitor and can be deleted", async ({ page, browser }) => {
-  page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/");
   await page.getByRole("textbox", { name: "Pertanyaan Anda" }).fill("Berapa lama prosesnya?");
   await page.keyboard.press("Enter");
@@ -74,6 +73,7 @@ test("conversations are restored, private to the visitor and can be deleted", as
 
   await page.getByRole("button", { name: "Riwayat" }).click();
   await history.getByRole("button", { name: "Hapus percakapan Berapa lama prosesnya?" }).click();
+  await page.getByRole("dialog", { name: /^Hapus percakapan/ }).getByRole("button", { name: "Hapus", exact: true }).click();
   await expect(history.getByText("Belum ada riwayat percakapan.")).toBeVisible();
   await expect(chat.getByText("Layanan aktif")).toHaveCount(0);
 });

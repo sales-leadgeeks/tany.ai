@@ -21,9 +21,11 @@ import { clsx } from "clsx";
 import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
+import { Morph } from "./ui/morph";
 
 import { useI18n } from "@/lib/i18n/client";
-import type { LineKind } from "@/lib/marks";
+import type { Selection } from "@/lib/use-selection";
 import { useListFocus } from "@/lib/use-list-focus";
 import { useListMotion } from "@/lib/use-list-motion";
 
@@ -36,8 +38,6 @@ type Column<T> = {
 type OrderedTableProps<T> = {
   /** Stable id, so server and client render the same dnd-kit attributes. */
   id: string;
-  /** What the lines are; an answer marks them in this colour. */
-  kind: LineKind;
   items: T[];
   /** The complete list; differs from items while a filter is active. */
   allItems: T[];
@@ -52,6 +52,7 @@ type OrderedTableProps<T> = {
   /** Replaces the name and its detail, for example while it is being edited. */
   editor?: (item: T) => ReactNode;
   columns?: Column<T>[];
+  selection: Selection;
   onMove: (id: string, targetId: string) => void;
   onEdit: (item: T) => void;
   onDelete: (item: T) => void;
@@ -61,7 +62,7 @@ type OrderedTableProps<T> = {
 /** Ordered records: a table on wide screens, stacked lines on narrow ones. */
 export function OrderedTable<T extends { id: string }>(props: OrderedTableProps<T>) {
   const { t } = useI18n();
-  const { id, items, allItems, itemName, primaryHeader, columns = [], onMove, busy } = props;
+  const { id, items, allItems, itemName, primaryHeader, columns = [], selection, onMove, busy } = props;
   const ids = items.map((item) => item.id);
   const { listRef, skipNext } = useListMotion<HTMLTableSectionElement>(ids);
   useListFocus(listRef, ids);
@@ -114,8 +115,17 @@ export function OrderedTable<T extends { id: string }>(props: OrderedTableProps<
       <table className="block w-full border-b border-rule md:table">
         <thead className="hidden md:table-header-group">
           <tr className="text-left text-fine text-ink-2">
-            <th scope="col" className="pb-2 pl-10 font-normal">
-              {primaryHeader}
+            <th scope="col" className="pb-2 font-normal">
+              <span className="flex items-center">
+                <Checkbox
+                  label={t("admin.bulk.selectAll")}
+                  checked={selection.all}
+                  mixed={selection.selected.length > 0 && !selection.all}
+                  onChange={selection.toggleAll}
+                  className="-ml-1.5"
+                />
+                <span className="pl-10">{primaryHeader}</span>
+              </span>
             </th>
             {columns.map((column) => (
               <th key={column.header} scope="col" className={clsx("pb-2 pl-6 font-normal", column.className)}>
@@ -157,8 +167,9 @@ type OrderedRowProps<T> = OrderedTableProps<T> & {
 };
 
 function OrderedRow<T extends { id: string }>({
+  id: listId,
   item,
-  kind,
+  selection,
   itemName,
   savedId,
   returnToId,
@@ -193,10 +204,16 @@ function OrderedRow<T extends { id: string }>({
       ref={setNodeRef}
       data-line={item.id}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={clsx("block border-t border-rule bg-sheet md:table-row", isDragging && "relative z-10 shadow-float")}
+      className={clsx("block border-t border-rule bg-sheet md:table-row", selection.has(item.id) && "bg-shade", isDragging && "relative z-10 shadow-float")}
     >
       <td className="block pt-3 pb-1 align-top md:table-cell md:py-3">
-        <div className="flex items-start gap-1">
+        <div className="flex items-start">
+          <Checkbox
+            label={t("admin.bulk.select", { name })}
+            checked={selection.has(item.id)}
+            onChange={() => selection.toggle(item.id)}
+            className="-ml-3 md:-ml-1.5"
+          />
           <button
             type="button"
             ref={setActivatorNodeRef}
@@ -204,7 +221,7 @@ function OrderedRow<T extends { id: string }>({
             {...listeners}
             disabled={!canDrag}
             aria-label={t("admin.table.drag", { name })}
-            className="-ml-3 inline-flex min-h-11 min-w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-ink-2 hover:text-ink active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-45 md:-ml-1 md:min-h-8 md:min-w-10"
+            className="mr-1 inline-flex min-h-11 min-w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-ink-2 hover:text-ink active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-45 md:min-h-8 md:min-w-9"
           >
             <GripVertical aria-hidden="true" className="h-4 w-4" />
           </button>
@@ -212,9 +229,9 @@ function OrderedRow<T extends { id: string }>({
             {replaced ?? (
               <>
                 <p className="break-words font-semibold">
-                  <span data-kind={kind} className={clsx(item.id === savedId && "mark mark-drawn")}>
-                    {name}
-                  </span>
+                  <Morph name={`${listId}-${item.id}`}>
+                    <span className={clsx("inline-block", item.id === savedId && "mark mark-drawn")}>{name}</span>
+                  </Morph>
                 </p>
                 {detail?.(item)}
               </>
@@ -223,12 +240,12 @@ function OrderedRow<T extends { id: string }>({
         </div>
       </td>
       {columns.map((column) => (
-        <td key={column.header} className={clsx("flex items-baseline gap-2 py-1 pl-9 align-top text-small md:table-cell md:py-4 md:pl-6", column.className)}>
+        <td key={column.header} className={clsx("flex items-baseline gap-2 py-1 pl-17 align-top text-small md:table-cell md:py-4 md:pl-6", column.className)}>
           <span className="w-20 shrink-0 text-fine text-ink-2 md:hidden">{column.header}</span>
           {column.cell(item)}
         </td>
       ))}
-      <td className="block pt-1 pb-3 pl-6 align-top md:table-cell md:py-3">
+      <td className="block pt-1 pb-3 pl-13.5 align-top md:pl-6 md:table-cell md:py-3">
         <div className="flex md:justify-end">
           <IconButton label={t("admin.table.up", { name })} inactive={busy || !previousId} onClick={() => previousId && onMove(item.id, previousId)}>
             <ArrowUp aria-hidden="true" className="h-4 w-4" />

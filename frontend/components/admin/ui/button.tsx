@@ -2,7 +2,7 @@ import { forwardRef } from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
 
-type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
+type ButtonVariant = "primary" | "secondary" | "quiet" | "danger" | "destructive";
 type ButtonSize = "sm" | "md";
 
 type ButtonStyle = { variant?: ButtonVariant; size?: ButtonSize; className?: string };
@@ -17,6 +17,7 @@ export function buttonClass({ variant = "primary", size = "md", className }: But
       primary: "border border-ink bg-ink text-sheet hover:bg-[color-mix(in_srgb,var(--ink),var(--sheet)_18%)]",
       secondary: "border border-control bg-sheet text-ink hover:border-ink hover:bg-shade",
       quiet: "border border-transparent text-ink hover:bg-shade",
+      destructive: "border border-danger bg-danger text-sheet hover:bg-[color-mix(in_srgb,var(--danger),var(--ink)_18%)]",
       danger: "border border-transparent text-danger hover:bg-danger hover:text-sheet",
     }[variant],
     // 44px touch targets on small screens, compact from md up.
@@ -25,13 +26,34 @@ export function buttonClass({ variant = "primary", size = "md", className }: But
   );
 }
 
-export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & ButtonStyle;
+export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> &
+  ButtonStyle & {
+    /** The work has begun: a ring turns, and another click does nothing. */
+    pending?: boolean;
+  };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { className, variant, size, type = "button", ...props },
+  { className, variant, size, type = "button", pending = false, disabled, children, ...props },
   ref,
 ) {
-  return <button ref={ref} type={type} className={buttonClass({ variant, size, className })} {...props} />;
+  return (
+    <button
+      ref={ref}
+      type={type}
+      disabled={disabled || pending}
+      aria-busy={pending || undefined}
+      className={buttonClass({ variant, size, className })}
+      {...props}
+    >
+      {pending ? (
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="ring h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="8" cy="8" r="6" opacity="0.3" />
+          <path d="M8 2a6 6 0 0 1 6 6" strokeLinecap="round" />
+        </svg>
+      ) : null}
+      {children}
+    </button>
+  );
 });
 
 export function ButtonLink({

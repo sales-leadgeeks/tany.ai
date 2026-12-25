@@ -234,7 +234,7 @@ export function ImageUploader({
           </div>
           <div className="h-1 w-full overflow-hidden bg-rule">
             <div
-              className="h-full w-full origin-left bg-ink transition-transform duration-(--t-state)"
+              className="h-full w-full origin-left bg-ink transition-transform duration-(--t-ui)"
               style={{ transform: `scaleX(${(state.progress ?? 100) / 100})` }}
             />
           </div>

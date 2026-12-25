@@ -9,6 +9,8 @@ import { ADMIN_NAV_ITEMS, isNavItemActive, type AdminNavItem } from "@/lib/admin
 import { useI18n } from "@/lib/i18n/client";
 import { endPageTransition } from "@/lib/motion";
 
+import { NavIcon } from "./NavIcon";
+
 type AdminNavProps = {
   pages: AdminNavItem["id"][];
   /** The menu exists twice, beside the page and in the drawer. */
@@ -61,10 +63,11 @@ export function AdminNav({ pages, place, onNavigate }: AdminNavProps) {
                       transitionTypes={["page"]}
                       aria-current={active ? "page" : undefined}
                       className={clsx(
-                        "flex min-h-11 items-center underline-offset-4 lg:min-h-9 lg:text-small",
-                        active ? "font-semibold" : "hover:underline",
+                        "nav-item flex min-h-11 items-center gap-3 lg:min-h-9 lg:text-small",
+                        active ? "font-semibold" : "text-ink-2 hover:text-ink",
                       )}
                     >
+                      <NavIcon id={id} />
                       {t(`admin.nav.${id}.label`)}
                     </Link>
                   </li>

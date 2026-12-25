@@ -16,7 +16,7 @@ Welcome, AI Coding Assistant! This document provides crucial context and guideli
 
 - **Backend:** Go 1.27, Gin framework, sqlx
 - **Database:** PostgreSQL with `pgvector`
-- **Frontend:** Next.js 16, React 19, Tailwind CSS v4 (no motion library: CSS, View Transitions and `lib/motion.ts`)
+- **Frontend:** Next.js 16, React 19, Tailwind CSS v4 (motion: CSS, View Transitions and `lib/motion.ts`; `lottie-web` only for the two files that `npm run lottie` writes)
 - **Language:** TypeScript (for frontend)
 
 ## 3. Development Commands
@@ -69,7 +69,7 @@ Before claiming a change is done, run `make verify` with `POSTGRES_URL` set. Wit
 - **Validation:** Forms and payloads are validated using Zod schemas in `lib/validators.ts`. Each is a function of the translator: `skillSchema(t)`.
 - **Design:** [DESIGN.md](docs/DESIGN.md) says why things look and move as they do. Tailwind's own colours, sizes, radii and shadows are removed, so a class such as `text-sm` or `bg-white` does nothing: use the tokens in `globals.css`. An animation needs one of the five jobs listed there.
 - **CSS:** Element defaults go in `@layer base` in `globals.css`; an unlayered rule overrides every Tailwind utility.
-- **Notifications:** Results of an action appear in a `StatusMessage` next to the form; `ToastProvider` is for results without a place on the page.
+- **Notifications:** Results of a form appear in a `StatusMessage` next to it; results of a list or of several rows in a toast (`useToast`). Ask before anything that cannot be undone with `useConfirm`, never with `window.confirm` or a toast.
 - **Interactivity:** Drag-and-drop functionality implemented with `@dnd-kit`.
 
 ## 6. Testing

@@ -12,6 +12,16 @@ tagged.
 - Services are compared on one price scale. Skills are shown on the public site.
 - Each service has a link that asks the assistant about it.
 - The dashboard starts with what visitors asked and wrote.
+- Questions before deleting are part of the page and name what goes; results of lists are
+  messages in a corner that wait while they are read.
+- Forms in the admin panel show which parts are filled in.
+
+### Added
+- Several leads, conversations, services, projects or skills can be selected and deleted,
+  shown, hidden or featured together.
+- The public site has a drawn desk that turns into a finished quotation while scrolling.
+- Small animated pictures for a sent message and an empty lead list (`lottie-web`, loaded only
+  when one is shown).
 
 ## v2.0.0 - 2026-12-25
 

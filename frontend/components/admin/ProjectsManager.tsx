@@ -1,31 +1,37 @@
 "use client";
 
-import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { startTransition, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Star, StarOff, Trash2 } from "lucide-react";
 
 import type { ActionResult } from "@/lib/action-result";
 import { applyFieldErrors } from "@/lib/form-errors";
 import { matchesSearch } from "@/lib/search";
+import { useSelection } from "@/lib/use-selection";
 import type { Project } from "@/lib/types/admin";
 import { projectSchema, type ProjectFormInput, type ProjectFormValues } from "@/lib/validators";
 import { useI18n } from "@/lib/i18n/client";
 
 import { Form } from "@/components/ui/Form";
 import { ImageUploader } from "./ImageUploader";
+import { BulkAction, BulkToolbar } from "./BulkToolbar";
 import { OrderedTable } from "./OrderedTable";
 import { SaveBar } from "./SaveBar";
 import { StringListInput } from "./StringListInput";
 import { Button } from "./ui/button";
-import { Section } from "./ui/section";
 import { EmptyState } from "./ui/empty-state";
 import { Field } from "./ui/field";
 import { Input } from "./ui/input";
+import { Morph } from "./ui/morph";
 import { SearchInput } from "./ui/search-input";
 import { Select } from "./ui/select";
 import { StatusMessage } from "./ui/status-message";
+import { Step, Steps } from "./ui/steps";
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
+import { useBulk } from "./useBulk";
+import { useDeletion } from "./useDeletion";
 import { useOrderedList } from "./useOrderedList";
 import { useUnsavedChanges } from "./useUnsavedChanges";
 
@@ -55,6 +61,13 @@ export function ProjectsManager({
   /** Where the focus goes when the list comes back. */
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ project?: Project } | null>(null);
+  // In a transition, so that the name moves between the row and the form.
+  const open = (next: { project?: Project }) => startTransition(() => setEditor(next));
+  const backToList = (focus: string) =>
+    startTransition(() => {
+      setReturnTo(focus);
+      setEditor(null);
+    });
   // From here on the focus belongs to the search, also when the edited line comes back.
   const filterBy = <V,>(apply: (value: V) => void) => (value: V) => {
     setReturnTo(null);
@@ -66,10 +79,25 @@ export function ProjectsManager({
       matchesSearch(query, project.title, project.description, project.category, project.tech_stack),
   );
 
-  const handleDelete = (project: Project) => {
-    if (!window.confirm(t("content.projects.confirmDelete", { name: project.title }))) return;
-    list.run(() => deleteProject({ id: project.id }), () => list.remove(project.id));
-  };
+  const selection = useSelection(visible.map(({ id }) => id));
+  const chosen = visible.filter(({ id }) => selection.has(id));
+  const deletion = useDeletion<Project>({
+    items: t("content.projects.items"),
+    nameOf: (project) => project.title,
+    question: (name) => t("content.projects.confirmDelete", { name }),
+    remove: (project) => deleteProject({ id: project.id }),
+    onRemoved: (project) => list.remove(project.id),
+  });
+  const bulk = useBulk();
+  const setMany = (is_featured: boolean) =>
+    bulk.runMany({
+      targets: chosen.filter((project) => project.is_featured !== is_featured),
+      nameOf: (project) => project.title,
+      task: (project) => featureProject({ id: project.id, is_featured }),
+      apply: (_, saved) => list.replace(saved),
+      done: (count) => t("admin.bulk.changed", { count, items: t("content.projects.items") }),
+    });
+  const busy = list.busy || bulk.busy || deletion.busy;
 
   if (editor) {
     const { project } = editor;
@@ -81,14 +109,12 @@ export function ProjectsManager({
           busy={list.busy}
           onClose={() => {
             list.setStatus(null);
-            setReturnTo(project?.id ?? "new");
-            setEditor(null);
+            backToList(project?.id ?? "new");
           }}
           onSubmit={(values, onFieldErrors) => {
             const done = (saved: Project) => {
               list.put(saved);
-              setReturnTo(saved.id);
-              setEditor(null);
+              backToList(saved.id);
             };
             list.run(() => (project ? updateProject({ id: project.id, values }) : createProject(values)), done, onFieldErrors);
           }}
@@ -99,32 +125,67 @@ export function ProjectsManager({
 
   return (
     <div className="space-y-6">
-      <StatusMessage status={list.status} />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <SearchInput label={t("content.projects.search")} value={query} onChange={filterBy(setQuery)} />
-        <Select
-          aria-label={t("content.projects.filter")}
-          value={filter}
-          onChange={(event) => filterBy(setFilter)(event.target.value as FeaturedFilter)}
-          className="sm:max-w-44"
-        >
-          <option value="all">{t("content.projects.all")}</option>
-          <option value="featured">{t("content.projects.featured")}</option>
-          <option value="regular">{t("content.projects.notFeatured")}</option>
-        </Select>
-        <Button className="sm:ml-auto" autoFocus={returnTo === "new"} onClick={() => setEditor({})}>
-          {t("content.projects.add")}
-        </Button>
-      </div>
+      {deletion.dialog}
+      <BulkToolbar
+        selection={selection}
+        actions={
+          <>
+            <BulkAction label={t("content.projects.featureSelected")} busy={busy} onClick={() => setMany(true)}>
+              <Star aria-hidden="true" className="h-4 w-4" />
+            </BulkAction>
+            <BulkAction label={t("content.projects.unfeatureSelected")} busy={busy} onClick={() => setMany(false)}>
+              <StarOff aria-hidden="true" className="h-4 w-4" />
+            </BulkAction>
+            <BulkAction label={t("admin.bulk.delete")} busy={busy} onClick={() => void deletion.ask(chosen)}>
+              <Trash2 aria-hidden="true" className="h-4 w-4" />
+            </BulkAction>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <SearchInput label={t("content.projects.search")} value={query} onChange={filterBy(setQuery)} />
+          <Select
+            aria-label={t("content.projects.filter")}
+            value={filter}
+            onChange={(event) => filterBy(setFilter)(event.target.value as FeaturedFilter)}
+            className="sm:max-w-44"
+          >
+            <option value="all">{t("content.projects.all")}</option>
+            <option value="featured">{t("content.projects.featured")}</option>
+            <option value="regular">{t("content.projects.notFeatured")}</option>
+          </Select>
+          <Button className="sm:ml-auto" autoFocus={returnTo === "new"} onClick={() => open({})}>
+            {t("content.projects.add")}
+          </Button>
+        </div>
+      </BulkToolbar>
 
       {visible.length === 0 ? (
-        <EmptyState title={list.items.length > 0 ? t("content.projects.noMatch") : t("content.projects.empty")}>
-          {list.items.length > 0 ? null : t("content.projects.emptyHint")}
-        </EmptyState>
+        list.items.length > 0 ? (
+          <EmptyState
+            title={t("content.projects.noMatch")}
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setQuery("");
+                  setFilter("all");
+                }}
+              >
+                {t("admin.showAll")}
+              </Button>
+            }
+          >
+            {t("admin.noMatchHint")}
+          </EmptyState>
+        ) : (
+          <EmptyState title={t("content.projects.empty")} action={<Button variant="secondary" onClick={() => open({})}>{t("content.projects.add")}</Button>}>
+            {t("content.projects.emptyHint")}
+          </EmptyState>
+        )
       ) : (
         <OrderedTable
           id="projects"
-          kind="project"
           items={visible}
           allItems={list.items}
           itemName={(project) => project.title}
@@ -160,9 +221,10 @@ export function ProjectsManager({
             },
           ]}
           onMove={list.move}
-          onEdit={(project) => setEditor({ project })}
-          onDelete={handleDelete}
-          busy={list.busy}
+          onEdit={(project) => open({ project })}
+          onDelete={(project) => void deletion.ask([project])}
+          selection={selection}
+          busy={busy}
         />
       )}
     </div>
@@ -197,10 +259,14 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
     setError,
     formState: { errors, isDirty },
   } = useForm<ProjectFormInput, unknown, ProjectFormValues>({ resolver: zodResolver(projectSchema(t)), defaultValues });
-  useUnsavedChanges(isDirty && !busy);
+  const [title, project_url, image_url, category, duration_label, price_label, budget_label, tech_stack] = useWatch({
+    control,
+    name: ["title", "project_url", "image_url", "category", "duration_label", "price_label", "budget_label", "tech_stack"],
+  });
+  const leave = useUnsavedChanges(isDirty && !busy);
 
-  const close = () => {
-    if (!isDirty || window.confirm(t("admin.save.leave"))) onClose();
+  const close = async () => {
+    if (!isDirty || (await leave.confirmLeave())) onClose();
   };
 
   return (
@@ -210,8 +276,18 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
         onSubmit(values, (fieldErrors) => applyFieldErrors(setError, Object.keys(defaultValues), fieldErrors)),
       )}
     >
-      <div className="space-y-12">
-        <Section layout="side" title={project ? t("content.projects.edit") : t("content.projects.new")}>
+      {leave.dialog}
+      <h2 className="q-3 mb-8 break-words">
+        {project ? (
+          <Morph name={`projects-${project.id}`}>
+            <span className="inline-block">{project.title}</span>
+          </Morph>
+        ) : (
+          t("content.projects.new")
+        )}
+      </h2>
+      <Steps>
+        <Step title={t("content.projects.stepWork")} done={title.trim().length > 1}>
           <div className="max-w-[40rem] space-y-5">
             <Field label={t("content.projects.title")} required error={errors.title?.message}>
               <Input autoFocus placeholder={t("content.projects.titleExample")} {...register("title")} />
@@ -219,6 +295,24 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
             <Field label={t("content.projects.description")} error={errors.description?.message}>
               <Textarea placeholder={t("content.projects.descriptionExample")} {...register("description")} />
             </Field>
+            <Field label={t("content.projects.isFeatured")} inline hint={t("content.projects.featuredHint")} error={errors.is_featured?.message}>
+              <Controller
+                name="is_featured"
+                control={control}
+                render={({ field }) => (
+                  <Switch
+                    ref={field.ref}
+                    checked={field.value ?? false}
+                    onBlur={field.onBlur}
+                    onChange={(event) => field.onChange(event.target.checked)}
+                  />
+                )}
+              />
+            </Field>
+          </div>
+        </Step>
+        <Step title={t("content.projects.stepProof")} done={Boolean(project_url || image_url)}>
+          <div className="max-w-[40rem] space-y-5">
             <Field label={t("content.projects.url")} error={errors.project_url?.message}>
               <Input type="url" placeholder="https://" {...register("project_url")} />
             </Field>
@@ -236,23 +330,13 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
                 )}
               />
             </Field>
-            <Field label={t("content.projects.isFeatured")} inline hint={t("content.projects.featuredHint")} error={errors.is_featured?.message}>
-              <Controller
-                name="is_featured"
-                control={control}
-                render={({ field }) => (
-                  <Switch
-                    ref={field.ref}
-                    checked={field.value ?? false}
-                    onBlur={field.onBlur}
-                    onChange={(event) => field.onChange(event.target.checked)}
-                  />
-                )}
-              />
-            </Field>
           </div>
-        </Section>
-        <Section layout="side" title={t("content.projects.facts")} description={t("content.projects.factsHint")}>
+        </Step>
+        <Step
+          title={t("content.projects.facts")}
+          description={t("content.projects.factsHint")}
+          done={Boolean(category || duration_label || price_label || budget_label || tech_stack?.length)}
+        >
           <div className="max-w-[40rem] space-y-5">
             <div className="grid gap-5 sm:grid-cols-2">
               <Field label={t("content.projects.category")} error={errors.category?.message}>
@@ -286,8 +370,8 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
               )}
             />
           </div>
-        </Section>
-      </div>
+        </Step>
+      </Steps>
       <SaveBar isNew={!project} dirty={isDirty} saving={busy} submitLabel={t("content.projects.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
     </Form>
   );

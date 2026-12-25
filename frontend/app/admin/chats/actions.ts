@@ -7,11 +7,16 @@ import { deleteConversation } from "@/lib/admin-api";
 import { runAction } from "@/lib/server-action";
 
 export async function deleteConversationAction(id: string): Promise<ActionResult<null>> {
-  const result = await runAction(() => deleteConversation(id).then(() => null), {
+  return runAction(() => deleteConversation(id).then(() => null), {
     fallback: "admin.chats.deleteFailed",
     revalidate: ["/admin/chats"],
+    message: "admin.chats.deleted",
   });
-  // The page of a deleted conversation no longer exists.
+}
+
+/** For the page of the conversation, which no longer exists afterwards. */
+export async function deleteOpenConversationAction(id: string): Promise<ActionResult<null>> {
+  const result = await deleteConversationAction(id);
   if (result.success) redirect("/admin/chats");
   return result;
 }

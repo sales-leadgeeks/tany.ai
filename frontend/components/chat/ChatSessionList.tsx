@@ -2,6 +2,7 @@
 
 import { Trash2 } from "lucide-react";
 
+import { Button } from "@/components/admin/ui/button";
 import type { ChatSession } from "@/lib/chat";
 import { useI18n } from "@/lib/i18n/client";
 import { useListFocus } from "@/lib/use-list-focus";
@@ -12,15 +13,27 @@ type ChatSessionListProps = {
   activeSessionId: string | null;
   onSelect: (sessionId: string) => void;
   onDelete: (session: ChatSession) => void;
+  /** Leads from the empty list to the question field. */
+  onStart: () => void;
 };
 
 /** The visitor's own earlier questions. */
-export function ChatSessionList({ sessions, activeSessionId, onSelect, onDelete }: ChatSessionListProps) {
+export function ChatSessionList({ sessions, activeSessionId, onSelect, onDelete, onStart }: ChatSessionListProps) {
   const { t, format } = useI18n();
   const ids = sessions.map(({ id }) => id);
   const { listRef } = useListMotion<HTMLUListElement>(ids);
   useListFocus(listRef, ids);
-  if (sessions.length === 0) return <p className="text-small text-ink-2">{t("chat.noHistory")}</p>;
+  if (sessions.length === 0) {
+    return (
+      <div className="space-y-2">
+        <p className="q-4">{t("chat.noHistory")}</p>
+        <p className="text-small text-ink-2">{t("chat.noHistoryHint")}</p>
+        <Button variant="secondary" className="mt-3" onClick={onStart}>
+          {t("chat.startAsking")}
+        </Button>
+      </div>
+    );
+  }
   return (
     <ul ref={listRef} className="relative -mx-5 min-h-0 flex-1 overflow-y-auto px-5">
       {sessions.map((session) => {

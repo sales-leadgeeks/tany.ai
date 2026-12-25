@@ -21,7 +21,7 @@ const ask = vi.mocked(chat.askAssistantStream);
 const listSessions = vi.mocked(chat.listSessions);
 const getSessionMessages = vi.mocked(chat.getSessionMessages);
 
-const intro = { greeting: "Halo! Saya asisten AI Tanya.", suggestions: ["Berapa harga layanannya?"] };
+const intro = { greeting: "Halo! Saya asisten AI Tanya.", suggestions: [{ topic: "price" as const, question: "Berapa harga layanannya?" }] };
 
 function answerWith(text: string, fallback = false) {
   ask.mockImplementationOnce(async (_request, { onDelta, onComplete }) => {
@@ -47,9 +47,9 @@ describe("ChatWindow", () => {
     expect(listSessions).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
 
-    await user.click(screen.getByRole("button", { name: intro.suggestions[0] }));
+    await user.click(screen.getByRole("button", { name: intro.suggestions[0].question }));
 
-    expect(ask).toHaveBeenCalledWith({ question: intro.suggestions[0], chatId: null, locale: "id" }, expect.anything(), expect.any(AbortSignal));
+    expect(ask).toHaveBeenCalledWith({ question: intro.suggestions[0].question, chatId: null, locale: "id" }, expect.anything(), expect.any(AbortSignal));
     expect((await conversation().findByText("IDR 5.000.000")).tagName).toBe("STRONG");
     expect(screen.getByRole("status").textContent).toContain("Mulai");
     expect(localStorage.getItem("tany_last_session")).toBe("c1");
@@ -132,16 +132,18 @@ describe("ChatWindow", () => {
     const now = new Date().toISOString();
     listSessions.mockResolvedValue([{ id: "c1", title: "Harga", createdAt: now, updatedAt: now }]);
     vi.mocked(chat.deleteSession).mockResolvedValue();
-    vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const user = userEvent.setup();
     render(<ChatWindow intro={intro} />);
 
     await user.click(screen.getByRole("button", { name: "Riwayat" }));
     const history = within(screen.getByRole("dialog", { name: "Riwayat percakapan" }));
     const button = await history.findByRole("button", { name: "Hapus percakapan Harga" });
+    const question = { name: 'Hapus percakapan "Harga" beserta semua pesannya?' };
     await user.click(button);
+    await user.click(within(screen.getByRole("dialog", question)).getByRole("button", { name: "Batal" }));
     expect(chat.deleteSession).not.toHaveBeenCalled();
     await user.click(button);
+    await user.click(within(screen.getByRole("dialog", question)).getByRole("button", { name: "Hapus" }));
     expect(chat.deleteSession).toHaveBeenCalledWith("c1");
     await waitFor(() => expect(history.queryByText("Harga")).toBeNull());
   });
@@ -189,7 +191,7 @@ describe("ChatWindow", () => {
   it("ends an answer that a new question interrupts", async () => {
     ask.mockImplementationOnce(() => new Promise(() => {}));
     render(<ChatWindow intro={intro} />);
-    await userEvent.setup().click(screen.getByRole("button", { name: intro.suggestions[0] }));
+    await userEvent.setup().click(screen.getByRole("button", { name: intro.suggestions[0].question }));
     expect(conversation().getByText("Asisten sedang mengetik…")).toBeTruthy();
 
     answerWith("Sekitar 2 minggu.");

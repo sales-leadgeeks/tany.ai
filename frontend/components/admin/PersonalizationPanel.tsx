@@ -15,6 +15,7 @@ import type { PersonalizationSummary } from "@/lib/types/admin";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Section } from "./ui/section";
+import { useConfirm } from "./ui/confirm";
 import { Field } from "./ui/field";
 import { StatusMessage, Notice, type Status } from "./ui/status-message";
 import { useJobPolling, type JobOutcome } from "./useJobPolling";
@@ -55,6 +56,7 @@ export function PersonalizationPanel({ summary, updateWeight, reindex, reset, ge
     setStatus(describeOutcome(t, outcome));
     router.refresh();
   });
+  const { confirm, dialog } = useConfirm();
   const disabled = !summary.enabled;
   const busy = isPending || polling;
 
@@ -85,8 +87,14 @@ export function PersonalizationPanel({ summary, updateWeight, reindex, reset, ge
     });
   };
 
-  const handleReset = () => {
-    if (!window.confirm(t("insights.personalization.confirmDelete"))) return;
+  const handleReset = async () => {
+    const yes = await confirm({
+      title: t("insights.personalization.confirmDelete"),
+      description: t("insights.personalization.confirmDeleteHint"),
+      action: t("insights.personalization.delete"),
+      danger: true,
+    });
+    if (!yes) return;
     startTransition(async () => {
       const result = await reset();
       setStatus(
@@ -97,6 +105,7 @@ export function PersonalizationPanel({ summary, updateWeight, reindex, reset, ge
 
   return (
     <div className="space-y-12">
+      {dialog}
       <StatusMessage status={status} />
       {disabled ? (
         <div role="note">
@@ -144,7 +153,7 @@ export function PersonalizationPanel({ summary, updateWeight, reindex, reset, ge
             <Row label={t("insights.personalization.model")} value={summary.model || "–"} />
           </dl>
           <div className="flex flex-wrap gap-3">
-            <Button onClick={handleReindex} disabled={disabled || busy}>
+            <Button variant="secondary" onClick={handleReindex} disabled={disabled || busy} pending={polling}>
               {polling ? t("insights.personalization.updating") : t("insights.personalization.update")}
             </Button>
             <Button variant="danger" onClick={handleReset} disabled={disabled || busy}>

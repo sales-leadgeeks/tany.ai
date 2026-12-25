@@ -53,6 +53,9 @@ nomor telepon dipakai untuk tombol WhatsApp.
 - **Urutkan** dengan menyeret gagang di kiri atau dengan tombol panah. Urutan
   langsung disimpan. Kalau gagal, urutan lama kembali dan pesan kesalahan muncul.
   Kosongkan pencarian dulu, karena urutan tidak bisa diubah selama daftar disaring.
+- **Pilih beberapa baris** dengan kotak centang untuk menghapus, menampilkan,
+  menyembunyikan, atau mengunggulkan semuanya sekaligus. Kotak pencarian berganti
+  menjadi bilah tindakan selama ada baris yang dipilih.
 - **Sakelar** pada Layanan menentukan apakah layanan tampil di situs dan dipakai
   asisten AI. Sakelar pada Proyek menjadikannya proyek unggulan, yang tampil lebih
   dulu.
@@ -75,6 +78,8 @@ Perubahan langsung terlihat di situs dan dipakai dalam jawaban berikutnya.
   dalam UTC.
 - Isinya data pribadi pengunjung. Simpan file CSV di tempat yang aman dan hapus
   setelah selesai dipakai.
+- Beberapa lead atau percakapan bisa dipilih dan dihapus sekaligus. Yang sudah
+  dihapus tidak bisa dikembalikan.
 - Hapus lead atau percakapan kalau pengunjung memintanya. Data lama juga terhapus
   otomatis; lihat [`DATA-PRIVACY.md`](DATA-PRIVACY.md).
 

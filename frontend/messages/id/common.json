@@ -36,5 +36,8 @@
     "title": "Halaman ini gagal dimuat",
     "description": "Server sedang bermasalah. Coba lagi sebentar lagi.",
     "code": "Kode kesalahan: {code}"
-  }
+  },
+  "cancel": "Batal",
+  "delete": "Hapus",
+  "cannotUndo": "Ini tidak bisa dibatalkan."
 }

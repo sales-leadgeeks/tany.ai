@@ -33,7 +33,7 @@ export async function ProjectList({ projects }: { projects: KnowledgeProject[] }
           >
             <div className="space-y-2">
               <h3 className="q-3">
-                <span data-kind="project" className="mark mark-target">
+                <span className="mark mark-target">
                   {project.title}
                 </span>
               </h3>

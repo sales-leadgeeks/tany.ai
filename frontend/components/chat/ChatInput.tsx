@@ -91,7 +91,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setShowShortcuts(false);
           }}
-          className="absolute inset-x-0 bottom-full z-30 mb-2 rounded-control border border-ink bg-sheet px-4 pt-3 pb-1 shadow-float transition-[opacity,transform] duration-(--t-state) motion-safe:starting:translate-y-1.5 starting:opacity-0"
+          className="absolute inset-x-0 bottom-full z-30 mb-2 rounded-control border border-ink bg-sheet px-4 pt-3 pb-1 shadow-float transition-[opacity,transform] duration-(--t-ui) motion-safe:starting:translate-y-1.5 starting:opacity-0"
         >
           <p id="chat-shortcuts" className="pb-2 text-fine text-ink-2">
             {t("chat.shortcuts.title")}
