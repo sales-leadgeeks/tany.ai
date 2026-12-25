@@ -64,3 +64,4 @@ have a full record in [`ADR/`](ADR/). Newest last.
 | 2026-12-25 | Drop three indexes on `analytics_events`. | Keep them. | No query used them with 350,000 rows. |
 | 2026-12-25 | With several sites, the web server's copy of a site lives for an hour at most. | Never reuse copies; tell every web server about a deletion. | It bounds how long a deleted site can stay visible, and an outage of the API of less than that still goes unnoticed most of the time. |
 | 2026-12-25 | At most three background jobs per API instance. | A larger connection pool. | Every job holds a connection. The owner can try again; visitors cannot. |
+| 2026-12-25 | The owner decided: keep the data of visitors by default. Replaces the periods of 90 and 365 days from 2026-12-24. | Finite defaults. | Deleting starts with the API and cannot be undone, so it has to be asked for. Choosing periods is now up to the operator; the privacy page says why to do it. |

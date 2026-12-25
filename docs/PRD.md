@@ -77,7 +77,7 @@ wanted.
 | Page load | Largest Contentful Paint under 2.5 s on the public page |
 | Sync | A daily sync finishes in under 5 minutes |
 | Security | Rate limits on login, chat, knowledge base and uploads; HTTPS only; exact-origin CORS |
-| Visitor data | IP addresses are not stored. Chat text and leads are stored so the owner can read them, and deleted after the retention period in [`DATA-PRIVACY.md`](DATA-PRIVACY.md) |
+| Visitor data | IP addresses are not stored. Chat text and leads are stored so the owner can read them, and deleted after a period that the owner can set, see [`DATA-PRIVACY.md`](DATA-PRIVACY.md) |
 | Scale | Several API instances can share one database |
 | Accessibility | WCAG 2.1 AA on public and admin pages |
 

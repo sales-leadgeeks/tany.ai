@@ -47,7 +47,7 @@ user teridentifikasi.
 | Variabel                     | Default | Deskripsi                                           |
 |------------------------------|---------|-----------------------------------------------------|
 | `ENABLE_ANALYTICS`           | `false` | Aktifkan/Nonaktifkan pencatatan analytics           |
-| `ANALYTICS_RETENTION_DAYS`   | `90`    | Retensi event dan ringkasan selama N hari; `0` berarti disimpan selamanya |
+| `ANALYTICS_RETENTION_DAYS`   | `0`     | Hapus event yang lebih tua dari N hari; `0` berarti disimpan selamanya |
 
 ## API Endpoints
 
@@ -85,9 +85,8 @@ Filter rentang tanggal, provider, dan sumber tersedia di panel atas. Rentang
 date-only pada dashboard mencakup seluruh hari yang dipilih sebagai tanggal
 akhir. Data auto-refresh setiap 5 menit.
 
-Retensi dijalankan oleh backend secara berkala. Saat `ANALYTICS_RETENTION_DAYS`
-diset, event granular dan snapshot harian yang lebih tua dari batas tersebut
-dihapus dalam satu operasi database. Jalankan migrasi terbaru sebelum
+Event disimpan selamanya, kecuali `ANALYTICS_RETENTION_DAYS` diisi. Yang lebih tua dari
+batas itu dihapus saat API mulai dan setiap 24 jam sesudahnya. Jalankan migrasi terbaru sebelum
 mengaktifkan analytics di production.
 
 ## Testing

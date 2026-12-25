@@ -10,9 +10,9 @@ How to update, and what to check, is in
 
 ### Added
 - `docs/DATA-MODEL.md`, `docs/DATA-PRIVACY.md` and `SECURITY.md`.
-- Retention for chats (`CHAT_RETENTION_DAYS`), leads (`LEAD_RETENTION_DAYS`) and
-  analytics, plus deletion of expired refresh tokens. It runs even when
-  analytics is disabled.
+- Optional retention periods for chats (`CHAT_RETENTION_DAYS`) and leads
+  (`LEAD_RETENTION_DAYS`) besides the one for analytics. Nothing of visitors is deleted
+  unless a period is set; expired refresh tokens always are.
 - `migrate down`, `migrate version` and `migrate force`.
 - `make verify` runs every CI gate locally.
 - A test that fails when `docs/openapi.yaml` and the registered routes differ.
@@ -58,6 +58,7 @@ How to update, and what to check, is in
 - One request ID connects the log lines of the web server, the API and its jobs.
 
 ### Changed
+- Statistics are kept forever unless `ANALYTICS_RETENTION_DAYS` is set. It was 90 days.
 - Container images have no shell, run as a non-root user and work with a read-only
   file system. Node.js 24 replaces 22 there and in CI.
 - The daily summary table of analytics is no longer written. Nothing read it, and it cost a

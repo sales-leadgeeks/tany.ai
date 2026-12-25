@@ -115,8 +115,9 @@ bucket di `api.env`.
 
 `external_sync` dan `reindex` bisa diulang dari panel admin; pesannya ada di halaman
 yang sama. `retention` menghapus data lama dan dicoba lagi otomatis setiap jam.
-Kalau terus gagal, cari `job_failed` di log. Janji di kebijakan privasi bergantung
-pada job ini, jadi jangan dibiarkan lebih dari beberapa hari.
+Kalau terus gagal, cari `job_failed` di log. Kalau masa simpan data
+diatur, janji di kebijakan privasi bergantung pada job ini, jadi jangan dibiarkan lebih
+dari beberapa hari.
 
 ### Dugaan akun admin diambil alih
 

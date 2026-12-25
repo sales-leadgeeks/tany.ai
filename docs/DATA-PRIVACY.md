@@ -16,15 +16,19 @@ same for every site.
 
 | Data | Where | Why | Kept for |
 |---|---|---|---|
-| Questions and answers | `chat_history` | Conversation memory; the owner reviews what visitors ask | `CHAT_RETENTION_DAYS` after the last message (default 90) |
+| Questions and answers | `chat_history` | Conversation memory; the owner reviews what visitors ask | Until deleted, or `CHAT_RETENTION_DAYS` after the last message |
 | Conversation title (start of the first question) | `chat_sessions` | Lets the visitor find a conversation again | Same as above; deleted together |
-| Name, email, message | `leads` | The visitor asked to be contacted | `LEAD_RETENTION_DAYS` (default 365) |
-| User agent, response time, success, session ID | `analytics_events` | Usage statistics | `ANALYTICS_RETENTION_DAYS` (default 90), only when `ENABLE_ANALYTICS=true` |
-| Tokens, duration and estimated cost of each AI call | `ai_usage` | The owner sees what answers cost. Holds no text and no link to a visitor or conversation | `ANALYTICS_RETENTION_DAYS` |
+| Name, email, message | `leads` | The visitor asked to be contacted | Until deleted, or `LEAD_RETENTION_DAYS` |
+| User agent, response time, success, session ID | `analytics_events` | Usage statistics | Forever, or `ANALYTICS_RETENTION_DAYS`. Recorded only when `ENABLE_ANALYTICS=true` |
+| Tokens, duration and estimated cost of each AI call | `ai_usage` | The owner sees what answers cost. Holds no text and no link to a visitor or conversation | Forever, or `ANALYTICS_RETENTION_DAYS` |
 | Random visitor token | The visitor's browser (`localStorage`); its SHA-256 hash in `chat_sessions.owner_hash` | Show a visitor only their own conversations | Browser: until the visitor clears site data. Hash: deleted with the conversation |
 | ID of the last conversation | The visitor's browser (`localStorage`) | Resume it | Until the visitor starts a new chat or clears site data |
 
-Setting a period to `0` keeps that data forever.
+**Nothing of this expires by itself.** The three periods are `0` by default, which keeps
+the data forever. Laws such as Indonesia's UU PDP and the GDPR expect personal data to
+be kept no longer than its purpose needs, so an operator should choose periods and name
+them in the privacy notice. 90 days for conversations and 365 for leads are a reasonable
+start. The first deletion happens when the API starts with the new setting.
 
 **Not stored:** IP addresses. Rate limiting counts requests per address for a few
 minutes under a keyed hash, in memory or in the `rate_limits` table. Request logs
@@ -67,8 +71,9 @@ Deleting a site under **Situs** deletes its content, visitors, statistics and ac
 once. Uploaded images stay in the object storage, and backups keep the data until they
 expire.
 
-The API deletes expired rows when it starts and every 24 hours after that
-(`backend/internal/retention`). Each run logs `retention_completed` with the
+The API deletes what is older than the configured periods when it starts and every 24
+hours after that (`backend/internal/retention`). Expired sign-in tokens, old job results
+and rate-limit counters go at the same time, whatever the periods are. Each run logs `retention_completed` with the
 number of rows per category.
 
 A conversation counts from its **last** message, so an ongoing conversation is

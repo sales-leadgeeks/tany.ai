@@ -24,8 +24,8 @@ find an earlier conversation again.
 ## Consequences
 
 - An ID that leaks through a log or a screenshot is worthless without the token.
-- Clearing browser data loses access to earlier conversations. Retention deletes
-  them later.
+- Clearing browser data loses access to earlier conversations. If a retention
+  period is set, they are deleted later; otherwise the admin has to do it.
 - A script running on the site could read the token. The strict Content Security
   Policy is the defence; the token gives access to one visitor's chats only.
 - A hash without a salt is enough, because the token has too much entropy to guess.

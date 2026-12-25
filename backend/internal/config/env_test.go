@@ -53,6 +53,15 @@ func TestLoadDefaults(t *testing.T) {
 	require.False(t, cfg.EnableAnalytics)
 }
 
+// The owner decided this. Deleting starts together with the API and cannot be undone,
+// so it must never be the result of a setting that somebody did not know about.
+func TestNothingOfVisitorsIsDeletedByDefault(t *testing.T) {
+	setEnv(t, validEnv(nil))
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, []int{0, 0, 0}, []int{cfg.ChatRetentionDays, cfg.LeadRetentionDays, cfg.AnalyticsRetentionDays})
+}
+
 func TestLoadOverrides(t *testing.T) {
 	setEnv(t, validEnv(map[string]string{
 		"DB_MAX_OPEN_CONNS":         "20",

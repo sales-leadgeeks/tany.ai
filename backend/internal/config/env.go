@@ -40,11 +40,8 @@ const (
 	defaultChatVisitorRatePer5Min = 20
 	defaultMaxConcurrentChats     = 50
 	// Container platforms usually kill a process 30 seconds after asking it to stop.
-	defaultShutdownTimeout    = 20 * time.Second
-	defaultAnalyticsRetention = 90
-	defaultChatRetention      = 90
-	defaultLeadRetention      = 365
-	minJWTSecretLength        = 32
+	defaultShutdownTimeout = 20 * time.Second
+	minJWTSecretLength     = 32
 	// exampleJWTSecret is published in .env.example, so production refuses it.
 	exampleJWTSecret             = "local-development-secret-replace-before-deploying"
 	defaultExternalHTTPTimeoutMS = 8000
@@ -97,8 +94,9 @@ type Config struct {
 	// MetricsToken protects /metrics, which does not exist without one.
 	MetricsToken string
 	// Tracing is on when an OTLP endpoint is configured.
-	Tracing                bool
-	EnableAnalytics        bool
+	Tracing         bool
+	EnableAnalytics bool
+	// The data of visitors is kept until the operator sets a period in days.
 	AnalyticsRetentionDays int
 	ChatRetentionDays      int
 	LeadRetentionDays      int
@@ -253,15 +251,12 @@ func Load() (Config, error) {
 		Upload: UploadConfig{
 			AllowedMIME: append([]string{}, defaultAllowedMIMEs...),
 		},
-		KnowledgeCacheTTL:      defaultKBCacheTTLSeconds * time.Second,
-		AI:                     readAI(env),
-		AnalyticsRetentionDays: defaultAnalyticsRetention,
-		ChatRetentionDays:      defaultChatRetention,
-		LeadRetentionDays:      defaultLeadRetention,
-		External:               readExternal(env),
-		EmbeddingCacheTTL:      defaultEmbeddingCacheTTL,
-		MetricsToken:           os.Getenv("METRICS_TOKEN"),
-		Tracing:                tracingEnabled(),
+		KnowledgeCacheTTL: defaultKBCacheTTLSeconds * time.Second,
+		AI:                readAI(env),
+		External:          readExternal(env),
+		EmbeddingCacheTTL: defaultEmbeddingCacheTTL,
+		MetricsToken:      os.Getenv("METRICS_TOKEN"),
+		Tracing:           tracingEnabled(),
 	}
 	if len(cfg.JWTSecret) < minJWTSecretLength {
 		return Config{}, errors.New("JWT_SECRET must be at least 32 characters")

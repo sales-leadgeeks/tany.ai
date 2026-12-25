@@ -4,12 +4,13 @@ From the working prototype of v1.5 to something that can be left running: every
 milestone of the [roadmap](../ROADMAP.md) up to v2.0.0 is done. The full list of
 changes is in the [changelog](../CHANGELOG.md).
 
-## Decide this before you update
+## Know this before you update
 
-1. **Old conversations and leads are deleted.** The API now removes conversations 90
-   days after their last message, leads after 365 days and statistics after 90 days. It
-   does so **as soon as it starts**. To keep them, set `CHAT_RETENTION_DAYS=0` and
-   `LEAD_RETENTION_DAYS=0` first. A backup is the only way back.
+1. **Nothing of your visitors is deleted unless you ask for it.** Conversations, leads and
+   statistics are kept forever by default. If your environment already contains
+   `ANALYTICS_RETENTION_DAYS=90` from the old example file, statistics older than that
+   are still deleted; set it to `0` to keep them. To let data expire, see
+   [data privacy](DATA-PRIVACY.md).
 2. **A push to `main` may deploy by itself.** If Vercel or another host watches this
    repository, it has already built these commits. Check there first, and follow the
    order below: database, API, frontend.
@@ -25,7 +26,8 @@ changes is in the [changelog](../CHANGELOG.md).
   them conversations that anyone with the ID could read, access tokens that browser
   code could get, and a password that could end up in the address of the login page.
   See the [review](SECURITY-REVIEW.md).
-- **Privacy**: no IP addresses, data that expires, no text of visitors in logs.
+- **Privacy**: no IP addresses, no text of visitors in logs, and periods after which data
+  is deleted, if you set them.
 - **Operation**: small images without a shell, a production stack with TLS and updates
   without a failed request, metrics, traces, alert rules, a restore drill and
   [runbooks](RUNBOOKS.md).
@@ -47,7 +49,8 @@ Times are for a small database. Details are in the [deployment guide](DEPLOYMENT
 
    | Variable | What to do |
    |---|---|
-   | `CHAT_RETENTION_DAYS`, `LEAD_RETENTION_DAYS` | Decide, see above |
+   | `ANALYTICS_RETENTION_DAYS` | Set it to `0` to keep all statistics |
+   | `CHAT_RETENTION_DAYS`, `LEAD_RETENTION_DAYS` | Optional: days after which conversations and leads are deleted |
    | `FRONTEND_ORIGIN` | Has to be an exact origin such as `https://example.com`. A path or a wildcard now stops the API |
    | `TRUSTED_PROXIES` | Set it to `private` behind a load balancer. Otherwise all visitors share one rate limit |
    | `REFRESH_COOKIE_NAME` | Remove it, or change `__Host_refresh` to `__Host-refresh` |

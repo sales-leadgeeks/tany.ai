@@ -74,8 +74,8 @@ third of all rows:
 | Search in conversations | Reads the tables | 395 ms |
 
 The search looks for a part of a word, which an ordinary index cannot do. It is slow
-only with hundreds of thousands of messages, and `CHAT_RETENTION_DAYS` removes them
-after 90 days. If it ever matters, `pg_trgm` can index it.
+only with hundreds of thousands of messages. Setting `CHAT_RETENTION_DAYS` keeps the
+table small, and if it ever matters, `pg_trgm` can index it.
 
 `TestNoRouteRunsAQueryPerRow` calls every list and report with little and with more
 data and fails when the number of queries changes.

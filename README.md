@@ -18,7 +18,7 @@ panel.
 - **External content** synchronized from sites you allow, on a schedule or on demand.
 - **Personalization** with `pgvector`: the assistant picks up how the owner writes.
 - **Several owners in one installation**, each with their own domain, if you want that.
-- **Privacy**: no stored IP addresses, no text in logs, and data that expires.
+- **Privacy**: no stored IP addresses, no text in logs, and optional expiry of old data.
 - **Made to be operated**: container images, probes, metrics, traces, alerts, backups
   with a restore drill, and runbooks.
 
