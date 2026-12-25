@@ -46,9 +46,9 @@ describe("namedLines", () => {
 describe("linesOf", () => {
   it("names everything on the page and skips what has no usable name", () => {
     const result = linesOf({
-      services: [{ id: "a", name: "Audit", order: 0 }],
-      projects: [{ id: "b", title: "X", techStack: [], isFeatured: false, order: 0 }],
-      skills: [{ name: "Go" }] as never,
+      services: [{ id: "a", name: "Audit" }],
+      projects: [{ id: "b", title: "X" }],
+      skills: [{ name: "Go" }],
     });
     expect(result).toEqual([
       { kind: "service", id: "a", name: "Audit" },

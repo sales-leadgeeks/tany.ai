@@ -26,7 +26,7 @@ Isi yang Anda tulis tampil apa adanya di kedua bahasa.
 
 | Menu | Isi |
 | --- | --- |
-| Dasbor | Jumlah data, lead terbaru, layanan dan proyek teratas |
+| Dasbor | Percakapan dan lead terbaru, lalu bahan yang dipakai asisten untuk menjawab |
 | Profil | Nama, jabatan, bio, kontak, dan foto |
 | Keahlian | Daftar keahlian sesuai prioritas |
 | Layanan | Nama, deskripsi, harga, durasi, dan status tayang |

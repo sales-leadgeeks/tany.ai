@@ -12,6 +12,7 @@ import {
   ChatError,
   type ChatMessage,
   type ChatSession,
+  type ChatSessionMessage,
   createMessage,
   deleteSession,
   getSessionMessages,
@@ -21,7 +22,7 @@ import {
 import type { ChatIntro } from "@/lib/chat-intro";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translator";
-import { createMarker, type Line, lineAnchor, namedLines } from "@/lib/marks";
+import { createMarker, createPageMarks, type Line, lineAnchor, namedLines } from "@/lib/marks";
 import { type Origin, originOf, travel } from "@/lib/motion";
 import { hasVisitorToken } from "@/lib/visitor";
 
@@ -89,7 +90,7 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
   const [notice, setNotice] = useState<Notice | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [sessions, setSessions] = useState<ChatSession[]>([]);
-  /** The answer whose lines are marked on the page. None until the visitor asks or opens something. */
+  /** The answer whose lines are marked on the page: the last one, or the one that was clicked. */
   const [currentId, setCurrentId] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -100,8 +101,10 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
   // Aborts whatever the current conversation is waiting for.
   const requestRef = useRef<AbortController | null>(null);
   // The question that is about to be shown, and where the visitor saw it last.
-  const travelling = useRef<{ id: string; from: Origin } | null>(null);
+  const askedRef = useRef<{ id: string; from?: Origin } | null>(null);
+  const isTravelling = useRef(false);
   const endTravel = useRef<() => void>(() => {});
+  const pageMarks = useRef<ReturnType<typeof createPageMarks>>(null);
 
   const mark = useMemo(() => createMarker(lines), [lines]);
   const current = messages.find(({ id }) => id === currentId);
@@ -112,14 +115,16 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
 
   // The lines are rendered on the server, so the chat marks them in the document.
   useEffect(() => {
-    if (!named) return;
-    const elements = named.split(" ").map((id) => document.getElementById(id));
-    elements.forEach((element) => element?.setAttribute("data-marked", ""));
-    return () => elements.forEach((element) => element?.removeAttribute("data-marked"));
-  }, [named]);
+    const marks = createPageMarks();
+    pageMarks.current = marks;
+    return marks.clear;
+  }, []);
+  useEffect(() => pageMarks.current?.show(named ? named.split(" ") : []), [named]);
 
   const beginRequest = () => {
     requestRef.current?.abort();
+    // An answer that was still arriving ends here.
+    setMessages((current) => (current.some(({ streaming }) => streaming) ? current.map((item) => ({ ...item, streaming: false })) : current));
     const controller = new AbortController();
     requestRef.current = controller;
     return controller.signal;
@@ -133,7 +138,16 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
     [],
   );
 
+  /** Shows a stored conversation, with the lines that its last answer names. */
+  const show = (id: string, history: ChatSessionMessage[]) => {
+    const stored = toChatMessages(history);
+    setChatId(id);
+    setMessages(stored);
+    setCurrentId(stored.findLast(({ role }) => role === "assistant")?.id ?? null);
+  };
+
   // Only a returning visitor has something to restore.
+  const restore = useEffectEvent((id: string, history: ChatSessionMessage[]) => show(id, history));
   useEffect(() => {
     if (!hasVisitorToken()) return;
     let active = true;
@@ -147,8 +161,7 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
         .then((history) => {
           // Skip when the visitor has already started or opened a conversation.
           if (!active || requestRef.current) return;
-          setChatId(id);
-          setMessages(toChatMessages(history));
+          restore(id, history);
         })
         .catch(() => active && rememberSession(null));
     }
@@ -157,21 +170,29 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
     };
   }, []);
 
-  // Follows the answer while it grows, unless the visitor has scrolled away to read. On
-  // wide screens the column scrolls, on phones the page does.
+  // Shows a new question, then follows the answer while it grows, unless the visitor has
+  // scrolled away to read.
   useLayoutEffect(() => {
     const column = scrollRef.current;
     if (!column) return;
-    if (following.current) {
-      if (scrollsItself(column)) column.scrollTop = column.scrollHeight;
-      else followOnPage(endRef.current, composerRef.current);
+    const follow = () => following.current && followAnswer(column, endRef.current, composerRef.current);
+    const asked = askedRef.current;
+    const question = asked && column.querySelector<HTMLElement>(`[data-question="${asked.id}"]`);
+    if (!question) {
+      // Scrolling would move the place that a question is still on its way to.
+      if (!isTravelling.current) follow();
+      return;
     }
-    const next = travelling.current;
-    const question = next && column.querySelector<HTMLElement>(`[data-question="${next.id}"]`);
-    if (!question) return;
-    travelling.current = null;
+    askedRef.current = null;
+    if (scrollsItself(column)) follow();
+    else bringIntoReading(question);
     endTravel.current();
-    endTravel.current = travel(question, next.from);
+    if (!asked.from) return;
+    isTravelling.current = true;
+    endTravel.current = travel(question, asked.from, () => {
+      isTravelling.current = false;
+      follow();
+    });
   }, [messages, notice]);
 
   const refreshSessions = () => {
@@ -187,7 +208,7 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
       setMessages((current) => current.map((item) => (item.id === answer.id ? { ...item, ...change } : item)));
 
     following.current = true;
-    travelling.current = from ? { id: asked.id, from } : null;
+    askedRef.current = { id: asked.id, from };
     setCurrentId(answer.id);
     setNotice(null);
     setIsAnswering(true);
@@ -237,13 +258,7 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
     void send(question, from, replacedIds);
   };
 
-  const askFromPage = useEffectEvent((question: string, from?: Origin) => {
-    const column = scrollRef.current;
-    const beside = column !== null && scrollsItself(column);
-    // On a phone the conversation is somewhere else, so the page goes there instead.
-    if (!beside) document.getElementById("chat")?.scrollIntoView();
-    sendFromButton(question, beside ? from : undefined);
-  });
+  const askFromPage = useEffectEvent(sendFromButton);
   useEffect(() => onAsk(({ question, origin }) => askFromPage(question, origin)), []);
 
   const startNewChat = () => {
@@ -267,10 +282,7 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
       const history = await getSessionMessages(id);
       if (signal.aborted) return;
       following.current = true;
-      const restored = toChatMessages(history);
-      setChatId(id);
-      setMessages(restored);
-      setCurrentId(restored.findLast(({ role }) => role === "assistant")?.id ?? null);
+      show(id, history);
       rememberSession(id);
     } catch {
       if (!signal.aborted) setNotice({ tone: "error", text: t("chat.error.open") });
@@ -330,15 +342,15 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
       >
         {children}
         {messages.length === 0 ? (
-          <div className="mt-auto pt-12">
-            <p className="max-w-[27em] pb-4">{intro.greeting}</p>
+          <div className="mt-auto pt-12 short:pt-5">
+            <p className="max-w-[27em] pb-4 short:pb-3">{intro.greeting}</p>
             <ul>
               {intro.suggestions.map((suggestion) => (
                 <li key={suggestion} className="border-t border-ask-rule">
                   <button
                     type="button"
                     onClick={(event) => sendFromButton(suggestion, originOf(event.currentTarget))}
-                    className="q-4 min-h-12 w-full py-2.5 text-left hover:underline hover:decoration-2 hover:underline-offset-4"
+                    className="q-4 min-h-12 w-full py-2.5 text-left short:min-h-10 short:py-1.5 hover:underline hover:decoration-2 hover:underline-offset-4"
                   >
                     {suggestion}
                   </button>
@@ -352,7 +364,7 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
               message.role === "user" ? (
                 <Question key={message.id} message={message} />
               ) : (
-                <Answer key={message.id} message={message} mark={mark} />
+                <Answer key={message.id} message={message} mark={mark} onLineChosen={() => setCurrentId(message.id)} />
               ),
             )}
           </div>
@@ -363,7 +375,7 @@ export function ChatWindow({ intro, lines = NO_LINES, children }: ChatWindowProp
       <p role="status" className="sr-only">
         {announcement}
       </p>
-      <div ref={composerRef} className="sticky bottom-0 z-20 -mx-5 space-y-2 bg-ask px-5 pt-3 pb-2 sm:-mx-8 sm:px-8 lg:static">
+      <div ref={composerRef} className="sticky bottom-0 z-20 -mx-5 space-y-2 bg-ask px-5 pt-3 pb-2 sm:-mx-8 sm:px-8 lg:static lg:mx-0 lg:border-t lg:border-ask-rule lg:px-0">
         <div role="alert">
           {notice ? (
             // Red on pink is too faint to read, so messages get the ground of the page.
@@ -408,10 +420,29 @@ function scrollsItself(column: HTMLElement): boolean {
   return getComputedStyle(column).overflowY === "auto";
 }
 
-/** Keeps the end of the conversation above the field, which sticks to the bottom of a phone. */
-function followOnPage(end: HTMLElement | null, composer: HTMLElement | null) {
-  if (!end || !composer) return;
+/** Space above a question that has been scrolled to the top. */
+const READING_MARGIN = 24;
+
+/** On a phone the page scrolls: a new question goes to the top, unless it is well in view. */
+function bringIntoReading(question: HTMLElement) {
+  const { top } = question.getBoundingClientRect();
+  if (top < READING_MARGIN || top > window.innerHeight * 0.4) {
+    window.scrollBy({ top: top - READING_MARGIN, behavior: "instant" });
+  }
+}
+
+/** Keeps the end of the answer in view, but never pushes its question out at the top. */
+function followAnswer(column: HTMLElement, end: HTMLElement | null, composer: HTMLElement | null) {
+  const question = [...column.querySelectorAll("[data-question]")].at(-1);
+  if (!question || !end || !composer) return;
+  const { top } = question.getBoundingClientRect();
+  if (scrollsItself(column)) {
+    const room = top - column.getBoundingClientRect().top - READING_MARGIN;
+    column.scrollTop = Math.min(column.scrollHeight, column.scrollTop + Math.max(room, 0));
+    return;
+  }
   const hidden = end.getBoundingClientRect().bottom - (window.innerHeight - composer.offsetHeight);
   // Further away means that the visitor has scrolled up, or on to the price list.
-  if (hidden > 0 && hidden < 2 * STICKY_DISTANCE) window.scrollBy({ top: hidden, behavior: "instant" });
+  if (hidden <= 0 || hidden > 2 * STICKY_DISTANCE) return;
+  window.scrollBy({ top: Math.min(hidden, Math.max(top - READING_MARGIN, 0)), behavior: "instant" });
 }

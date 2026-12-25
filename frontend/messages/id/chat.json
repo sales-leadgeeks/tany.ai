@@ -27,7 +27,7 @@
     "price": {
       "label": "/harga",
       "description": "Lihat struktur paket dan kisaran biaya",
-      "question": "Bisakah jelaskan paket harga layanan Anda?"
+      "question": "Bisa jelaskan paket dan harganya?"
     },
     "consultation": {
       "label": "/konsultasi",
@@ -43,7 +43,7 @@
   "error": {
     "tooMany": "Terlalu banyak pertanyaan dalam waktu singkat. Tunggu sebentar, lalu coba lagi.",
     "busy": "Asisten sedang melayani banyak pertanyaan. Coba lagi sebentar lagi.",
-    "failed": "Maaf, terjadi kendala saat memproses pertanyaan Anda.",
+    "failed": "Jawaban gagal dibuat. Coba lagi, atau kirim pesan lewat formulir kontak.",
     "offline": "Koneksi terputus sebelum jawaban selesai.",
     "open": "Percakapan itu tidak dapat dibuka. Coba lagi nanti.",
     "delete": "Percakapan gagal dihapus. Coba lagi nanti.",
@@ -51,5 +51,7 @@
   },
   "marked": {
     "other": "Lihat {count} baris yang ditandai"
-  }
+  },
+  "open": "Sedang dibuka",
+  "stopped": "Tidak selesai dijawab, karena ada pertanyaan baru."
 }

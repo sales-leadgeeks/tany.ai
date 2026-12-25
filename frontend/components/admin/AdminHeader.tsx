@@ -18,7 +18,7 @@ type AdminHeaderProps = { email: string; pages: AdminNavItem["id"][] };
 
 export function AdminHeader({ email, pages }: AdminHeaderProps) {
   const { t } = useI18n();
-  const { id } = findNavItem(usePathname());
+  const page = findNavItem(usePathname());
   const drawerRef = useRef<HTMLDialogElement>(null);
   const close = () => drawerRef.current?.close();
 
@@ -32,8 +32,8 @@ export function AdminHeader({ email, pages }: AdminHeaderProps) {
 
   return (
     <header className="px-5 pt-3 sm:px-8 lg:px-12 lg:pt-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex min-w-0 items-start gap-1">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-1">
           <Button
             variant="quiet"
             size="sm"
@@ -43,8 +43,8 @@ export function AdminHeader({ email, pages }: AdminHeaderProps) {
           >
             <Menu aria-hidden="true" className="h-5 w-5" />
           </Button>
-          <div className="min-w-0 pt-2 lg:pt-0">
-            <h1 className="q-page">{t(`admin.nav.${id}.label`)}</h1>
+          <div className="min-w-0">
+            <h1 className="q-page">{page ? t(`admin.nav.${page.id}.label`) : t("common.notFound.title")}</h1>
           </div>
         </div>
         <div className="-mr-2.5 flex shrink-0 items-center">
@@ -52,7 +52,7 @@ export function AdminHeader({ email, pages }: AdminHeaderProps) {
           <LogoutButton />
         </div>
       </div>
-      <p className="mt-2 max-w-[40rem] text-ink-2">{t(`admin.nav.${id}.description`)}</p>
+      {page ? <p className="mt-2 max-w-[40rem] text-ink-2">{t(`admin.nav.${page.id}.description`)}</p> : null}
 
       {/* The dialog keeps the focus inside, closes with Escape and gives the focus back. */}
       <dialog

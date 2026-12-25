@@ -75,7 +75,7 @@
   },
   "notFound": {
     "title": "Data tidak ditemukan",
-    "description": "Data ini mungkin sudah dihapus atau melewati masa simpan."
+    "description": "Alamatnya salah, atau data ini sudah dihapus."
   },
   "save": {
     "submit": "Simpan perubahan",
@@ -109,7 +109,8 @@
     "up": "Pindahkan {name} ke atas",
     "down": "Pindahkan {name} ke bawah",
     "edit": "Edit {name}",
-    "delete": "Hapus {name}"
+    "delete": "Hapus {name}",
+    "moved": "{name} sekarang nomor {position} dari {total}."
   },
   "dashboard": {
     "countOf": "{count} dari {total}",
@@ -148,7 +149,8 @@
     "delete": "Hapus percakapan",
     "deleting": "Menghapus…",
     "confirmDelete": "Hapus percakapan ini beserta semua pesannya?",
-    "deleteFailed": "Percakapan gagal dihapus."
+    "deleteFailed": "Percakapan gagal dihapus.",
+    "emptyHint": "Pertanyaan yang diajukan pengunjung di situs publik akan muncul di sini."
   },
   "settings": {
     "password": {

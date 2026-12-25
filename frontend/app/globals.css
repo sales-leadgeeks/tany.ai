@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+/* Laptops with little height, where the conversation has a column of its own. */
+@custom-variant short (@media (width >= 64rem) and (height < 48rem));
 
 /* Shown until Special Gothic has loaded, with its proportions, so that nothing moves when
    it arrives. Computed from the font file; Next.js has no numbers for this one. */
@@ -42,12 +44,6 @@
   --danger: #b3261e;
   --ok: #1e6b3a;
   --float: 0 10px 30px rgb(25 26 30 / 0.16);
-  /* AI providers in charts, checked for colour vision deficiencies and contrast. */
-  --chart-1: #1f6fb2;
-  --chart-2: #d9641e;
-  --chart-3: #0f9a83;
-  --chart-4: #b07d00;
-  --chart-5: #b8467f;
 
   --t-feedback: 120ms;
   --t-state: 200ms;
@@ -82,11 +78,6 @@
   --danger: #ff9f97;
   --ok: #93d5a5;
   --float: 0 10px 30px rgb(0 0 0 / 0.45);
-  --chart-1: #4a9be0;
-  --chart-2: #e0702c;
-  --chart-3: #1aa892;
-  --chart-4: #c49310;
-  --chart-5: #d8619a;
 }
 
 /* The defaults of Tailwind are removed, so that a colour, radius, shadow or text size
@@ -222,7 +213,7 @@
      name inside an answer can wrap over two lines. */
   .mark {
     --mark: var(--mark-service);
-    margin-inline: -0.15em;
+    margin-left: -0.15em;
     padding-inline: 0.15em;
     border-radius: var(--radius-mark);
     background: linear-gradient(var(--mark), var(--mark)) 0 60% / 100% 92% no-repeat;
@@ -238,6 +229,7 @@
 
   /* The name of a line on the page: the marker waits until an answer names it. */
   .mark-target {
+    margin-right: -0.15em;
     background-size: 0% 92%;
     transition: background-size var(--t-state-out) var(--e-in);
   }
@@ -246,27 +238,33 @@
     transition: background-size var(--t-mark) var(--e-out);
   }
 
-  /* Things that float come from where they belong, and leave faster. */
-  .floats {
-    --from-x: 0;
-    --from-y: 6px;
-    transition-property: opacity, transform, display, overlay;
-    transition-duration: var(--t-state-out);
-    transition-timing-function: var(--e-in);
-    transition-behavior: allow-discrete;
-    opacity: 0;
-    transform: translate(var(--from-x), var(--from-y));
+  /* The writer's place in an answer that is still arriving: right behind the last word. */
+  .arriving > p::after,
+  .arriving > div > :last-child:not(ul, ol, pre)::after,
+  .arriving li:last-child:not(:has(ul, ol))::after {
+    content: "";
+    display: inline-block;
+    width: 0.45em;
+    height: 1em;
+    margin-left: 0.25em;
+    translate: 0 0.15em;
+    background-color: var(--ink);
   }
-  .floats:is([open], [data-open]) {
-    opacity: 1;
-    transform: none;
-    transition-duration: var(--t-state);
-    transition-timing-function: var(--e-out);
+
+  .placeholder {
+    animation: page-in var(--t-state) var(--e-out) var(--t-state) both;
   }
-  @starting-style {
-    .floats:is([open], [data-open]) {
-      opacity: 0;
-      transform: translate(var(--from-x), var(--from-y));
+
+  /* The bar above the sheet gets an edge as soon as something moves below it. */
+  .edge-on-scroll {
+    border-bottom: 1px solid var(--rule);
+  }
+  @supports (animation-timeline: scroll()) {
+    .edge-on-scroll {
+      border-color: transparent;
+      animation: edge linear both;
+      animation-timeline: scroll();
+      animation-range: 0 1rem;
     }
   }
 
@@ -312,8 +310,7 @@
     animation: mark var(--t-mark) var(--e-out);
   }
 
-  /* The writer's place in an answer that is still arriving. */
-  .caret {
+  .arriving ::after {
     animation: blink 1s steps(2, jump-none) infinite;
   }
 }
@@ -321,6 +318,12 @@
 @keyframes mark {
   from {
     background-size: 0% 92%;
+  }
+}
+
+@keyframes edge {
+  to {
+    border-color: var(--rule);
   }
 }
 
@@ -341,8 +344,9 @@
 ::view-transition-old(.page) {
   animation: page-out var(--t-state-out) var(--e-in) both;
 }
+/* It waits until the old page is almost gone, or two texts would be readable at once. */
 ::view-transition-new(.page) {
-  animation: page-in var(--t-state) var(--e-out) both;
+  animation: page-in var(--t-state) var(--e-out) calc(var(--t-state-out) * 0.8) both;
 }
 ::view-transition-group(.page),
 ::view-transition-group(.leave) {
@@ -377,15 +381,6 @@
     --t-move-out: 0ms;
     --t-travel: 0ms;
     --t-mark: 0ms;
-  }
-
-  html {
-    scroll-behavior: auto;
-  }
-
-  .floats {
-    --from-x: 0 !important;
-    --from-y: 0 !important;
   }
 
   .mark-target {

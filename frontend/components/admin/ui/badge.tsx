@@ -1,16 +1,13 @@
 import type { ReactNode } from "react";
-import { clsx } from "clsx";
+import { CircleAlert } from "lucide-react";
 
-import type { StatusTone } from "./status-message";
-
-const TONES: Record<StatusTone, string> = {
-  success: "font-semibold text-ok",
-  error: "font-semibold text-danger",
-  warning: "font-semibold text-ink",
-  info: "text-ink-2",
-};
-
-/** A short fact about a line, such as a state. Words, not a pill. */
-export function Badge({ tone = "info", children }: { tone?: StatusTone; children: ReactNode }) {
-  return <span className={clsx("text-small", TONES[tone])}>{children}</span>;
+/** The state of a line in a word. Only what needs attention stands out. */
+export function Badge({ attention = false, children }: { attention?: boolean; children: ReactNode }) {
+  if (!attention) return <span className="text-small text-ink-2">{children}</span>;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-small font-semibold">
+      <CircleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+      {children}
+    </span>
+  );
 }

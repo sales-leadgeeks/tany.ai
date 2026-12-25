@@ -12,7 +12,7 @@ const LINK = "inline-flex min-h-11 items-center text-small font-semibold underli
 export async function SiteHeader({ sections }: { sections: SiteSection[] }) {
   const { t, locale } = await getI18n();
   return (
-    <header className="flex items-center justify-between gap-4 bg-ask px-5 sm:px-8 lg:fixed lg:inset-x-0 lg:top-0 lg:left-(--ask-width) lg:z-30 lg:justify-end lg:gap-8 lg:bg-sheet lg:px-14">
+    <header className="flex items-center justify-between gap-4 bg-ask px-5 sm:px-8 lg:fixed lg:inset-x-0 lg:top-0 lg:left-(--ask-width) lg:z-30 lg:justify-end lg:gap-8 lg:bg-sheet lg:px-14 edge-on-scroll max-lg:border-0">
       <nav aria-label={t("site.nav.main")}>
         <ul className="flex gap-4 sm:gap-6">
           {sections.map(({ id, label }) => (

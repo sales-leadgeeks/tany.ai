@@ -21,7 +21,7 @@
   },
   "services": {
     "title": "Berapa harganya, dan berapa lama?",
-    "duration": "Lama",
+    "duration": "Waktu",
     "price": "Harga",
     "ask": "Tanya soal ini"
   },
@@ -55,8 +55,8 @@
     "updated": "Profil diperbarui {date}"
   },
   "intro": {
-    "greetingNamed": "Tanya langsung soal {name}. Asisten AI menjawab dari data di halaman ini.",
-    "greeting": "Tanya langsung di sini. Asisten AI menjawab dari data di halaman ini.",
+    "greetingNamed": "Tanya langsung soal {name}. Asisten AI menjawab dari data yang ditulisnya sendiri.",
+    "greeting": "Tanya langsung di sini. Asisten AI menjawab dari data yang ditulis pemilik situs.",
     "askPrice": "Berapa harga layanannya?",
     "askDuration": "Berapa lama pengerjaannya?",
     "askProjects": "Apa saja contoh proyeknya?",

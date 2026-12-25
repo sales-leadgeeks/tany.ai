@@ -18,3 +18,14 @@ if (typeof HTMLDialogElement !== "undefined") {
     this.open = false;
   };
 }
+
+/** Everything is in view: jsdom has no layout. */
+class VisibleObserver {
+  constructor(private readonly report: IntersectionObserverCallback) {}
+  observe(target: Element) {
+    this.report([{ isIntersecting: true, target } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+globalThis.IntersectionObserver = VisibleObserver as unknown as typeof IntersectionObserver;

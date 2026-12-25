@@ -24,9 +24,9 @@ export function ConversationsList({ conversations }: { conversations: PaginatedR
         exportKind="chats"
       />
       {conversations.items.length === 0 ? (
-        <EmptyState title={query ? t("admin.chats.noMatch") : t("admin.chats.empty")} />
+        <EmptyState title={query ? t("admin.chats.noMatch") : t("admin.chats.empty")}>{query ? null : t("admin.chats.emptyHint")}</EmptyState>
       ) : (
-        <ul>
+        <ul className="bg-ask px-5">
           {conversations.items.map((conversation) => (
             <ConversationLine key={conversation.id} conversation={conversation} />
           ))}
@@ -42,11 +42,11 @@ export function ConversationsList({ conversations }: { conversations: PaginatedR
   );
 }
 
-/** A conversation is known by its first question. */
+/** A conversation is known by its first question, so it stands on the asker's colour. */
 export function ConversationLine({ conversation }: { conversation: Conversation }) {
   const { t, format } = useI18n();
   return (
-    <li className="border-t border-rule">
+    <li className="border-t border-ask-rule">
       <Link
         href={`/admin/chats/${conversation.id}`}
         className="group grid gap-x-6 gap-y-1 py-3.5 -outline-offset-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline"
@@ -54,7 +54,7 @@ export function ConversationLine({ conversation }: { conversation: Conversation 
         <span className="q-4 underline-offset-4 group-hover:underline group-hover:decoration-2">
           {conversation.title || t("admin.chats.untitled")}
         </span>
-        <span className="text-small text-ink-2">
+        <span className="text-small text-ask-ink-2">
           {t("admin.chats.questions", { count: conversation.messageCount })},{" "}
           <time dateTime={conversation.updatedAt}>{format.dateTime(conversation.updatedAt)}</time>
         </span>

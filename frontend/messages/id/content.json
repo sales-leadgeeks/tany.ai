@@ -26,7 +26,7 @@
     "email": "Email",
     "emailHint": "Tampil di situs publik.",
     "phone": "Telepon",
-    "phoneHint": "Dipakai untuk tombol WhatsApp.",
+    "phoneHint": "Tampil di situs sebagai tautan WhatsApp.",
     "location": "Lokasi",
     "locationExample": "Kota, Negara",
     "photo": "Foto profil",
@@ -50,7 +50,8 @@
     "created": "Keahlian ditambahkan.",
     "updated": "Keahlian diperbarui.",
     "deleted": "Keahlian dihapus.",
-    "saveFailed": "Perubahan keahlian gagal disimpan."
+    "saveFailed": "Perubahan keahlian gagal disimpan.",
+    "emptyHint": "Tulis satu di atas. Asisten menyebut keahlian sesuai urutannya."
   },
   "services": {
     "search": "Cari layanan",
@@ -83,7 +84,9 @@
     "created": "Layanan dibuat.",
     "updated": "Layanan diperbarui.",
     "deleted": "Layanan dihapus.",
-    "saveFailed": "Perubahan layanan gagal disimpan."
+    "saveFailed": "Perubahan layanan gagal disimpan.",
+    "durationHint": "Untuk harga yang berulang, tulis misalnya \"per bulan\".",
+    "emptyHint": "Tambahkan yang pertama. Harga dan waktunya tampil di situs dan dipakai asisten."
   },
   "projects": {
     "search": "Cari proyek",
@@ -108,9 +111,9 @@
     "categoryExample": "Contoh: SaaS",
     "duration": "Durasi",
     "durationExample": "Contoh: 6 minggu",
-    "price": "Label harga",
+    "price": "Paket",
     "priceExample": "Contoh: Paket pertumbuhan",
-    "budget": "Label anggaran",
+    "budget": "Anggaran",
     "budgetExample": "Contoh: IDR 150Jt",
     "technology": "Teknologi",
     "addTechnology": "Tambah teknologi",
@@ -125,6 +128,7 @@
     "deleted": "Proyek dihapus.",
     "saveFailed": "Perubahan proyek gagal disimpan.",
     "facts": "Rincian",
-    "factsHint": "Tampil di samping proyek pada situs. Yang kosong tidak ditampilkan."
+    "factsHint": "Tampil di samping proyek pada situs. Yang kosong tidak ditampilkan.",
+    "emptyHint": "Tambahkan pekerjaan yang sudah selesai. Asisten memakainya sebagai contoh."
   }
 }

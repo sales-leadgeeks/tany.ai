@@ -57,20 +57,25 @@ describe("ChatInput", () => {
     });
   });
 
-  it("textarea fokus setelah pengiriman selesai", async () => {
-    let resolve!: () => void;
-    const handleSend = vi.fn(
-      () => new Promise<void>((r) => { resolve = r; }),
-    );
-    render(<ChatInput onSend={handleSend} />);
-    const textarea = getTextarea();
-    fireEvent.change(textarea, { target: { value: "halo" } });
-    fireEvent.keyDown(textarea, { key: "Enter" });
-    await waitFor(() => expect(textarea.disabled).toBe(true));
-    await act(async () => {
-      resolve();
-    });
-    await waitFor(() => expect(document.activeElement).toBe(textarea));
+  it("pertanyaan berikutnya bisa ditulis selama jawaban datang, tetapi belum terkirim", async () => {
+    const handleSend = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<ChatInput onSend={handleSend} answering />);
+    await user.type(getTextarea(), "lalu berapa lama?{Enter}");
+    expect(handleSend).not.toHaveBeenCalled();
+    expect(getTextarea().value).toBe("lalu berapa lama?");
+    expect(screen.getByRole("button", { name: "Tanya" })).toHaveAttribute("aria-disabled", "true");
+
+    rerender(<ChatInput onSend={handleSend} />);
+    await user.keyboard("{Enter}");
+    expect(handleSend).toHaveBeenCalledWith("lalu berapa lama?");
+  });
+
+  it("tidak mengambil fokus dari bagian lain halaman ketika jawaban selesai", async () => {
+    const { rerender } = render(<><ChatInput onSend={vi.fn()} answering /><input aria-label="Nama" /></>);
+    screen.getByLabelText("Nama").focus();
+    rerender(<><ChatInput onSend={vi.fn()} /><input aria-label="Nama" /></>);
+    expect(screen.getByLabelText("Nama")).toHaveFocus();
   });
 
   it("Shift+Enter tidak mengirim", () => {

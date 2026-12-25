@@ -42,7 +42,7 @@ export function AdminNav({ pages, place, onNavigate }: AdminNavProps) {
               </h2>
             ) : null}
             <ul aria-labelledby={headingId}>
-              {items.map(({ href, id, kind }) => {
+              {items.map(({ href, id }) => {
                 const active = isNavItemActive(pathname, href);
                 return (
                   <li key={href} className="relative">
@@ -65,9 +65,7 @@ export function AdminNav({ pages, place, onNavigate }: AdminNavProps) {
                         active ? "font-semibold" : "hover:underline",
                       )}
                     >
-                      <span data-kind={kind} className={clsx(kind && "mark")}>
-                        {t(`admin.nav.${id}.label`)}
-                      </span>
+                      {t(`admin.nav.${id}.label`)}
                     </Link>
                   </li>
                 );

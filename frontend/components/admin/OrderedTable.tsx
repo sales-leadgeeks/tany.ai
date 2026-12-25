@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -24,6 +24,7 @@ import { Button } from "./ui/button";
 
 import { useI18n } from "@/lib/i18n/client";
 import type { LineKind } from "@/lib/marks";
+import { useListFocus } from "@/lib/use-list-focus";
 import { useListMotion } from "@/lib/use-list-motion";
 
 type Column<T> = {
@@ -43,6 +44,8 @@ type OrderedTableProps<T> = {
   itemName: (item: T) => string;
   /** The line that was saved last gets the marker. */
   savedId?: string | null;
+  /** The line whose editor was open before the table came back; its edit button gets the focus. */
+  returnToId?: string | null;
   primaryHeader: string;
   /** What stands below the name. */
   detail?: (item: T) => ReactNode;
@@ -59,7 +62,10 @@ type OrderedTableProps<T> = {
 export function OrderedTable<T extends { id: string }>(props: OrderedTableProps<T>) {
   const { t } = useI18n();
   const { id, items, allItems, itemName, primaryHeader, columns = [], onMove, busy } = props;
-  const { listRef, skipNext } = useListMotion<HTMLTableSectionElement>(items.map((item) => item.id));
+  const ids = items.map((item) => item.id);
+  const { listRef, skipNext } = useListMotion<HTMLTableSectionElement>(ids);
+  useListFocus(listRef, ids);
+  const [announcement, setAnnouncement] = useState("");
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -70,6 +76,12 @@ export function OrderedTable<T extends { id: string }>(props: OrderedTableProps<
   const nameOf = (key: string | number) => {
     const item = allItems.find((entry) => entry.id === key);
     return item ? itemName(item) : "";
+  };
+  const moveWithButton = (id: string, targetId: string) => {
+    setAnnouncement(
+      t("admin.table.moved", { name: nameOf(id), position: allItems.findIndex((entry) => entry.id === targetId) + 1, total: allItems.length }),
+    );
+    onMove(id, targetId);
   };
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
@@ -96,10 +108,13 @@ export function OrderedTable<T extends { id: string }>(props: OrderedTableProps<
         },
       }}
     >
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <table className="block w-full border-b border-rule md:table">
         <thead className="hidden md:table-header-group">
           <tr className="text-left text-fine text-ink-2">
-            <th scope="col" className="pb-2 pl-11 font-normal">
+            <th scope="col" className="pb-2 pl-10 font-normal">
               {primaryHeader}
             </th>
             {columns.map((column) => (
@@ -113,11 +128,12 @@ export function OrderedTable<T extends { id: string }>(props: OrderedTableProps<
           </tr>
         </thead>
         <tbody ref={listRef} className="block md:table-row-group">
-          <SortableContext items={items.map((item) => item.id)} strategy={verticalListSortingStrategy}>
+          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             {items.map((item, index) => (
               <OrderedRow
                 key={item.id}
                 {...props}
+                onMove={moveWithButton}
                 columns={columns}
                 item={item}
                 previousId={canReorder ? items[index - 1]?.id : undefined}
@@ -145,6 +161,7 @@ function OrderedRow<T extends { id: string }>({
   kind,
   itemName,
   savedId,
+  returnToId,
   detail,
   editor,
   columns,
@@ -162,6 +179,14 @@ function OrderedRow<T extends { id: string }>({
     disabled: !canDrag,
   });
   const name = itemName(item);
+  const replaced = editor?.(item);
+  const isEditing = Boolean(replaced);
+  const wasEditing = useRef(false);
+  const editRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (wasEditing.current && !isEditing) editRef.current?.focus();
+    wasEditing.current = isEditing;
+  }, [isEditing]);
 
   return (
     <tr
@@ -184,7 +209,7 @@ function OrderedRow<T extends { id: string }>({
             <GripVertical aria-hidden="true" className="h-4 w-4" />
           </button>
           <div className="min-w-0 flex-1 space-y-0.5 self-center md:pt-1">
-            {editor?.(item) ?? (
+            {replaced ?? (
               <>
                 <p className="break-words font-semibold">
                   <span data-kind={kind} className={clsx(item.id === savedId && "mark mark-drawn")}>
@@ -205,16 +230,16 @@ function OrderedRow<T extends { id: string }>({
       ))}
       <td className="block pt-1 pb-3 pl-6 align-top md:table-cell md:py-3">
         <div className="flex md:justify-end">
-          <IconButton label={t("admin.table.up", { name })} disabled={busy || !previousId} onClick={() => previousId && onMove(item.id, previousId)}>
+          <IconButton label={t("admin.table.up", { name })} inactive={busy || !previousId} onClick={() => previousId && onMove(item.id, previousId)}>
             <ArrowUp aria-hidden="true" className="h-4 w-4" />
           </IconButton>
-          <IconButton label={t("admin.table.down", { name })} disabled={busy || !nextId} onClick={() => nextId && onMove(item.id, nextId)}>
+          <IconButton label={t("admin.table.down", { name })} inactive={busy || !nextId} onClick={() => nextId && onMove(item.id, nextId)}>
             <ArrowDown aria-hidden="true" className="h-4 w-4" />
           </IconButton>
-          <IconButton label={t("admin.table.edit", { name })} disabled={busy} onClick={() => onEdit(item)}>
+          <IconButton ref={editRef} autoFocus={item.id === returnToId} label={t("admin.table.edit", { name })} inactive={busy} onClick={() => onEdit(item)}>
             <Pencil aria-hidden="true" className="h-4 w-4" />
           </IconButton>
-          <IconButton label={t("admin.table.delete", { name })} disabled={busy} onClick={() => onDelete(item)} className="hover:text-danger">
+          <IconButton label={t("admin.table.delete", { name })} inactive={busy} onClick={() => onDelete(item)} className="hover:text-danger">
             <Trash2 aria-hidden="true" className="h-4 w-4" />
           </IconButton>
         </div>
@@ -223,6 +248,23 @@ function OrderedRow<T extends { id: string }>({
   );
 }
 
-function IconButton({ label, className, ...props }: { label: string } & React.ComponentProps<typeof Button>) {
-  return <Button variant="quiet" size="sm" aria-label={label} title={label} className={clsx("text-ink-2 hover:text-ink", className)} {...props} />;
+type IconButtonProps = React.ComponentProps<typeof Button> & {
+  label: string;
+  /** Does nothing for now. Not disabled, or it would lose the focus while the list is saved. */
+  inactive: boolean;
+};
+
+function IconButton({ label, inactive, className, onClick, ...props }: IconButtonProps) {
+  return (
+    <Button
+      variant="quiet"
+      size="sm"
+      aria-label={label}
+      title={label}
+      aria-disabled={inactive || undefined}
+      onClick={inactive ? undefined : onClick}
+      className={clsx("text-ink-2 hover:text-ink", className)}
+      {...props}
+    />
+  );
 }

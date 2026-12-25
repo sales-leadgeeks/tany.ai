@@ -202,7 +202,7 @@ export function ImageUploader({
         <Input
           id={id}
           name={name}
-          value={preview}
+          value={value ?? ""}
           onChange={handleManualChange}
           onBlur={onBlur}
           placeholder="https://"

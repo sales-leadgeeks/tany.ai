@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 
 import type { ActionResult } from "@/lib/action-result";
 import { useI18n } from "@/lib/i18n/client";
+import { useListFocus } from "@/lib/use-list-focus";
 import { useListMotion } from "@/lib/use-list-motion";
 import type { Lead, PaginatedResponse } from "@/lib/types/admin";
 
@@ -26,7 +27,9 @@ export function LeadsList({ leads, deleteLead }: LeadsListProps) {
   const [status, setStatus] = useState<Status>(null);
   const [deleting, startTransition] = useTransition();
   const query = params.get("q");
-  const { listRef } = useListMotion<HTMLUListElement>(leads.items.map(({ id }) => id));
+  const ids = leads.items.map(({ id }) => id);
+  const { listRef } = useListMotion<HTMLUListElement>(ids);
+  useListFocus(listRef, ids);
 
   const handleDelete = (lead: Lead) => {
     if (!window.confirm(t("admin.leads.confirmDelete", { name: lead.name || lead.email || t("admin.leads.thisSender") }))) return;
@@ -77,8 +80,9 @@ export function LeadsList({ leads, deleteLead }: LeadsListProps) {
                 size="sm"
                 className="col-start-2 row-start-1 -mr-2.5 text-ink-2 hover:text-danger lg:col-start-3"
                 aria-label={t("admin.leads.delete", { name: lead.name || lead.email || t("admin.leads.thisSender") })}
-                disabled={deleting}
-                onClick={() => handleDelete(lead)}
+                // Not disabled, or it would lose the focus.
+                aria-disabled={deleting || undefined}
+                onClick={() => !deleting && handleDelete(lead)}
               >
                 <Trash2 aria-hidden="true" className="h-4 w-4" />
               </Button>

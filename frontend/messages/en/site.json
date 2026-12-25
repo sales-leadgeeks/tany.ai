@@ -17,7 +17,7 @@
     "photo": "Photo of {name}"
   },
   "chat": {
-    "notice": "Answered by AI, which can be wrong. Confirm prices and dates by contacting us directly. Conversations are kept so that you can go on later; you can delete them under History."
+    "notice": "Answered by AI, which can be wrong. Confirm prices and dates with us directly. We keep your conversations so you can pick them up later. You can delete them under History."
   },
   "services": {
     "title": "What does it cost, and how long does it take?",
@@ -38,7 +38,7 @@
   },
   "contact": {
     "title": "How do we start?",
-    "description": "Say what you need. The reply comes by email.",
+    "description": "Tell us what you need. You'll get a reply by email.",
     "direct": "Or get in touch directly",
     "name": "Name",
     "email": "Email",
@@ -46,7 +46,7 @@
     "messageHint": "What you need, by when, and roughly what you want to spend.",
     "send": "Send message",
     "sending": "Sending…",
-    "sent": "Your message has arrived. The reply goes to your email address.",
+    "sent": "Your message has arrived. You'll get a reply by email.",
     "failed": "The message was not sent. Check your connection and try again."
   },
   "footer": {
@@ -55,8 +55,8 @@
     "updated": "Profile updated {date}"
   },
   "intro": {
-    "greetingNamed": "Ask about {name} right here. The AI assistant answers from the data on this page.",
-    "greeting": "Ask right here. The AI assistant answers from the data on this page.",
+    "greetingNamed": "Ask about {name} right here. The AI assistant answers from what they have written.",
+    "greeting": "Ask right here. The AI assistant answers from what the owner of this site has written.",
     "askPrice": "What do the services cost?",
     "askDuration": "How long does it take?",
     "askProjects": "Which projects have you done?",

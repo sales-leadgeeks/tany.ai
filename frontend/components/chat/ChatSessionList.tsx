@@ -1,10 +1,10 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
-import { clsx } from "clsx";
 
 import type { ChatSession } from "@/lib/chat";
 import { useI18n } from "@/lib/i18n/client";
+import { useListFocus } from "@/lib/use-list-focus";
 import { useListMotion } from "@/lib/use-list-motion";
 
 type ChatSessionListProps = {
@@ -17,23 +17,26 @@ type ChatSessionListProps = {
 /** The visitor's own earlier questions. */
 export function ChatSessionList({ sessions, activeSessionId, onSelect, onDelete }: ChatSessionListProps) {
   const { t, format } = useI18n();
-  const { listRef } = useListMotion<HTMLUListElement>(sessions.map(({ id }) => id));
+  const ids = sessions.map(({ id }) => id);
+  const { listRef } = useListMotion<HTMLUListElement>(ids);
+  useListFocus(listRef, ids);
   if (sessions.length === 0) return <p className="text-small text-ink-2">{t("chat.noHistory")}</p>;
   return (
-    <ul ref={listRef} className="relative min-h-0 flex-1 overflow-y-auto">
+    <ul ref={listRef} className="relative -mx-5 min-h-0 flex-1 overflow-y-auto px-5">
       {sessions.map((session) => {
         const isActive = session.id === activeSessionId;
         const title = session.title || t("chat.untitled");
         return (
-          <li key={session.id} data-line={session.id} className="flex items-start border-t border-rule">
+          <li key={session.id} data-line={session.id} className="relative flex items-start border-t border-rule">
+            {isActive ? <span aria-hidden="true" className="absolute inset-y-3 -left-5 w-1 bg-ink" /> : null}
             <button
               type="button"
               onClick={() => onSelect(session.id)}
               aria-current={isActive ? "true" : undefined}
               className="min-w-0 flex-1 py-3 text-left -outline-offset-2 hover:underline hover:underline-offset-4"
             >
-              <span className={clsx("line-clamp-2 block font-semibold break-words", isActive && "text-ink-2")}>{title}</span>
-              <span className="block text-fine text-ink-2">{format.relativeTime(session.updatedAt)}</span>
+              <span className="line-clamp-2 block font-semibold break-words">{title}</span>
+              <span className="block text-fine text-ink-2">{isActive ? t("chat.open") : format.relativeTime(session.updatedAt)}</span>
             </button>
             <button
               type="button"

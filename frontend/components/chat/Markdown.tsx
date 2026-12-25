@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { clsx } from "clsx";
 
-import { lineAnchor, type Marker } from "@/lib/marks";
+import { type Line, lineAnchor, type Marker } from "@/lib/marks";
 
 // A deliberately small Markdown subset for assistant answers: paragraphs, bold,
 // italic, inline code, code blocks, headings, lists and links. The model's output
@@ -27,7 +27,7 @@ type RenderText = (text: string, key: number) => ReactNode;
 
 const plain: RenderText = (text) => text;
 
-function marked(mark: Marker, drawn: boolean): RenderText {
+function marked(mark: Marker, drawn: boolean, linkTo: (line: Line) => string): RenderText {
   return function renderMarked(text, key) {
     const parts = mark(text);
     if (parts.length === 1 && !parts[0].line) return text;
@@ -37,7 +37,7 @@ function marked(mark: Marker, drawn: boolean): RenderText {
           line ? (
             <a
               key={index}
-              href={`#${lineAnchor(line)}`}
+              href={linkTo(line)}
               data-kind={line.kind}
               className={clsx("mark font-semibold hover:underline hover:underline-offset-4", drawn && "mark-drawn")}
             >
@@ -252,9 +252,13 @@ type MarkdownProps = {
   mark?: Marker;
   /** The marker runs over a name when it appears. */
   drawn?: boolean;
+  /** Where a name leads to. Default: the line on the same page. */
+  linkTo?: (line: Line) => string;
 };
 
-export function Markdown({ text, className, mark, drawn = false }: MarkdownProps) {
-  const renderText = mark ? marked(mark, drawn) : plain;
+const toLine = (line: Line) => `#${lineAnchor(line)}`;
+
+export function Markdown({ text, className, mark, drawn = false, linkTo = toLine }: MarkdownProps) {
+  const renderText = mark ? marked(mark, drawn, linkTo) : plain;
   return <div className={clsx("space-y-3", className)}>{parseBlocks(text).map((block, key) => renderBlock(block, key, renderText))}</div>;
 }

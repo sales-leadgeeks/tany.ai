@@ -95,13 +95,32 @@ describe("SkillsManager", () => {
 
   it("saves a new order at once", async () => {
     const { actions, user } = setup();
-    expect(button("Pindahkan Go ke atas")).toBeDisabled();
-    expect(button("Pindahkan Figma ke bawah")).toBeDisabled();
+    expect(button("Pindahkan Go ke atas")).toHaveAttribute("aria-disabled", "true");
+    expect(button("Pindahkan Figma ke bawah")).toHaveAttribute("aria-disabled", "true");
     await press(user, "Pindahkan Figma ke atas");
     await waitFor(() => expect(order()).toEqual(["Go", "Figma", "React"]));
     expect(actions.reorderSkill).toHaveBeenCalledWith({
       items: [{ id: "1", order: 0 }, { id: "3", order: 1 }, { id: "2", order: 2 }],
     });
+  });
+
+  it("keeps the keyboard where it was: after moving, renaming and deleting", async () => {
+    const { user } = setup();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    button("Pindahkan Go ke bawah").focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(order()).toEqual(["React", "Go", "Figma"]));
+    expect(button("Pindahkan Go ke bawah")).toHaveFocus();
+    expect(screen.getByText("Go sekarang nomor 2 dari 3.")).toBeInTheDocument();
+
+    await press(user, "Edit Go");
+    await press(user, "Batal");
+    expect(button("Edit Go")).toHaveFocus();
+
+    await press(user, "Hapus Go");
+    await waitFor(() => expect(order()).toEqual(["React", "Figma"]));
+    // The same control of the line that took its place.
+    expect(button("Hapus Figma")).toHaveFocus();
   });
 
   it("goes back to the old order when saving fails", async () => {
@@ -116,7 +135,7 @@ describe("SkillsManager", () => {
     const { user } = setup();
     await user.type(screen.getByRole("searchbox", { name: "Cari keahlian" }), "a");
     await waitFor(() => expect(order()).toEqual(["React", "Figma"]));
-    expect(button("Pindahkan Figma ke atas")).toBeDisabled();
+    expect(button("Pindahkan Figma ke atas")).toHaveAttribute("aria-disabled", "true");
     expect(button("Ubah urutan Figma")).toBeDisabled();
     await user.type(screen.getByRole("searchbox", { name: "Cari keahlian" }), "zzz");
     expect(await screen.findByText("Tidak ada keahlian yang cocok")).toBeInTheDocument();

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ChatWindow } from "@/components/chat/ChatWindow";
+import { AskBar } from "@/components/home/AskBar";
 import { ContactSection } from "@/components/home/ContactSection";
 import { PageSection } from "@/components/home/PageSection";
 import { PriceList } from "@/components/home/PriceList";
@@ -92,20 +93,27 @@ export default async function HomePage() {
             <Identity profile={profile} />
           </ChatWindow>
           <div className="max-w-[68rem] space-y-24 px-5 pt-14 pb-10 sm:px-8 lg:px-14 lg:pt-28">
-            {services.length ? (
-              <PageSection id="services" question={t("site.services.title")}>
-                <PriceList services={services} />
-              </PageSection>
-            ) : null}
-            {projects.length ? (
-              <PageSection id="portfolio" question={t("site.portfolio.title")}>
-                <ProjectList projects={projects} />
-              </PageSection>
-            ) : null}
-            {skills.length ? (
-              <PageSection id="skills" question={t("site.skills.title")}>
-                <SkillList skills={skills} />
-              </PageSection>
+            {services.length || projects.length || skills.length ? (
+              <div className="relative pb-28 lg:pb-0">
+                <div className="space-y-24">
+                {services.length ? (
+                  <PageSection id="services" question={t("site.services.title")}>
+                    <PriceList services={services} />
+                  </PageSection>
+                ) : null}
+                {projects.length ? (
+                  <PageSection id="portfolio" question={t("site.portfolio.title")}>
+                    <ProjectList projects={projects} />
+                  </PageSection>
+                ) : null}
+                {skills.length ? (
+                  <PageSection id="skills" question={t("site.skills.title")}>
+                    <SkillList skills={skills} />
+                  </PageSection>
+                ) : null}
+                </div>
+                <AskBar />
+              </div>
             ) : null}
             <ContactSection profile={profile} />
             <SiteFooter profile={profile} />
@@ -124,7 +132,7 @@ async function Identity({ profile }: { profile: KnowledgeProfile }) {
   const role = [profile.title, profile.location].filter(Boolean).join(", ");
   const name = profile.name || "tany.ai";
   return (
-    <div className="space-y-4 pt-6 lg:pt-12">
+    <div className="space-y-4 pt-6 lg:pt-12 short:space-y-2 short:pt-6">
       {profile.avatarUrl ? (
         <div className="relative h-20 w-20 overflow-hidden rounded-control">
           <AvatarImage
@@ -139,7 +147,7 @@ async function Identity({ profile }: { profile: KnowledgeProfile }) {
           />
         </div>
       ) : null}
-      <h1 className={longestWord(name) > 12 ? "q-2" : "q-1"}>{name}</h1>
+      <h1 className={longestWord(name) > 12 ? "q-2" : "q-1 short:q-2"}>{name}</h1>
       <div className="max-w-[27em] space-y-2 text-lead">
         {role ? <p className="font-semibold">{role}</p> : null}
         <p>{profile.bio || t("site.defaultBio")}</p>

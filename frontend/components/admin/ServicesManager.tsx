@@ -50,6 +50,8 @@ export function ServicesManager({
   const list = useOrderedList(initialServices, reorderService);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<VisibilityFilter>("all");
+  /** Where the focus goes when the list comes back. */
+  const [returnTo, setReturnTo] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ service?: Service } | null>(null);
   const visible = list.items.filter(
     (service) =>
@@ -72,11 +74,13 @@ export function ServicesManager({
           busy={list.busy}
           onClose={() => {
             list.setStatus(null);
+            setReturnTo(service?.id ?? "new");
             setEditor(null);
           }}
           onSubmit={(values, onFieldErrors) => {
             const done = (saved: Service) => {
               list.put(saved);
+              setReturnTo(saved.id);
               setEditor(null);
             };
             list.run(() => (service ? updateService({ id: service.id, values }) : createService(values)), done, onFieldErrors);
@@ -101,13 +105,15 @@ export function ServicesManager({
           <option value="active">{t("content.services.active")}</option>
           <option value="inactive">{t("content.services.inactive")}</option>
         </Select>
-        <Button className="sm:ml-auto" onClick={() => setEditor({})}>
+        <Button className="sm:ml-auto" autoFocus={returnTo === "new"} onClick={() => setEditor({})}>
           {t("content.services.add")}
         </Button>
       </div>
 
       {visible.length === 0 ? (
-        <EmptyState title={list.items.length > 0 ? t("content.services.noMatch") : t("content.services.empty")} />
+        <EmptyState title={list.items.length > 0 ? t("content.services.noMatch") : t("content.services.empty")}>
+          {list.items.length > 0 ? null : t("content.services.emptyHint")}
+        </EmptyState>
       ) : (
         <OrderedTable
           id="services"
@@ -117,6 +123,7 @@ export function ServicesManager({
           itemName={(service) => service.name}
           primaryHeader={t("content.services.header")}
           savedId={list.savedId}
+          returnToId={returnTo}
           detail={(service) =>
             service.description ? <p className="line-clamp-2 max-w-[34rem] text-small text-ink-2">{service.description}</p> : null
           }
@@ -135,7 +142,6 @@ export function ServicesManager({
                     onChange={() =>
                       list.run(() => toggleService({ id: service.id, is_active: !service.is_active }), list.replace)
                     }
-                    disabled={list.busy}
                     aria-label={t("content.services.show", { name: service.name })}
                   />
                   <span className="text-ink-2">{service.is_active ? t("content.services.active") : t("content.services.inactive")}</span>
@@ -194,9 +200,9 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
       <Section layout="side" title={service ? t("content.services.edit") : t("content.services.new")}>
         <div className="grid max-w-[40rem] gap-5 sm:grid-cols-2">
           <Field label={t("content.services.name")} required error={errors.name?.message}>
-            <Input placeholder={t("content.services.nameExample")} {...register("name")} />
+            <Input autoFocus placeholder={t("content.services.nameExample")} {...register("name")} />
           </Field>
-          <Field label={t("content.services.duration")} error={errors.duration_label?.message}>
+          <Field label={t("content.services.duration")} hint={t("content.services.durationHint")} error={errors.duration_label?.message}>
             <Input placeholder={t("content.services.durationExample")} {...register("duration_label")} />
           </Field>
           <Field
@@ -246,7 +252,7 @@ function ServiceEditor({ service, busy, onSubmit, onClose }: ServiceEditorProps)
           </Field>
         </div>
       </Section>
-      <SaveBar dirty={isDirty} saving={busy} submitLabel={t("content.services.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
+      <SaveBar isNew={!service} dirty={isDirty} saving={busy} submitLabel={t("content.services.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
     </Form>
   );
 }

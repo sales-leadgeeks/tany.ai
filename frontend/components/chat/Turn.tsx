@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { clsx } from "clsx";
 import { Check, Copy } from "lucide-react";
 
 import type { ChatMessage } from "@/lib/chat";
@@ -22,29 +23,34 @@ export function Question({ message }: { message: ChatMessage }) {
   );
 }
 
+type AnswerProps = {
+  message: ChatMessage;
+  mark: Marker;
+  /** A link to a line of the page was followed, so this answer is the one to mark. */
+  onLineChosen: () => void;
+};
+
 /** The answer below it. Names of lines on the page are marked and lead to them. */
-export function Answer({ message, mark }: { message: ChatMessage; mark: Marker }) {
+export function Answer({ message, mark, onLineChosen }: AnswerProps) {
   const { t, format } = useI18n();
   // An answer that was already complete when it appeared is a restored one: its marks
   // are simply there. In one that arrives, each is drawn when its name is complete.
   const [arrives] = useState(Boolean(message.streaming));
-  const isWaiting = Boolean(message.streaming) && message.content === "";
   const isDone = !message.streaming && message.content !== "";
   const named = useMemo(() => (isDone ? namedLines(message.content, mark) : []), [isDone, message.content, mark]);
 
   return (
-    <div className="space-y-2 pt-1 pb-6">
-      <div className="max-w-[62ch]">
-        {isWaiting ? (
-          <p className="text-ask-ink-2">
-            {t("chat.typing")}
-            <Caret />
-          </p>
+    <div
+      className="space-y-2 pt-1 pb-6"
+      onClick={(event) => {
+        if ((event.target as Element).closest('a[href^="#"]')) onLineChosen();
+      }}
+    >
+      <div className={clsx("max-w-[62ch]", message.streaming && "arriving")}>
+        {message.content ? (
+          <Markdown text={message.streaming ? settleMarkdown(message.content) : message.content} mark={mark} drawn={arrives} />
         ) : (
-          <>
-            <Markdown text={message.streaming ? settleMarkdown(message.content) : message.content} mark={mark} drawn={arrives} />
-            {message.streaming ? <Caret /> : null}
-          </>
+          <p className="text-ask-ink-2">{t(message.streaming ? "chat.typing" : "chat.stopped")}</p>
         )}
       </div>
       {isDone ? (
@@ -65,10 +71,6 @@ export function Answer({ message, mark }: { message: ChatMessage; mark: Marker }
       ) : null}
     </div>
   );
-}
-
-function Caret() {
-  return <span aria-hidden="true" className="caret ml-1 inline-block h-[1em] w-[0.45em] translate-y-[0.15em] bg-ink" />;
 }
 
 const COPY_LABELS = { idle: "chat.copy", copied: "chat.copied", failed: "chat.copyFailed" } as const;

@@ -12,7 +12,7 @@ export function buttonClass({ variant = "primary", size = "md", className }: But
   return clsx(
     "inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-small font-semibold",
     "transition-[background-color,color,border-color,transform] active:translate-y-px motion-reduce:active:translate-y-0",
-    "disabled:pointer-events-none disabled:opacity-45",
+    "disabled:pointer-events-none disabled:opacity-45 aria-disabled:cursor-default aria-disabled:opacity-45",
     {
       primary: "border border-ink bg-ink text-sheet hover:bg-[color-mix(in_srgb,var(--ink),var(--sheet)_18%)]",
       secondary: "border border-control bg-sheet text-ink hover:border-ink hover:bg-shade",

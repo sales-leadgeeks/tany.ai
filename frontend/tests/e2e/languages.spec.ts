@@ -21,7 +21,7 @@ test("form errors are in the language of the page", async ({ page }) => {
   await page.goto("/en");
   const form = page.locator("#contact form");
   await form.getByRole("button", { name: "Send message" }).click();
-  await expect(form.getByText("At least 2 characters")).toBeVisible();
+  await expect(form.getByText("Required").first()).toBeVisible();
   await form.getByLabel("Name").fill("Sam Buyer");
   await form.getByLabel("Email").fill("sam@example.com");
   await form.getByLabel("Message").fill("I need a chatbot for my shop.");

@@ -1,15 +1,13 @@
 "use client";
 
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { useI18n } from "@/lib/i18n/client";
 
-export type ChartSeries = { dataKey: string; name: string; color?: string };
-
 type TimeSeriesChartProps = {
   data: { date: string }[];
-  /** Several series are parts of one whole and get stacked. */
-  series: ChartSeries[];
+  dataKey: string;
+  name: string;
   kind: "bar" | "line";
   formatValue: (value: number) => string;
   /** For counts: the axis has no steps between whole numbers. */
@@ -18,21 +16,19 @@ type TimeSeriesChartProps = {
   domain?: [number, number];
 };
 
-const AXIS = { stroke: "var(--ink-2)", fontSize: 13, tickLine: false, axisLine: false } as const;
-/** One series needs no colour of its own. */
+const AXIS = { stroke: "var(--ink-2)", fontSize: 13, tickLine: false, axisLine: false, tickMargin: 8 } as const;
 const COLOR = "var(--ink)";
 
 /** One measure over time. Two measures get two charts, never two axes. */
-export default function TimeSeriesChart({ data, series, kind, formatValue, wholeNumbers = false, domain }: TimeSeriesChartProps) {
+export default function TimeSeriesChart({ data, dataKey, name, kind, formatValue, wholeNumbers = false, domain }: TimeSeriesChartProps) {
   const { format } = useI18n();
-  const stacked = series.length > 1;
   const Chart = kind === "bar" ? BarChart : LineChart;
   return (
     <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 200 }}>
-      <Chart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+      <Chart data={data} margin={{ top: 8, right: 8, bottom: 4, left: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--rule)" />
         <XAxis dataKey="date" tickFormatter={(value) => format.day(value)} minTickGap={16} {...AXIS} />
-        <YAxis width={stacked ? 72 : 52} allowDecimals={!wholeNumbers} domain={domain} tickFormatter={formatValue} {...AXIS} />
+        <YAxis width="auto" allowDecimals={!wholeNumbers} domain={domain} tickFormatter={formatValue} {...AXIS} />
         <Tooltip
           cursor={{ fill: "var(--shade)", stroke: "var(--rule)" }}
           contentStyle={{
@@ -45,40 +41,20 @@ export default function TimeSeriesChart({ data, series, kind, formatValue, whole
           }}
           itemStyle={{ color: "var(--ink)" }}
           labelFormatter={(value) => format.day(String(value))}
-          formatter={(value, name) => [formatValue(Number(value)), name]}
+          formatter={(value) => [formatValue(Number(value)), name]}
         />
-        {stacked ? (
-          <Legend
-            iconType="square"
-            iconSize={10}
-            wrapperStyle={{ fontSize: 13 }}
-            formatter={(name) => <span className="text-ink">{name}</span>}
+        {kind === "bar" ? (
+          <Bar dataKey={dataKey} name={name} fill={COLOR} maxBarSize={24} radius={[2, 2, 0, 0]} isAnimationActive={false} />
+        ) : (
+          <Line
+            dataKey={dataKey}
+            name={name}
+            stroke={COLOR}
+            strokeWidth={2}
+            connectNulls
+            isAnimationActive={false}
+            dot={{ r: 4, fill: COLOR, stroke: "var(--sheet)", strokeWidth: 2 }}
           />
-        ) : null}
-        {series.map(({ dataKey, name, color = COLOR }) =>
-          kind === "bar" ? (
-            <Bar
-              key={dataKey}
-              dataKey={dataKey}
-              name={name}
-              fill={color}
-              maxBarSize={24}
-              isAnimationActive={false}
-              // The outline in the colour of the ground separates stacked parts.
-              {...(stacked ? { stackId: "total", stroke: "var(--sheet)", strokeWidth: 1 } : { radius: [2, 2, 0, 0] })}
-            />
-          ) : (
-            <Line
-              key={dataKey}
-              dataKey={dataKey}
-              name={name}
-              stroke={color}
-              strokeWidth={2}
-              connectNulls
-              isAnimationActive={false}
-              dot={{ r: 4, fill: color, stroke: "var(--sheet)", strokeWidth: 2 }}
-            />
-          ),
         )}
       </Chart>
     </ResponsiveContainer>

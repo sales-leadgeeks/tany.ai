@@ -75,7 +75,7 @@
   },
   "notFound": {
     "title": "Not found",
-    "description": "This may have been deleted, or its retention period has passed."
+    "description": "The address is wrong, or this has been deleted."
   },
   "save": {
     "submit": "Save changes",
@@ -109,7 +109,8 @@
     "up": "Move {name} up",
     "down": "Move {name} down",
     "edit": "Edit {name}",
-    "delete": "Delete {name}"
+    "delete": "Delete {name}",
+    "moved": "{name} is now number {position} of {total}."
   },
   "dashboard": {
     "countOf": "{count} of {total}",
@@ -149,7 +150,8 @@
     "delete": "Delete conversation",
     "deleting": "Deleting…",
     "confirmDelete": "Delete this conversation and all its messages?",
-    "deleteFailed": "The conversation was not deleted."
+    "deleteFailed": "The conversation was not deleted.",
+    "emptyHint": "Questions that visitors ask on the public site will appear here."
   },
   "settings": {
     "password": {

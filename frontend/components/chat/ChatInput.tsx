@@ -24,7 +24,6 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const sendingRef = useRef(false);
-  const refocusRef = useRef(false);
   const busy = answering || isSending;
 
   // The text lives in the textarea alone, so that it survives when a visitor
@@ -38,7 +37,6 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
     // The ref is set synchronously; the state updates too late to stop a double Enter.
     if (!question || answering || sendingRef.current) return;
     sendingRef.current = true;
-    refocusRef.current = true;
     setIsSending(true);
     write("");
     try {
@@ -48,14 +46,6 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
       setIsSending(false);
     }
   };
-
-  // A disabled textarea loses focus, so give it back once it is enabled again.
-  // refocusRef keeps this from firing on mount.
-  useEffect(() => {
-    if (isSending || !refocusRef.current) return;
-    refocusRef.current = false;
-    textareaRef.current?.focus({ preventScroll: true });
-  }, [isSending]);
 
   useEffect(() => {
     if (showShortcuts) menuRef.current?.querySelector("button")?.focus();
@@ -135,18 +125,21 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
       >
         <textarea
           ref={textareaRef}
+          // The bar below the price list leads here.
+          id="question"
           onKeyDown={handleInputKeyDown}
           aria-label={t("chat.input.label")}
           placeholder={t("chat.input.placeholder")}
           rows={1}
           maxLength={MAX_LENGTH}
           enterKeyHint="send"
-          disabled={busy}
           className="max-h-40 min-h-11 min-w-0 flex-1 resize-none self-center bg-transparent py-2.5 text-text leading-6 outline-none [field-sizing:content] placeholder:text-ink-2"
         />
         <button
           type="submit"
-          disabled={!hydrated || busy}
+          disabled={!hydrated}
+          // Not disabled, or the button would lose the focus while the answer arrives.
+          aria-disabled={busy || undefined}
           className={buttonClass({ className: "min-w-20 md:min-h-11" })}
         >
           {t("chat.input.send")}

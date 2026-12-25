@@ -187,7 +187,7 @@ export function ExternalIntegrationView({
               >
                 <div className="min-w-0">
                   <p className="font-semibold">
-                    {source.name} {source.enabled ? null : <Badge tone="warning">{t("insights.integrations.disabled")}</Badge>}
+                    {source.name} {source.enabled ? null : <Badge attention>{t("insights.integrations.disabled")}</Badge>}
                   </p>
                   <p className="text-small break-all">{source.baseUrl}</p>
                   <p className="text-small text-ink-2">
@@ -266,14 +266,14 @@ export function ExternalIntegrationView({
                       {item.url}
                     </a>
                   </div>
-                  <span className="flex shrink-0 items-center gap-3 text-small text-ink-2">
-                    <span className="hidden sm:inline">{item.visible ? t("insights.integrations.visible") : t("insights.integrations.hidden")}</span>
+                  <span className="flex shrink-0 flex-col items-center gap-1 text-small text-ink-2 sm:flex-row sm:gap-2">
                     <Switch
                       checked={item.visible}
                       onChange={(event) => handleToggleVisibility(item, event.target.checked)}
                       disabled={isPending && pendingId === item.id}
                       aria-label={t("insights.integrations.toggle", { title: item.title })}
                     />
+                    <span>{item.visible ? t("insights.integrations.visible") : t("insights.integrations.hidden")}</span>
                   </span>
                 </li>
               ))}

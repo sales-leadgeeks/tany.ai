@@ -16,7 +16,7 @@ const base: KnowledgeBase = {
 describe("buildChatIntro", () => {
   it("names the owner and says who answers", () => {
     const { greeting, suggestions } = buildChatIntro(base, t);
-    expect(greeting).toBe("Tanya langsung soal Tanya. Asisten AI menjawab dari data di halaman ini.");
+    expect(greeting).toBe("Tanya langsung soal Tanya. Asisten AI menjawab dari data yang ditulisnya sendiri.");
     expect(suggestions).toEqual(["Berapa harga layanannya?", "Berapa lama pengerjaannya?", "Apa saja contoh proyeknya?"]);
   });
 

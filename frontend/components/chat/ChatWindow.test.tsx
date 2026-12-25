@@ -82,7 +82,7 @@ describe("ChatWindow", () => {
     const user = userEvent.setup();
     render(<ChatWindow intro={intro} />);
     await user.type(screen.getByRole("textbox"), "Halo{Enter}");
-    expect((await screen.findByRole("alert")).textContent).toContain("terjadi kendala");
+    expect((await screen.findByRole("alert")).textContent).toContain("Jawaban gagal dibuat");
 
     answerWith("Hai juga");
     await user.click(screen.getByRole("button", { name: "Coba lagi" }));
@@ -179,10 +179,41 @@ describe("ChatWindow", () => {
   it("answers a question that a line of the page asks", async () => {
     answerWith("Sekitar 2 minggu.");
     // jsdom does not scroll.
-    Element.prototype.scrollIntoView = vi.fn();
+    window.scrollBy = vi.fn();
     render(<ChatWindow intro={intro} />);
     act(() => askChat({ question: "Berapa lama Landing Page?" }));
     expect(await conversation().findByText("Berapa lama Landing Page?")).toBeTruthy();
     expect(await conversation().findByText("Sekitar 2 minggu.")).toBeTruthy();
+  });
+
+  it("ends an answer that a new question interrupts", async () => {
+    ask.mockImplementationOnce(() => new Promise(() => {}));
+    render(<ChatWindow intro={intro} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: intro.suggestions[0] }));
+    expect(conversation().getByText("Asisten sedang mengetik…")).toBeTruthy();
+
+    answerWith("Sekitar 2 minggu.");
+    act(() => askChat({ question: "Berapa lama?" }));
+    expect(await conversation().findByText("Sekitar 2 minggu.")).toBeTruthy();
+    expect(conversation().queryByText("Asisten sedang mengetik…")).toBeNull();
+    expect(conversation().getByText(/Tidak selesai dijawab/)).toBeTruthy();
+  });
+
+  it("marks the lines of an older answer when one of its names is followed", async () => {
+    const user = userEvent.setup();
+    const lines: Line[] = [
+      { kind: "service", id: "s1", name: "Landing Page" },
+      { kind: "project", id: "p1", name: "Toko Batik" },
+    ];
+    render(<><ChatWindow intro={intro} lines={lines} /><p id="service-s1" /><p id="project-p1" /></>);
+    for (const [question, answer] of [["Harga?", "Landing Page mulai 2 juta."], ["Contoh?", "Toko Batik."]]) {
+      answerWith(answer);
+      await user.type(screen.getByRole("textbox"), `${question}{Enter}`);
+      await conversation().findByText(question);
+    }
+    expect(document.getElementById("service-s1")).not.toHaveAttribute("data-marked");
+    await user.click(conversation().getByRole("link", { name: "Landing Page" }));
+    expect(document.getElementById("service-s1")).toHaveAttribute("data-marked");
+    expect(document.getElementById("project-p1")).not.toHaveAttribute("data-marked");
   });
 });

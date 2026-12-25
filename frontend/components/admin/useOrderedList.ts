@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 
 import type { ActionResult } from "@/lib/action-result";
 
@@ -16,15 +16,21 @@ export function useOrderedList<T extends { id: string }>(initial: T[], reorder: 
   /** The line that was saved last, so the list can point at it. */
   const [savedId, setSavedId] = useState<string | null>(null);
 
-  /** Runs an action, reports the result and applies the change on success. */
+  const running = useRef(false);
+
+  /** Runs an action, reports the result and applies the change on success. One at a time. */
   const run = useCallback(<R,>(
     task: () => Promise<ActionResult<R>>,
     apply?: (data: R) => void,
     onFieldErrors?: (errors: Record<string, string>) => void,
   ) => {
+    if (running.current) return;
+    running.current = true;
     startTransition(async () => {
       setStatus(null);
-      const result = await task();
+      const result = await task().finally(() => {
+        running.current = false;
+      });
       if (result.success) {
         apply?.(result.data);
         if (result.message) setStatus({ type: "success", message: result.message });

@@ -61,7 +61,6 @@ export async function PriceList({ services }: { services: KnowledgeService[] }) 
                 <p className="font-semibold">{format.knowledgePriceRange(service.priceRange, service.currency)}</p>
                 {span ? (
                   <div aria-hidden="true" className="relative mt-2 h-2">
-                    <span className="absolute inset-x-0 top-1/2 h-px bg-rule" />
                     <span
                       className="absolute inset-y-0 min-w-1 rounded-mark bg-ink"
                       style={{ left: percent(span.from), width: percent(span.to - span.from) }}

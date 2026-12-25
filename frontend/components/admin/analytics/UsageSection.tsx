@@ -1,14 +1,15 @@
 "use client";
 
 import { useMemo } from "react";
+import { clsx } from "clsx";
 
-import { providerColor, providerLabel } from "@/lib/ai";
+import { providerLabel } from "@/lib/ai";
 import type { I18n } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
 import type { AIUsageSummary, AIUsageTotals } from "@/lib/types/admin";
 
 import { Section } from "../ui/section";
-import { CELL, ChartFrame, Figure, HEAD, More, NO_DATA, Numbers, ROW, TableFrame, TimeSeriesChart } from "./parts";
+import { CELL, ChartFrame, Figure, Figures, Head, More, NO_DATA, NUMBER, Numbers, ROW, TableFrame, TimeSeriesChart } from "./parts";
 import { buildCostSeries, type CostPoint } from "./utils";
 
 function formatCost({ t, format }: I18n, { costUsd, unpriced, calls }: AIUsageTotals): string {
@@ -24,8 +25,6 @@ export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionPr
   const { t, format } = i18n;
   const { totals, models } = usage;
   const { providers, points } = useMemo(() => buildCostSeries(usage, from, to), [usage, from, to]);
-  // Free providers would only add an empty entry to the legend.
-  const charged = providers.filter((provider) => points.some((point) => point.costs[provider] > 0));
   const input = totals.promptTokens;
   const output = totals.completionTokens + totals.thoughtTokens;
 
@@ -36,8 +35,9 @@ export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionPr
       actions={canChangeModel ? <More href="/admin/ai">{t("insights.usage.change")}</More> : null}
     >
       <div className="space-y-10">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-6 xl:grid-cols-4">
+        <Figures>
           <Figure
+            lead
             label={t("insights.usage.cost")}
             value={formatCost(i18n, totals)}
             detail={totals.unpriced > 0 ? t("insights.usage.unpriced", { count: totals.unpriced }) : undefined}
@@ -57,20 +57,11 @@ export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionPr
             value={format.number(output)}
             detail={output > 0 ? t("insights.usage.reasoning", { share: format.percent(totals.thoughtTokens / output) }) : undefined}
           />
-        </dl>
+        </Figures>
 
         <div>
-          <ChartFrame title={t("insights.usage.perDay")} empty={charged.length === 0}>
-            <TimeSeriesChart
-              data={points}
-              series={charged.map((provider) => ({
-                dataKey: `costs.${provider}`,
-                name: providerLabel(t, provider),
-                color: providerColor(provider),
-              }))}
-              kind="bar"
-              formatValue={format.usd}
-            />
+          <ChartFrame title={t("insights.usage.perDay")} empty={!points.some((point) => point.total > 0)}>
+            <TimeSeriesChart data={points} dataKey="total" name={t("insights.usage.total")} kind="bar" formatValue={format.usd} />
           </ChartFrame>
           <DailyCosts points={points} providers={providers} />
         </div>
@@ -81,15 +72,7 @@ export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionPr
           <p className="text-ink-2">{t("insights.usage.none")}</p>
         ) : (
           <TableFrame label={t("insights.usage.perModelTable")}>
-            <thead>
-              <tr>
-                {[t("insights.usage.model"), t("insights.usage.task"), t("insights.usage.calls"), t("insights.usage.failed"), t("insights.usage.input"), t("insights.usage.output"), t("insights.usage.cost")].map((header) => (
-                  <th key={header} scope="col" className={HEAD}>
-                    {header}
-                  </th>
-                ))}
-              </tr>
-            </thead>
+            <Head texts={[t("insights.usage.model"), t("insights.usage.task")]} numbers={[t("insights.usage.cost"), t("insights.usage.calls"), t("insights.usage.failed"), t("insights.usage.input"), t("insights.usage.output")]} />
             <tbody>
               {models.map((row) => (
                 <tr className={ROW} key={`${row.provider}/${row.model}/${row.task}`}>
@@ -98,11 +81,11 @@ export function UsageSection({ usage, from, to, canChangeModel }: UsageSectionPr
                     <span className="block text-fine font-normal text-ink-2">{providerLabel(t, row.provider)}</span>
                   </th>
                   <td className={CELL}>{t(`insights.usage.tasks.${row.task}`)}</td>
-                  <td className={CELL}>{format.number(row.calls)}</td>
-                  <td className={CELL}>{format.number(row.failed)}</td>
-                  <td className={CELL}>{format.number(row.promptTokens)}</td>
-                  <td className={CELL}>{format.number(row.completionTokens + row.thoughtTokens)}</td>
-                  <td className={CELL}>{formatCost(i18n, row)}</td>
+                  <td className={clsx(CELL, NUMBER)}>{formatCost(i18n, row)}</td>
+                  <td className={clsx(CELL, NUMBER)}>{format.number(row.calls)}</td>
+                  <td className={clsx(CELL, NUMBER)}>{format.number(row.failed)}</td>
+                  <td className={clsx(CELL, NUMBER)}>{format.number(row.promptTokens)}</td>
+                  <td className={clsx(CELL, NUMBER)}>{format.number(row.completionTokens + row.thoughtTokens)}</td>
                 </tr>
               ))}
             </tbody>
@@ -121,28 +104,23 @@ function DailyCosts({ points, providers }: { points: CostPoint[]; providers: str
   return (
     <Numbers summary={t("insights.usage.showDaily")}>
         <TableFrame label={t("insights.usage.daily")}>
-          <thead>
-            <tr>
-              {[t("insights.usage.date"), t("insights.usage.calls"), ...providers.map((provider) => providerLabel(t, provider)), t("insights.usage.total")].map((header) => (
-                <th key={header} scope="col" className={HEAD}>
-                  {header}
-                </th>
-              ))}
-            </tr>
-          </thead>
+          <Head
+            texts={[t("insights.usage.date")]}
+            numbers={[t("insights.usage.total"), ...providers.map((provider) => providerLabel(t, provider)), t("insights.usage.calls")]}
+          />
           <tbody>
             {points.map((point) => (
               <tr key={point.date} className={ROW}>
                 <th scope="row" className={`${CELL} text-left font-normal`}>
                   {format.day(point.date)}
                 </th>
-                <td className={CELL}>{format.number(point.calls)}</td>
+                <td className={clsx(CELL, NUMBER)}>{point.total > 0 ? format.usd(point.total) : NO_DATA}</td>
                 {providers.map((provider) => (
-                  <td key={provider} className={CELL}>
+                  <td key={provider} className={clsx(CELL, NUMBER)}>
                     {point.costs[provider] > 0 ? format.usd(point.costs[provider]) : NO_DATA}
                   </td>
                 ))}
-                <td className={CELL}>{point.total > 0 ? format.usd(point.total) : NO_DATA}</td>
+                <td className={clsx(CELL, NUMBER)}>{format.number(point.calls)}</td>
               </tr>
             ))}
           </tbody>

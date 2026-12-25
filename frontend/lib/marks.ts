@@ -1,5 +1,3 @@
-import type { KnowledgeBase } from "./knowledge";
-
 export type LineKind = "service" | "project" | "skill";
 
 /** A line of the page that an answer can name. */
@@ -10,8 +8,14 @@ export type TextPart = { text: string; line?: Line };
 /** The id of a line in the page, which is also the target of links to it. */
 export const lineAnchor = ({ kind, id }: Pick<Line, "kind" | "id">) => `${kind}-${id}`;
 
+type Named = {
+  services: { id: string; name: string }[];
+  projects: { id: string; title: string }[];
+  skills: { name: string }[];
+};
+
 /** Everything on the page that has a name. Skills have no id of their own. */
-export function linesOf({ services, projects, skills }: Pick<KnowledgeBase, "services" | "projects" | "skills">): Line[] {
+export function linesOf({ services, projects, skills }: Named): Line[] {
   return [
     ...services.map(({ id, name }) => ({ kind: "service" as const, id, name })),
     ...projects.map(({ id, title }) => ({ kind: "project" as const, id, name: title })),
@@ -59,4 +63,38 @@ export function namedLines(text: string, mark: Marker): Line[] {
   const found = new Map<string, Line>();
   for (const { line } of mark(text)) if (line) found.set(lineAnchor(line), line);
   return [...found.values()];
+}
+
+/**
+ * Marks lines of the page. The marker waits until the visitor can see the line, or it
+ * would run where nobody looks.
+ */
+export function createPageMarks() {
+  const lines = new Map<string, HTMLElement>();
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        target.setAttribute("data-marked", "");
+        observer.unobserve(target);
+      }
+    },
+    { rootMargin: "0px 0px -10% 0px" },
+  );
+  /** Marks exactly these lines. The ones that are marked already stay as they are. */
+  const show = (anchors: string[]) => {
+    for (const [anchor, line] of lines) {
+      if (anchors.includes(anchor)) continue;
+      observer.unobserve(line);
+      line.removeAttribute("data-marked");
+      lines.delete(anchor);
+    }
+    for (const anchor of anchors) {
+      const line = document.getElementById(anchor);
+      if (!line || lines.has(anchor)) continue;
+      lines.set(anchor, line);
+      observer.observe(line);
+    }
+  };
+  return { show, clear: () => show([]) };
 }

@@ -59,7 +59,7 @@ export function SkillsManager({ initialSkills, createSkill, updateSkill, deleteS
       </div>
       <StatusMessage status={list.status} />
       {visible.length === 0 ? (
-        <EmptyState title={query ? t("content.skills.noMatch") : t("content.skills.empty")} />
+        <EmptyState title={query ? t("content.skills.noMatch") : t("content.skills.empty")}>{query ? null : t("content.skills.emptyHint")}</EmptyState>
       ) : (
         <OrderedTable
           id="skills"

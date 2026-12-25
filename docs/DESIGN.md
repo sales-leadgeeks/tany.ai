@@ -50,11 +50,10 @@ The desk on which such deals are made in Indonesia: the pastel cardboard folder 
 proposal arrives in (*stopmap*), a printed price list, and a highlighter. Nothing is
 imitated: no paper texture, no torn edges, no handwriting. Only the logic is taken over.
 
-- **Pink is the asker's side.** Everything a visitor says is on it: the chat, and in the
-  admin panel their questions.
+- **Pink is the asker's side.** The chat, and in the admin panel the questions of visitors.
 - **White is what the owner has written.**
-- **The marker says what kind of line an answer names**, with the same colour in the
-  answer, on the page and in the admin menu.
+- **The marker points at a line**: one that an answer names, or the one that was just
+  saved. Its colour says what kind of line it is. Anywhere else it would be decoration.
 
 ## 3. Colour
 
@@ -86,7 +85,7 @@ controls and focus.
 ## 4. Type
 
 **Special Gothic** by Alistair McCready, SIL Open Font License 1.1, from Google Fonts. One
-variable file of about 40 kB with weight 400–700 and width 75–125 %. The two voices are
+variable file of 71 kB with weight 400–700 and width 75–125 %. The two voices are
 two widths of the same family:
 
 | Voice | Width, weight | Use |
@@ -102,13 +101,19 @@ list rather than an app, and its figures align without gaps around the dots.
 |---|---|---|---|
 | `q-1` | 44–76 px, fluid | 0.92 | The owner's name |
 | `q-2` | 36–58 px, fluid | 0.94 | Questions on the page |
-| `q-3` | 30 px | 1.04 | A visitor's question; title of an admin page; project |
-| `q-4` | 22 px | 1.15 | Suggested questions; section of a form |
+| `q-page` | 30–40 px, fluid | 1.0 | Title of an admin page |
+| `q-3` | 30 px | 1.04 | A visitor's question; project |
+| `q-4` | 22 px | 1.15 | Suggested questions; service; section of an admin page; figure |
+| `lead` | 19 px | 1.4 | What the owner does; skills |
 | `text` | 16 px | 1.5 | Answers, fields |
 | `small` | 14 px | 1.45 | Descriptions, table rows |
 | `fine` | 13 px | 1.4 | Axis, dates, hints. Nothing is smaller |
 
-Answers run at most 62 characters wide, form fields 34 rem. Figures are tabular. No
+A name that has a word of more than 12 letters is set in `q-2`, so that it does not break
+in the middle. Until the font has loaded, Arial and Arial Narrow stand in with its
+measured proportions, and nothing moves when it arrives.
+
+Answers run at most 62 characters wide, forms 40 rem. Figures are tabular. No
 capitals for effect, no letter spacing for effect, no italics.
 
 ## 5. Space, shape, depth
@@ -128,9 +133,9 @@ capitals for effect, no letter spacing for effect, no italics.
 
 ```
 ┌ ask, 31 rem ───────────────┬ sheet ───────────────────────────────────────┐
-│ Riwayat   Percakapan baru  │            Layanan  Portofolio  Kontak  EN ◐ │
-│                            │                                              │
-│ John Doe                   │ Berapa harganya,                             │
+│                            │            Layanan  Portofolio  Kontak  EN ◐ │
+│ John Doe                   │                                              │
+│                            │ Berapa harganya,                             │
 │ what, where, bio           │ dan berapa lama?                             │
 │                            │                       Lama     0   10   20 jt│
 │ ────────────────────────── │ ───────────────────────────────────────────  │
@@ -140,11 +145,13 @@ capitals for effect, no letter spacing for effect, no italics.
 │ ┌────────────────────────┐ │ Landing Page Sprint   …                      │
 │ │ Tanya harga…    [Tanya]│ │                                              │
 │ └────────────────────────┘ │ Pernah mengerjakan apa?                      │
+│ Riwayat   Percakapan baru  │                                              │
 └────────────────────────────┴──────────────────────────────────────────────┘
 ```
 
 **Public page on a phone.** One column. The asker's side fills the first screen and lets
-the next question peek in; the field sticks to the bottom while it is in view.
+the next question peek in. The field sticks to the bottom; along the lists a bar in the
+same place leads back to it.
 
 ```
 ┌ ask ─────────────────┐
@@ -183,8 +190,11 @@ the next question peek in; the field sticks to the bottom while it is in view.
 │ shown on the site    │ Telepon    [                         ]           │
 ```
 
-**Page that stands alone** (login, 403, 404, errors): the asker's side on the left with one
-sentence, what to do on the right.
+**Conversation in the admin panel.** The same two sides: the question on `ask` to the
+left, the answer on `sheet` to the right of it.
+
+**Page that stands alone.** Login has the asker's side on the left and the form on the
+right. 403, 404 and errors are the asker's side alone: one sentence, and what to do.
 
 ## 7. The signature
 
@@ -194,11 +204,15 @@ boldness; everything around it stays quiet.
 1. The question leaves the field, or the button that asked it, and becomes a heading in
    the conversation. 380 ms on a spring: it is the same sentence, so it travels.
 2. The answer arrives as text, at the speed of the network. Nothing is played for effect.
-3. As soon as a name from the page is complete in the answer, the marker runs over it,
-   there and in the list at the same time. 260 ms, left to right, in the order of the text.
+3. As soon as a name from the page is complete in the answer, the marker runs over it. In
+   the list it does so when the line is in view, so a visitor who scrolls down later still
+   sees it. 260 ms, left to right, in the order of the text.
 4. The next question lifts the marks within 130 ms.
 
-What stays still: the page, the list, the scroll position. What it needs: names in the
+An older answer can be marked again: following one of its names makes it the current one.
+
+What stays still: the page, the list, the scroll position. Only on a phone, where the list
+stands below the conversation, does the page move, to show the new question. What it needs: names in the
 answer that match the page. When there are none, nothing is marked. It states that a line
 was *named*, which is true, and not that it was the source, which the browser cannot know.
 
@@ -229,17 +243,20 @@ Scripts read the same tokens from the page (`lib/motion.ts`), so there is one so
 |---|---|---|---|
 | Asking | The question travels, names get marked | Signature | Web Animations; marker in CSS |
 | Table rows and lists | Rows glide to their new place, a new one fades in | Continuity | `useListMotion`, transform only |
-| Admin pages | Content cross-fades, the menu stays | Continuity | View Transitions through React |
+| Admin pages | The old content fades, then the new one; the menu stays | Continuity | View Transitions through React |
+| Loading | The placeholder fades out over the finished content | Continuity | View Transitions through React |
+| Saved line | The marker runs over its name | What changed | Marker in CSS |
 | Active menu item | The bar moves to the new item | Continuity | transform |
-| Drawer, menu, message | Comes from where it belongs, leaves faster | Continuity | `@starting-style`, `allow-discrete` |
+| Drawer | Comes from its side, leaves faster | Continuity | `@starting-style`, `allow-discrete` |
+| Menu, message | Appears with a short fade, leaves at once | What changed | `@starting-style` |
 | Buttons | 1 px down while pressed | Feedback | transform |
 | Switch | The knob slides | Feedback | transform |
 
 - **Only transform and opacity**, with two exceptions. The marker inside an answer grows
   its `background-size`, because a name can wrap over two lines and only a background
   follows it; it repaints one line of text. Colours change on hover.
-- **Nothing blocks.** Every animation can be interrupted by the next action, clicks go
-  through a running view transition, and no text waits for one.
+- **Nothing blocks.** Every animation can be interrupted by the next action: a drawer
+  turns around where it is, and a click in the menu ends the transition of the last one.
 - **Nothing starts hidden.** The largest element of every page is in the HTML and visible.
 - **Without support** for View Transitions or `@starting-style` things appear at once.
 - **With reduced motion** nothing travels. Marks, rows and pages are at their place at
@@ -288,10 +305,16 @@ Rules that are easy to break:
 - Server Actions run through
   [`runValidatedAction`](../frontend/lib/server-action.ts) and return an `ActionResult`.
 - Charts have one measure, one axis, bars in `ink`, and a table with the exact numbers.
+  How the cost divides between providers is in the table: a stack of colours could not be
+  read at these sizes.
+- A control that is busy gets `aria-disabled`, not `disabled`: the keyboard focus would be
+  lost. Lists that change use `useListFocus` for the same reason.
+- Only the exception stands out. A normal state is a word in `ink-2`, without colour.
 
 ## 12. Accessibility
 
 WCAG 2.2 AA. axe runs on every route in four variants, and a test walks through every page
 with Tab: everything has to be reachable, in view, and look different with focus. Fields
 and buttons are at least 44 px high on small screens. A chat answer is announced once,
-when it is complete.
+when it is complete, and so is the new place of a row. The focus follows the work: into an
+editor, back to the row it came from, and to the next row after deleting.

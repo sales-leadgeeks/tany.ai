@@ -7,7 +7,7 @@ test("a contact request reaches the admin and can be exported", async ({ page })
   await page.getByRole("banner").getByRole("link", { name: "Kontak" }).click();
   const form = page.locator("#contact form");
   await form.getByRole("button", { name: "Kirim pesan" }).click();
-  await expect(form.getByText("Wajib diisi")).toBeVisible();
+  await expect(form.getByText("Wajib diisi")).toHaveCount(3);
 
   await form.getByLabel("Nama").fill("Sari Pembeli");
   await form.getByLabel("Email").fill("sari@example.com");

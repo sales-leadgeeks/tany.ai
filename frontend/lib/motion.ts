@@ -21,9 +21,12 @@ export function originOf(element: Element): Origin {
  * because the text itself is inside a scrolling column that would cut it off. The
  * returned function ends it at once.
  */
-export function travel(target: HTMLElement, from: Origin): () => void {
+export function travel(target: HTMLElement, from: Origin, onEnd?: () => void): () => void {
   const time = duration("--t-travel");
-  if (!time) return () => {};
+  if (!time) {
+    onEnd?.();
+    return () => {};
+  }
   const to = target.getBoundingClientRect();
   const scale = from.fontSize / Number.parseFloat(getComputedStyle(target).fontSize);
   const copy = target.cloneNode(true) as HTMLElement;
@@ -46,8 +49,10 @@ export function travel(target: HTMLElement, from: Origin): () => void {
     options,
   );
   const end = () => {
+    if (!copy.isConnected) return;
     copy.remove();
     hidden.cancel();
+    onEnd?.();
   };
   moving.onfinish = end;
   return () => {

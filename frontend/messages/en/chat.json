@@ -43,7 +43,7 @@
   "error": {
     "tooMany": "Too many questions in a short time. Wait a moment, then try again.",
     "busy": "The assistant is busy right now. Try again in a moment.",
-    "failed": "Sorry, something went wrong with your question.",
+    "failed": "There is no answer. Try again, or send a message with the contact form.",
     "offline": "The connection was lost before the answer was complete.",
     "open": "That conversation cannot be opened. Try again later.",
     "delete": "The conversation was not deleted. Try again later.",
@@ -52,5 +52,7 @@
   "marked": {
     "one": "See {count} marked line",
     "other": "See {count} marked lines"
-  }
+  },
+  "open": "Open now",
+  "stopped": "Not answered to the end, because a new question came in."
 }

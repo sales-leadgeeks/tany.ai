@@ -13,12 +13,6 @@ export function providerLabel(t: Translate, name: string): string {
   return name === "mock" ? t("insights.ai.mock") : (PROVIDER_NAMES[name] ?? name);
 }
 
-/** Colours belong to a provider, so a filter never repaints the others. */
-export function providerColor(name: string): string {
-  const slot = Object.keys(PROVIDER_NAMES).indexOf(name);
-  return `var(--chart-${slot === -1 || slot > 4 ? 5 : slot + 1})`;
-}
-
 export const EFFORT_LABELS: Record<AIEffort, MessageKey> = {
   "": "insights.ai.effort.default",
   none: "insights.ai.effort.none",

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
+import { clsx } from "clsx";
 
 import type { ActionResult } from "@/lib/action-result";
 import { describeProviderFailure, EFFORT_LABELS, providerLabel, temperatureHint } from "@/lib/ai";
@@ -15,7 +16,6 @@ import { AI_MAX_TOKENS, aiSettingsSchema, type AISettingsFormInput, type AISetti
 
 import { Form } from "@/components/ui/Form";
 import { SaveBar } from "./SaveBar";
-import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Section } from "./ui/section";
 import { Field } from "./ui/field";
@@ -336,7 +336,9 @@ function ProviderStatus({ providers }: { providers: AIProviderInfo[] }) {
                 <p className="font-semibold">{providerLabel(t, provider.name)}</p>
                 <p className="font-mono text-fine break-all text-ink-2">{provider.setting}</p>
               </div>
-              <Badge tone={provider.configured ? "success" : "info"}>{provider.configured ? t("insights.ai.configured") : t("insights.ai.missing")}</Badge>
+              <span className={clsx("text-small", !provider.configured && "text-ink-2")}>
+                {provider.configured ? t("insights.ai.configured") : t("insights.ai.missing")}
+              </span>
             </li>
           ))}
       </ul>

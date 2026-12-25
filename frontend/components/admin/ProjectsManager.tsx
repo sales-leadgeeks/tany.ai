@@ -52,6 +52,8 @@ export function ProjectsManager({
   const list = useOrderedList(initialProjects, reorderProject);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FeaturedFilter>("all");
+  /** Where the focus goes when the list comes back. */
+  const [returnTo, setReturnTo] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ project?: Project } | null>(null);
   const visible = list.items.filter(
     (project) =>
@@ -74,11 +76,13 @@ export function ProjectsManager({
           busy={list.busy}
           onClose={() => {
             list.setStatus(null);
+            setReturnTo(project?.id ?? "new");
             setEditor(null);
           }}
           onSubmit={(values, onFieldErrors) => {
             const done = (saved: Project) => {
               list.put(saved);
+              setReturnTo(saved.id);
               setEditor(null);
             };
             list.run(() => (project ? updateProject({ id: project.id, values }) : createProject(values)), done, onFieldErrors);
@@ -103,13 +107,15 @@ export function ProjectsManager({
           <option value="featured">{t("content.projects.featured")}</option>
           <option value="regular">{t("content.projects.notFeatured")}</option>
         </Select>
-        <Button className="sm:ml-auto" onClick={() => setEditor({})}>
+        <Button className="sm:ml-auto" autoFocus={returnTo === "new"} onClick={() => setEditor({})}>
           {t("content.projects.add")}
         </Button>
       </div>
 
       {visible.length === 0 ? (
-        <EmptyState title={list.items.length > 0 ? t("content.projects.noMatch") : t("content.projects.empty")} />
+        <EmptyState title={list.items.length > 0 ? t("content.projects.noMatch") : t("content.projects.empty")}>
+          {list.items.length > 0 ? null : t("content.projects.emptyHint")}
+        </EmptyState>
       ) : (
         <OrderedTable
           id="projects"
@@ -119,6 +125,7 @@ export function ProjectsManager({
           itemName={(project) => project.title}
           primaryHeader={t("content.projects.header")}
           savedId={list.savedId}
+          returnToId={returnTo}
           detail={(project) => (
             <div className="max-w-[34rem] text-small text-ink-2">
               {project.description ? <p className="line-clamp-2">{project.description}</p> : null}
@@ -139,7 +146,6 @@ export function ProjectsManager({
                     onChange={() =>
                       list.run(() => featureProject({ id: project.id, is_featured: !project.is_featured }), list.replace)
                     }
-                    disabled={list.busy}
                     aria-label={t("content.projects.feature", { name: project.title })}
                   />
                   <span className="text-ink-2">{project.is_featured ? t("content.projects.featured") : t("content.projects.regular")}</span>
@@ -202,7 +208,7 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
         <Section layout="side" title={project ? t("content.projects.edit") : t("content.projects.new")}>
           <div className="max-w-[40rem] space-y-5">
             <Field label={t("content.projects.title")} required error={errors.title?.message}>
-              <Input placeholder={t("content.projects.titleExample")} {...register("title")} />
+              <Input autoFocus placeholder={t("content.projects.titleExample")} {...register("title")} />
             </Field>
             <Field label={t("content.projects.description")} error={errors.description?.message}>
               <Textarea placeholder={t("content.projects.descriptionExample")} {...register("description")} />
@@ -276,7 +282,7 @@ function ProjectEditor({ project, busy, onSubmit, onClose }: ProjectEditorProps)
           </div>
         </Section>
       </div>
-      <SaveBar dirty={isDirty} saving={busy} submitLabel={t("content.projects.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
+      <SaveBar isNew={!project} dirty={isDirty} saving={busy} submitLabel={t("content.projects.save")} onDiscard={close} discardLabel={t("admin.save.backToList")} />
     </Form>
   );
 }

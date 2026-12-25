@@ -26,7 +26,7 @@
     "email": "Email",
     "emailHint": "Shown on the public site.",
     "phone": "Phone",
-    "phoneHint": "Used for the WhatsApp button.",
+    "phoneHint": "Shown on the site as a WhatsApp link.",
     "location": "Location",
     "locationExample": "City, country",
     "photo": "Profile photo",
@@ -50,7 +50,8 @@
     "created": "Skill added.",
     "updated": "Skill updated.",
     "deleted": "Skill deleted.",
-    "saveFailed": "The skill was not saved."
+    "saveFailed": "The skill was not saved.",
+    "emptyHint": "Write one above. The assistant names skills in this order."
   },
   "services": {
     "search": "Search services",
@@ -83,7 +84,9 @@
     "created": "Service created.",
     "updated": "Service updated.",
     "deleted": "Service deleted.",
-    "saveFailed": "The service was not saved."
+    "saveFailed": "The service was not saved.",
+    "durationHint": "For a price that repeats, write for example \"per month\".",
+    "emptyHint": "Add the first one. Its price and time appear on the site, and the assistant uses them."
   },
   "projects": {
     "search": "Search projects",
@@ -108,9 +111,9 @@
     "categoryExample": "For example: SaaS",
     "duration": "Duration",
     "durationExample": "For example: 6 weeks",
-    "price": "Price label",
+    "price": "Package",
     "priceExample": "For example: Growth package",
-    "budget": "Budget label",
+    "budget": "Budget",
     "budgetExample": "For example: IDR 150M",
     "technology": "Technology",
     "addTechnology": "Add technology",
@@ -125,6 +128,7 @@
     "deleted": "Project deleted.",
     "saveFailed": "The project was not saved.",
     "facts": "Details",
-    "factsHint": "Shown beside the project on the site. Empty ones are left out."
+    "factsHint": "Shown beside the project on the site. Empty ones are left out.",
+    "emptyHint": "Add work that is finished. The assistant uses it as an example."
   }
 }

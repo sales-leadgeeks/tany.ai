@@ -24,7 +24,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
   return (
     <main className="min-h-dvh lg:grid lg:grid-cols-[26rem_minmax(0,1fr)] xl:grid-cols-[31rem_minmax(0,1fr)]">
-      <div className="flex flex-col justify-between gap-10 bg-ask px-5 pt-5 pb-8 sm:px-8 lg:pb-14">
+      <div className="flex flex-col gap-10 bg-ask px-5 pt-5 pb-8 sm:px-8 lg:gap-[18vh]">
         <Link href={homePath(locale)} className="q-4 inline-flex min-h-11 w-fit items-center">
           <Wordmark />
         </Link>
@@ -33,7 +33,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <p className="max-w-[27em] text-lead">{t("login.description")}</p>
         </div>
       </div>
-      <div className="flex flex-col justify-end px-5 py-10 sm:px-8 lg:px-14 lg:py-14">
+      <div className="px-5 py-10 sm:px-8 lg:px-14 lg:pt-[calc(1.25rem+2.75rem+18vh)]">
         <div className="max-w-96 space-y-6">
           {requested ? <p role="status">{t(ended ? "errors.sessionEnded" : "login.signInFirst")}</p> : null}
           <I18nProvider messages={await getMessages("login", "errors")}>

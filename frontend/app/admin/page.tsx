@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { clsx } from "clsx";
 
 import { ConversationLine } from "@/components/admin/ConversationsList";
-import { Mark } from "@/components/admin/ui/mark";
 import { fetchConversations, fetchLeads, fetchProfile, fetchProjects, fetchServices, fetchSkills } from "@/lib/admin-api";
 import { adminMetadata } from "@/lib/admin-metadata";
 import { getI18n } from "@/lib/i18n/server";
-import type { LineKind } from "@/lib/marks";
 
 export const generateMetadata = adminMetadata("/admin");
 
@@ -22,13 +21,14 @@ export default async function AdminDashboardPage() {
   ]);
   const { t, format } = await getI18n();
   const activeServices = services.filter((service) => service.is_active);
+  const names = (list: string[], empty: string) => (list.length ? format.list(list) : <span className="text-ink-2">{empty}</span>);
 
   return (
     <div className="space-y-14">
       <div className="grid gap-x-12 gap-y-12 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Counted href="/admin/chats" title={t("admin.nav.chats.label")} count={format.number(conversations.total)}>
+        <Counted href="/admin/chats" title={t("admin.nav.chats.label")} count={format.number(conversations.total)} className="self-start bg-ask px-5 pb-2">
           {conversations.items.length === 0 ? (
-            <p className="border-t border-rule py-4 text-ink-2">{t("admin.chats.empty")}</p>
+            <p className="border-t border-ask-rule py-4 text-ask-ink-2">{t("admin.chats.empty")}</p>
           ) : (
             <ul>
               {conversations.items.map((conversation) => (
@@ -48,7 +48,7 @@ export default async function AdminDashboardPage() {
                   <p className="flex flex-wrap items-baseline justify-between gap-x-4">
                     <span className="min-w-0 font-semibold break-words">{lead.name || lead.email || t("admin.leads.noName")}</span>
                     <time dateTime={lead.createdAt} className="text-small text-ink-2">
-                      {format.relativeTime(lead.createdAt)}
+                      {format.dateTime(lead.createdAt)}
                     </time>
                   </p>
                   <p className="line-clamp-2 text-small break-words text-ink-2">{lead.message}</p>
@@ -72,13 +72,13 @@ export default async function AdminDashboardPage() {
             title={t("admin.nav.services.label")}
             count={t("admin.dashboard.countOf", { count: format.number(activeServices.length), total: format.number(services.length) })}
           >
-            <Names kind="service" names={activeServices.map(({ name }) => name)} empty={t("admin.dashboard.noServices")} />
+            {names(activeServices.map(({ name }) => name), t("admin.dashboard.noServices"))}
           </Material>
           <Material href="/admin/projects" title={t("admin.nav.projects.label")} count={format.number(projects.length)}>
-            <Names kind="project" names={projects.map(({ title }) => title)} empty={t("admin.dashboard.noProjects")} />
+            {names(projects.map(({ title }) => title), t("admin.dashboard.noProjects"))}
           </Material>
           <Material href="/admin/skills" title={t("admin.nav.skills.label")} count={format.number(skills.length)}>
-            <Names kind="skill" names={skills.map(({ name }) => name)} empty={t("content.skills.empty")} />
+            {names(skills.map(({ name }) => name), t("content.skills.empty"))}
           </Material>
         </dl>
       </section>
@@ -86,12 +86,14 @@ export default async function AdminDashboardPage() {
   );
 }
 
-function Counted({ href, title, count, children }: { href: string; title: string; count: string; children: ReactNode }) {
+type CountedProps = { href: string; title: string; count: string; className?: string; children: ReactNode };
+
+function Counted({ href, title, count, className, children }: CountedProps) {
   return (
-    <section className="space-y-4 border-t border-ink pt-5">
+    <section className={clsx("space-y-4 border-t border-ink pt-5", className)}>
       <h2 className="q-3">
         <Link href={href} className="underline-offset-4 hover:underline hover:decoration-2">
-          {title} <span className="text-ink-2">{count}</span>
+          {title} <span className="font-normal">{count}</span>
         </Link>
       </h2>
       {children}
@@ -108,21 +110,7 @@ function Material({ href, title, count, children }: { href: string; title: strin
           {count ? <span className="text-ink-2">{count}</span> : null}
         </Link>
       </dt>
-      <dd className="min-w-0 break-words">{children}</dd>
+      <dd className="min-w-0 text-small break-words">{children}</dd>
     </div>
-  );
-}
-
-/** The names in the colour that answers mark them with. */
-function Names({ kind, names, empty }: { kind: LineKind; names: string[]; empty: string }) {
-  if (names.length === 0) return <span className="text-ink-2">{empty}</span>;
-  return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1">
-      {names.map((name, index) => (
-        <li key={index}>
-          <Mark kind={kind}>{name}</Mark>
-        </li>
-      ))}
-    </ul>
   );
 }

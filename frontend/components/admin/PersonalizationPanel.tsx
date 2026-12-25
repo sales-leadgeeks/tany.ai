@@ -133,7 +133,7 @@ export function PersonalizationPanel({ summary, updateWeight, reindex, reset, ge
         layout="side"
         title={t("insights.personalization.dataTitle")}
         description={t("insights.personalization.dataDescription")}
-        actions={<Badge tone={summary.enabled ? "success" : "warning"}>{summary.enabled ? t("insights.personalization.on") : t("insights.personalization.off")}</Badge>}
+        actions={<Badge attention={!summary.enabled}>{summary.enabled ? t("insights.personalization.on") : t("insights.personalization.off")}</Badge>}
       >
         <div className="max-w-[40rem] space-y-6">
           <dl>

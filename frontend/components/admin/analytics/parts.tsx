@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { clsx } from "clsx";
 
 import { useI18n } from "@/lib/i18n/client";
 
@@ -14,16 +15,18 @@ export const TimeSeriesChart = dynamic(() => import("./TimeSeriesChart"), {
   loading: () => <div className="h-full bg-shade" />,
 });
 
-/** Numbers that belong together, in one line between two rules. */
+/** Numbers that belong together. */
 export function Figures({ children }: { children: ReactNode }) {
-  return <dl className="grid grid-cols-2 gap-x-6 gap-y-6 border-t border-ink pt-5 xl:grid-cols-4">{children}</dl>;
+  return <dl className="grid grid-cols-2 items-end gap-6 xl:grid-cols-4">{children}</dl>;
 }
 
-export function Figure({ label, value, detail }: { label: string; value: string; detail?: string }) {
+type FigureProps = { label: string; value: string; detail?: string; /** One of the numbers the page is opened for. */ lead?: boolean };
+
+export function Figure({ label, value, detail, lead = false }: FigureProps) {
   return (
-    <div>
+    <div className="self-start">
       <dt className="text-small text-ink-2">{label}</dt>
-      <dd className="q-3 mt-1">{value}</dd>
+      <dd className={clsx("mt-1", lead ? "q-2" : "q-4")}>{value}</dd>
       {detail ? <dd className="mt-1 text-fine text-ink-2">{detail}</dd> : null}
     </div>
   );
@@ -46,8 +49,10 @@ export function ChartFrame({ title, empty, actions, children }: { title: string;
   );
 }
 
-export const CELL = "py-2.5 pr-6 align-top whitespace-nowrap";
-export const HEAD = "py-2 pr-6 text-left whitespace-nowrap text-fine font-normal text-ink-2";
+export const CELL = "py-2.5 pr-6 last:pr-0 align-top whitespace-nowrap";
+const HEAD = "py-2 pr-6 last:pr-0 whitespace-nowrap text-fine font-normal text-ink-2";
+/** Columns of numbers end at the same edge, so that they can be compared. */
+export const NUMBER = "text-right";
 export const ROW = "border-t border-rule";
 
 export function TableFrame({ label, children }: { label: string; children: ReactNode }) {
@@ -75,5 +80,20 @@ export function More({ href, children }: { href: string; children: ReactNode }) 
     <Link href={href} className="inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4 md:min-h-0">
       {children}
     </Link>
+  );
+}
+
+/** Column titles: texts to the left, numbers to the right. */
+export function Head({ texts = [], numbers = [] }: { texts?: string[]; numbers?: string[] }) {
+  return (
+    <thead>
+      <tr>
+        {[...texts, ...numbers].map((title, index) => (
+          <th key={title} scope="col" className={clsx(HEAD, index < texts.length ? "text-left" : NUMBER)}>
+            {title}
+          </th>
+        ))}
+      </tr>
+    </thead>
   );
 }

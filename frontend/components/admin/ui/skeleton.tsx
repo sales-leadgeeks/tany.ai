@@ -5,7 +5,7 @@ import { clsx } from "clsx";
 
 import { useI18n } from "@/lib/i18n/client";
 
-/** Where a line of text will be. It stands still: the content fades in over it. */
+/** Where a line of text or a field will be. It stands still. */
 function Line({ className }: { className?: string }) {
   return <div className={clsx("bg-shade", className)} />;
 }
@@ -14,7 +14,8 @@ function Loading({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   return (
     <ViewTransition exit="leave" default="none">
-      <div role="status">
+      {/* A page that loads quickly never shows it. */}
+      <div role="status" className="placeholder">
         <span className="sr-only">{t("common.loading")}</span>
         {children}
       </div>
@@ -53,7 +54,7 @@ export function FormSkeleton({ groups = 2 }: { groups?: number }) {
         {Array.from({ length: groups }, (_, group) => (
           <div key={group} className="grid gap-x-10 gap-y-5 border-t border-rule pt-5 xl:grid-cols-[15rem_minmax(0,1fr)]">
             <Line className="h-5 w-32" />
-            <div className="max-w-[34rem] space-y-5">
+            <div className="max-w-[40rem] space-y-5">
               {[0, 1, 2].map((field) => (
                 <div key={field} className="space-y-2">
                   <Line className="h-3 w-24" />
@@ -68,19 +69,26 @@ export function FormSkeleton({ groups = 2 }: { groups?: number }) {
   );
 }
 
-/** Placeholder for pages of figures: a line of numbers and a chart. */
+/** Placeholder for pages of figures: a row of filters, a line of numbers, titles of charts. */
 export function FiguresSkeleton() {
   return (
     <Loading>
-      <div className="grid grid-cols-2 gap-6 border-t border-rule py-6 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[0, 1, 2, 3].map((index) => (
           <div key={index} className="space-y-2">
-            <Line className="h-3 w-24" />
-            <Line className="h-7 w-20" />
+            <Line className="h-4 w-20" />
+            <Line className="h-11 md:h-10" />
           </div>
         ))}
       </div>
-      <Line className="h-64" />
+      <div className="mt-18 grid grid-cols-2 gap-6 border-t border-rule pt-5 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((index) => (
+          <div key={index} className="space-y-2">
+            <Line className="h-4 w-24" />
+            <Line className={index < 2 ? "h-12 w-20" : "h-6 w-20"} />
+          </div>
+        ))}
+      </div>
     </Loading>
   );
 }
