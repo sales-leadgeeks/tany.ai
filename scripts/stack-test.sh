@@ -77,19 +77,24 @@ printf '\n==> smoke test\n'
 printf '\n==> two instances and an update without downtime\n'
 compose up --detach --wait --scale api=2 api
 touch "$work/updating"
+# A new request every tenth of a second, whether the earlier ones have an answer or not:
+# one that has to wait for an instance must not keep the others from being sent.
 (
   while [[ -e "$work/updating" ]]; do
-    curl -sS --max-time 20 -o /dev/null -w '%{http_code}\n' "$api/readyz" || true
+    curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{time_total}\n' "$api/readyz" >>"$work/answers" 2>>"$work/errors" &
     sleep 0.1
-  done >"$work/codes" 2>&1
+  done
+  wait
 ) &
 poll=$!
 compose up --detach --wait --scale api=2 --force-recreate --no-deps api
+sleep 3 # Caddy remembers the addresses of the old instances for a second.
 rm "$work/updating"
 wait "$poll"
-total="$(wc -l <"$work/codes")" good="$(grep -cx 200 "$work/codes" || true)"
-printf '%s of %s requests succeeded during the update\n' "$good" "$total"
-[[ "$good" == "$total" && "$total" -gt 5 ]] || { sort "$work/codes" | uniq -c; exit 1; }
+total="$(wc -l <"$work/answers")" good="$(grep -c '^200 ' "$work/answers" || true)"
+printf '%s of %s requests succeeded during the update; the longest took %s s\n' \
+  "$good" "$total" "$(cut -d' ' -f2 "$work/answers" | sort -n | tail -1)"
+[[ "$good" == "$total" && "$total" -gt 20 ]] || { cut -d' ' -f1 "$work/answers" | sort | uniq -c; sort "$work/errors" | uniq -c; exit 1; }
 
 printf '\n==> restore drill\n'
 POSTGRES_URL="postgres://tanyai:$password@127.0.0.1:${POSTGRES_PORT:-5432}/tanyai" "$root/scripts/restore-drill.sh"

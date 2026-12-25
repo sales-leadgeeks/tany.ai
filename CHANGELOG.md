@@ -49,7 +49,7 @@ How to update, and what to check, is in
   content, visitors and admins of their own. A new page **Situs** and the role
   `tenant_admin` manage them. An installation with one owner does not change.
 - `deploy/compose.yml`: production on one server with TLS, several API instances and
-  updates without downtime. A `Deploy` workflow uses it once its secrets exist.
+  updates without a failed request. A `Deploy` workflow uses it once its secrets exist.
 - `scripts/restore-db.sh`, `scripts/restore-drill.sh`, `scripts/smoke-test.sh` and
   `scripts/stack-test.sh`; `docs/RUNBOOKS.md` and alert rules for Prometheus.
 - `api reset-password` for an admin who lost the password.

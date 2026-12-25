@@ -131,7 +131,7 @@ scripts/smoke-test.sh https://example.com https://api.example.com
 - **Update:** build atau tarik image baru, lalu ulangi `up -d --wait`. Migrasi
   berjalan sebelum API yang baru.
 - **Lebih dari satu instance API:** `up -d --scale api=2`. Update setelah itu
-  berjalan tanpa jeda.
+  berjalan tanpa request yang gagal; sebagian menunggu sekitar satu detik.
 - **Backup:** PostgreSQL hanya bisa diakses dari server itu sendiri di
   `127.0.0.1:5432`. Jadwalkan [`backup-db.sh`](../scripts/README.md), simpan
   salinannya di luar server, dan jalankan `scripts/restore-drill.sh` berkala.
@@ -139,7 +139,7 @@ scripts/smoke-test.sh https://example.com https://api.example.com
   mengaksesnya lewat jaringan `public` di Compose.
 
 `scripts/stack-test.sh` menjalankan semua ini di komputer lokal, termasuk update
-tanpa jeda dan pemulihan backup. CI juga menjalankannya.
+dengan dua instance dan pemulihan backup. CI juga menjalankannya.
 
 Untuk pengembangan ada `docker-compose.yml` di root repository:
 

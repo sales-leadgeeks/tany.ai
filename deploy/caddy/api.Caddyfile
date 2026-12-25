@@ -8,10 +8,12 @@
 	reverse_proxy {
 		# Asks for all instances, so `--scale api=2` needs no change here.
 		dynamic a api 8080 {
-			refresh 5s
+			# Until then requests wait for instances that an update has replaced.
+			refresh 1s
 		}
 		# Bridges the moment in which an instance is replaced.
 		lb_try_duration 10s
-		fail_duration 5s
+		# Short, because a new instance may get the address of an old one.
+		fail_duration 1s
 	}
 }

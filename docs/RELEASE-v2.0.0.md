@@ -27,7 +27,7 @@ changes is in the [changelog](../CHANGELOG.md).
   See the [review](SECURITY-REVIEW.md).
 - **Privacy**: no IP addresses, data that expires, no text of visitors in logs.
 - **Operation**: small images without a shell, a production stack with TLS and updates
-  without downtime, metrics, traces, alert rules, a restore drill and
+  without a failed request, metrics, traces, alert rules, a restore drill and
   [runbooks](RUNBOOKS.md).
 - **Scale**: several API instances share jobs, rate limits and changes. One
   installation can serve several owners (`MULTI_TENANT`, off by default).
@@ -107,15 +107,15 @@ same ones.
 | Lighthouse on a simulated phone | `/`: performance 98, accessibility 100, best practices 100, SEO 100. Admin pages: accessibility 100 |
 | Migrations | Up, down and up again; an installation with data upgraded and rolled back |
 | Load | 1,449 requests per second without a failure on 4 cores, see [PERFORMANCE.md](PERFORMANCE.md) |
-| Production stack in containers with TLS | Smoke test passes, no failed request during an update, a restored backup is identical |
+| Production stack in containers with TLS | Smoke test passes. During an update no request fails and the longest waits 1.1 seconds. A restored backup is identical |
 | README on a fresh clone | Site, chat, sign-in and an edit work after following it word for word |
 | Every page by eye | Desktop light, desktop dark and phone dark |
-| CI on GitHub | All six jobs pass on `58c7091`, the last commit that changes code |
+| CI on GitHub | All six jobs pass: documentation, backend, frontend, end-to-end, Lighthouse, production stack |
 
 The last looks still found things: a synchronized project that took the public page
 down, buttons without a visible focus, a deleted site that stayed online, and forms
 that had lost their spacing. CI showed that a backup could not be restored with tools of
-PostgreSQL 17 or later. All are fixed, with tests.
+PostgreSQL 17 or later, and that requests could wait 5 seconds during an update. All are fixed, with tests.
 
 ## What still needs a person
 
