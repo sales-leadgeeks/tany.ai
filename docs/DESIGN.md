@@ -130,9 +130,11 @@ pages do not repeat it.
 | Lead | `LeadsList` | Search, pages, CSV export, delete |
 | Percakapan | `ConversationsList` | Search, pages, CSV export, read and delete a conversation |
 | Integrasi | `ExternalIntegrationView` | Sync with progress, search, filter, visibility switches |
+| Pengaturan AI | `AISettingsForm` | Providers, models, backups, test with the settings on the page. Installation admin only |
 | Personalisasi | `PersonalizationPanel` | Weight slider, reindex, reset |
-| Analitik | `AnalyticsDashboard` | Date, provider and source filters, charts, event log |
-| Pengaturan | `SettingsTheme` | Theme |
+| Analitik | `AnalyticsDashboard`, `UsageSection` | Date, provider and source filters, charts, AI costs, event log |
+| Situs | `SitesManager` | Owners and their domains; deleting asks for the name. Only with `MULTI_TENANT` |
+| Pengaturan | `SettingsSecurity`, `SettingsTheme` | Password, sessions, theme, language |
 
 While a page loads, a `loading.tsx` skeleton shaped like it is shown. `error.tsx`
 keeps the menu usable when one page fails.
@@ -188,7 +190,7 @@ forms ask before unsaved changes are lost
 
 ### Background Job Status
 
-Long-running operations (reindex, sync) return a `jobId`. The UI polls `GET /api/admin/jobs/:id` and shows status (queued → running → succeeded/failed).
+Long-running operations (reindex, sync) return a `jobId`. The UI polls `GET /api/admin/jobs/:id` and shows status (running, then succeeded or failed).
 
 ---
 
@@ -206,6 +208,8 @@ Long-running operations (reindex, sync) return a `jobId`. The UI polls `GET /api
 
 The Playwright suite runs axe on every route in four variants (desktop and phone,
 light and dark), and in English in two of them. It fails on any serious or critical problem.
+Another test walks through every page with Tab. Everything has to be reachable, in view,
+and look different while it has the focus.
 
 | Area | Implementation |
 |---|---|
@@ -224,7 +228,8 @@ classes. Element defaults belong in `@layer base`: a rule outside a layer
 overrides every utility.
 
 - `.bg-app` — page background gradient.
-- `.btn-accent` — call-to-action gradient, dark enough for white text.
+- `.btn-accent` — call-to-action gradient, dark enough for white text. It is in
+  `@layer components`, or its shadow would hide the focus ring.
 
 ---
 
@@ -237,6 +242,7 @@ color, and a table below holds the exact numbers.
 |---|---|
 | Bars | Chats per day |
 | Line | Share of chats answered by the AI provider, per day |
+| Stacked bars | Estimated cost per provider and day |
 | Bars | Leads per day |
 | Table with bars | Chats, success and response time per provider |
 

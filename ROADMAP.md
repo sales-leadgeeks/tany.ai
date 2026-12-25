@@ -1,12 +1,13 @@
 # tany.ai Project Roadmap
 
-This document outlines the strategic direction, upcoming milestones, and immediate tasks for the **tany.ai** platform. It serves as a living document to track progress from the current state towards future major releases.
+What is planned, and what was. Shipped versions are described in
+[`CHANGELOG.md`](CHANGELOG.md), requirements in [`docs/PRD.md`](docs/PRD.md).
 
 ## Current state
 
-Shipped versions are described in [`CHANGELOG.md`](CHANGELOG.md). Work towards
-v2.0.0 is tracked item by item in
-[`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md).
+v2.0.0 completes every milestone below. How each item was verified is in
+[`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md), and what still needs a
+person is in [`docs/BLOCKERS.md`](docs/BLOCKERS.md).
 
 ## Known gaps
 
@@ -57,9 +58,16 @@ v2.0.0 is tracked item by item in
 - [x] Share API rate limits between instances (PostgreSQL).
 - [x] Integrate a CDN for static asset delivery.
 
-### Ongoing / Cross-Cutting Concerns
-- Increase overall test coverage (target: 80%+).
-- Integrate performance monitoring and APM tools.
-- Conduct accessibility audits (aiming for WCAG 2.1 AA compliance).
-- Perform regular security audits and penetration testing.
-- Maintain and continuously update project documentation.
+### Next
+Ideas, not promises. The first three close the gaps above.
+- [ ] A second factor for admins, and a list of active sessions.
+- [ ] Invite further admins to a site from the panel.
+- [ ] Translations for the owner's own texts.
+- [ ] Drop the tables that v2.0.0 no longer uses: `knowledge_base_cache_version`,
+      `embedding_config` and `analytics_summary`.
+- [ ] Remove `/healthz` (from 2027-07-01).
+
+### Ongoing
+- Test coverage stays above the limits in CI: 80% per Go package, 70% of the frontend.
+- WCAG 2.1 AA: axe and the keyboard test run on every push.
+- Repeat the [security review](docs/SECURITY-REVIEW.md) before each major version.

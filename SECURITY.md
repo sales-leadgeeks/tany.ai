@@ -15,16 +15,22 @@ checked, fixed and left open.
 | Route group | Anonymous visitor | Admin |
 |---|---|---|
 | `GET /livez`, `/readyz`, `/healthz` | Yes | Yes |
+| `GET /metrics` | No. Needs `METRICS_TOKEN`; `404` while that is not set | No |
 | `GET /api/v1/knowledge-base` | Yes, rate limited | Yes |
 | `POST /api/v1/chat`, `/api/v1/chat/stream` | Yes, rate limited | Yes |
 | `/api/v1/chats`, `/api/v1/chats/{id}` | Only conversations of the caller's visitor token; anything else is `404` | Same. The admin reads every conversation through `/api/admin/chats` |
 | `POST /api/v1/leads` | Yes, rate limited | Yes |
 | `/api/auth/login`, `/refresh`, `/logout` | Yes; login is rate limited | Yes |
 | `/api/auth/logout-all`, `/api/auth/password` | No (`401`) | Yes, for the own account |
-| `/api/admin/*` | No (`401`) | Yes. A valid token without the `admin` role gets `403` |
+| `/api/admin/*` | No (`401`) | Yes. A valid token without the role `admin` or `tenant_admin` gets `403` |
+| `/api/admin/ai/*`, `/api/admin/tenants*` | No (`401`) | Only the role `admin`, because it concerns the whole installation |
 
-The rules are enforced in `backend/internal/server/server.go` by the `Authn` and
-`AuthzAdmin` middleware. `proxy.ts` in the frontend also checks the token, but only
+With several owners in one installation, an admin sees and changes only the data of
+their own tenant, and a record of another one is `404`. The tenant comes from the account,
+never from the request. [ADR-019](docs/ADR/019-multi-tenancy.md) describes how that is tested.
+
+The rules are enforced in `backend/internal/server/server.go` by the `Authn`,
+`AuthzAdmin` and `AuthzInstallation` middleware. `proxy.ts` in the frontend also checks the token, but only
 to redirect early; the API is the boundary.
 
 ## Authentication
@@ -69,6 +75,7 @@ claimed by the first browser that presents both the conversation ID and a token.
 | `POSTGRES_URL` | API, migrations, backups, sync workflow | Change the database password and update every consumer |
 | `SUPABASE_SERVICE_ROLE` or `AWS_*` | API | Rotate at the provider, update, redeploy the API |
 | AI provider keys | API | Revoke at the provider, update, redeploy the API |
+| `METRICS_TOKEN` | API and Prometheus | Replace it in both. It gives access to numbers, not to content |
 | `ADMIN_BOOTSTRAP_PASSWORD` | First seed only | Change the admin password |
 
 Secrets come only from environment variables. `.env` files are git-ignored, and
@@ -82,7 +89,7 @@ the example files contain placeholders.
   content, the image has to decode, and the stored name is random. SVG is
   rejected by default; when enabled, it is rebuilt from an allowlist of elements.
 - **Browser:** Nonce-based Content Security Policy, HSTS, no framing.
-- **CORS:** Exact origins from `FRONTEND_ORIGIN`, without credentials and without
+- **CORS:** Exact origins from `FRONTEND_ORIGIN` and the domains of the tenants, without credentials and without
   the `Authorization` header, so browsers cannot call the admin API.
 - **Abuse:** Chat is limited per address and per visitor, questions to 2,000
   characters, and the prompt to a fixed size. See

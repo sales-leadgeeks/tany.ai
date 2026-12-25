@@ -40,10 +40,15 @@ wanted.
 - Answers cover the whole knowledge base and work without the AI provider
   through a deterministic fallback.
 - Personalized tone, with a weight the owner controls.
+- Indonesian and English; the answer is in the language of the question.
+- Visitors find their own conversations again without an account, and can send a
+  contact request.
 
 ### 5.2 Admin panel
 - Manage profile, skills, services and projects; reorder, activate and feature.
 - Image upload to Supabase Storage or an S3-compatible service.
+- Read, search, export and delete leads and conversations.
+- Choose and test the AI models, with backups.
 
 ### 5.3 External content
 - Sync projects and articles from allowlisted sites on a schedule or on demand.
@@ -54,10 +59,15 @@ wanted.
 
 ### 5.5 Analytics
 - Chat volume, response time, success rate and leads, with configurable retention.
+- Tokens and estimated cost of every AI call.
 
 ### 5.6 Access control
 - Email and password login, short-lived access tokens and revocable refresh tokens.
-- Every `/api/admin` route requires the admin role.
+- Every `/api/admin` route requires an admin role.
+
+### 5.7 Several owners
+- One installation can serve several owners, each with a domain, content, visitors and
+  admins of their own. Off by default. See [ADR-019](ADR/019-multi-tenancy.md).
 
 ## 6. Non-functional requirements
 

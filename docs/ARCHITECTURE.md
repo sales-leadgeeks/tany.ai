@@ -111,10 +111,11 @@ flowchart TD
 ```
 
 ### API Routes
-- **Health:** `/healthz`, `/livez`, `/readyz`.
-- **Public:** `POST /api/v1/chat` and `POST /api/v1/chat/stream` (SSE; both rate limited, with multi-turn memory via `chatId`), `GET /api/v1/knowledge-base` (ETag cached), and the visitor's own conversations under `/api/v1/chats`, and contact requests with `POST /api/v1/leads`.
-- **Auth:** `/api/auth/login`, `/api/auth/refresh`, `/api/auth/logout`.
-- **Admin (JWT + Admin Role):** Leads and chat logs with CSV export; Profile, Skills, Services, Projects CRUD; External Integration Sync; Personalization Tuning; Analytics; Uploads.
+- **Operations:** `/livez`, `/readyz`, `/metrics` (with a token), and `/healthz`, which is deprecated.
+- **Public:** `POST /api/v1/chat` and `POST /api/v1/chat/stream` (SSE; both rate limited, with multi-turn memory via `chatId`), `GET /api/v1/knowledge-base` (ETag cached), the visitor's own conversations under `/api/v1/chats`, and contact requests with `POST /api/v1/leads`.
+- **Auth:** `/api/auth/login`, `/refresh`, `/logout`, `/logout-all`, `/password`.
+- **Admin (JWT, role `admin` or `tenant_admin`):** Leads and chat logs with CSV export; Profile, Skills, Services, Projects CRUD; External Integration Sync; Personalization Tuning; Analytics; Uploads; job status.
+- **Installation (role `admin`):** AI settings and tenants.
 - The full contract, including request/response schemas, is in [`openapi.yaml`](openapi.yaml).
 
 ## Frontend Architecture
@@ -122,9 +123,9 @@ flowchart TD
 The frontend is a Next.js App Router application providing both the public portfolio and the protected admin dashboard.
 
 ### Pages (App Router)
-- `/`: Public homepage (Knowledge base, chat widget, portfolio, services, contact).
+- `/`, `/en`: Public homepage (Knowledge base, chat widget, portfolio, services, contact).
 - `/login`: Admin login interface.
-- `/admin/*`: Protected dashboard pages for Profile, Skills, Services, Projects, Leads, Conversations, Integrations, Personalization, Analytics, and Settings.
+- `/admin/*`: Protected dashboard pages for Profile, Skills, Services, Projects, Leads, Conversations, Integrations, AI Settings, Personalization, Analytics, Sites, and Settings.
 
 ### Component Library
 Organized cleanly into domain-specific components:
@@ -174,10 +175,10 @@ sequenceDiagram
 ### Cache Architecture & Data Flow
 
 To ensure high performance and low latency, a robust caching layer is implemented:
-- In-memory Knowledge Base (KB) cache (default 60s TTL).
+- In-memory Knowledge Base (KB) cache per tenant (default 60s TTL).
 - Single-flight locking to prevent thundering herd problems on DB queries.
-- ETag and X-Cache headers for efficient client-side caching.
-- Distributed invalidation relying on the `knowledge_base_cache_version` table.
+- ETag and `Cache-Control` headers for browsers and CDNs, and `X-Cache` for debugging.
+- Every change raises `tenants.knowledge_version`. Each instance compares it on every read, so all of them see a change at once. See [ADR-005](ADR/005-knowledge-base-cache.md).
 
 #### Data Flow: Admin Update to Chat Response
 
@@ -194,7 +195,7 @@ sequenceDiagram
     API->>DB (Version Table): Update data & Bump KB Cache Version
     API-->>Admin: Success
     
-    User->>API: GET /api/v1/chat (or KB)
+    User->>API: POST /api/v1/chat (or GET the KB)
     API->>KB Cache: Check current cache version
     KB Cache->>DB (Version Table): Is local cache stale?
     
@@ -215,4 +216,5 @@ The access rules and controls are in [`SECURITY.md`](../SECURITY.md).
 
 - **Authentication:** Short-lived access JWTs (15min) and HttpOnly Secure cookies for refresh tokens (7 days).
 - **Network Security:** CORS with exact origin matching, CSP, HSTS, X-Frame-Options headers. No trusted proxy by default.
+- **Tenants:** Every query names the owner of the data. See [ADR-019](ADR/019-multi-tenancy.md).
 - **Protection:** Rate limiting on critical endpoints (login, chat, KB, uploads). SSRF protection for external crawling. File upload MIME validation and SVG sanitization.

@@ -9,20 +9,10 @@ Every item also has to pass the quality gates in section 3 of the brief. The
 text after each title is the acceptance criterion. Items marked **(found)** were
 not in the brief; they are defects discovered during the run.
 
-## In progress
+## Status
 
-Phase 6. Plan:
-1. Logs: a `slog` handler that adds the request ID from the context and masks
-   personal data; one request line instead of two. The frontend creates the ID in
-   `proxy.ts`, sends it to the API and logs JSON as well.
-2. `/metrics` with the Prometheus client, off until `METRICS_TOKEN` is set.
-3. Tracing with the OpenTelemetry SDK and its standard environment variables:
-   requests, queries, AI calls and jobs. Off without an OTLP endpoint.
-4. Readiness: the database decides; storage and AI provider are checked in the
-   background and reported, because no other instance could do better.
-5. Images: distroless for the API, standalone output for the frontend.
-6. `docker-compose.prod.yml` with TLS, deployment manifests, CD workflow.
-7. A backup and restore drill that runs as a script, then `docs/RUNBOOKS.md`.
+Every item is done. What needs a person is in [`BLOCKERS.md`](BLOCKERS.md); the result
+is described in [`RELEASE-v2.0.0.md`](RELEASE-v2.0.0.md).
 
 ## Phase 0: Green baseline
 
@@ -126,25 +116,28 @@ Phase 6. Plan:
 
 - [x] P7-01: Jobs coordinated by Postgres advisory locks; no job runs twice across replicas. ADR.
 - [x] P7-02: Distributed rate limiting with an in-memory fallback.
-- [ ] P7-03: Stateless backend verified; horizontal scaling documented.
-- [ ] P7-04: CDN-friendly caching — `Cache-Control`, ETags, immutable assets.
-- [ ] P7-05: API versioning policy with deprecation headers. ADR.
-- [ ] P7-06: Multi-tenancy — tenant-scoped data and queries, isolation tests, tenant admin role, zero-config single-tenant default.
+- [x] P7-03: Stateless backend verified; horizontal scaling documented.
+- [x] P7-04: CDN-friendly caching — `Cache-Control`, ETags, immutable assets.
+- [x] P7-05: API versioning policy with deprecation headers. ADR.
+- [x] P7-06: Multi-tenancy — tenant-scoped data and queries, isolation tests, tenant admin role, zero-config single-tenant default.
+- [x] P7-07 **(found)**: Sites do not share a rate limit, a deleted site is gone from the web server too, and jobs of many tenants leave connections for requests.
 
 ## Phase 8: Performance, accessibility, quality
 
-- [ ] P8-01: Lighthouse thresholds met on `/` (mobile) and admin accessibility ≥ 95, scripted.
-- [ ] P8-02: axe-core on every route with 0 serious or critical violations; keyboard navigation and visible focus.
-- [ ] P8-03: Bundle analysis; recharts and dnd-kit code-split; images and fonts optimized.
-- [ ] P8-04: Indexes for hot queries verified with EXPLAIN; no N+1 queries.
-- [ ] P8-05: Coverage ≥ 80% backend logic packages and ≥ 70% frontend lines, enforced in CI.
-- [ ] P8-06: Load-test script for chat and KB with documented results.
+- [x] P8-01: Lighthouse thresholds met on `/` (mobile) and admin accessibility ≥ 95, scripted.
+- [x] P8-02: axe-core on every route with 0 serious or critical violations; keyboard navigation and visible focus.
+- [x] P8-03: Bundle analysis; recharts and dnd-kit code-split; images and fonts optimized.
+- [x] P8-04: Indexes for hot queries verified with EXPLAIN; no N+1 queries.
+- [x] P8-05: Coverage ≥ 80% backend logic packages and ≥ 70% frontend lines, enforced in CI.
+- [x] P8-06: Load-test script for chat and KB with documented results.
+- [x] P8-07 **(found)**: A synchronized project does not take the public page down; lists in the knowledge base are never null.
 
 ## Phase 9: Release
 
-- [ ] P9-01: Every doc matches the code; CHANGELOG entry for v2.0.0.
-- [ ] P9-02: Full gate suite, fresh-clone bootstrap from README only, final visual pass in 3 variants.
-- [ ] P9-03: `docs/RELEASE-v2.0.0.md`.
+- [x] P9-01: Every doc matches the code; CHANGELOG entry for v2.0.0.
+- [x] P9-02: Full gate suite, fresh-clone bootstrap from README only, final visual pass in 3 variants.
+- [x] P9-03: `docs/RELEASE-v2.0.0.md`.
+- [x] P9-04 **(found)**: Forms keep their spacing and table buttons stay on one line.
 
 ## Log
 
@@ -228,3 +221,19 @@ One line per completed item: date, commit, how it was verified.
 - 2026-12-24 P6-08 (754a2d5): every command run against the stack; alert rules checked with promtool
 - 2026-12-24 P6-09 (754a2d5): actionlint and shellcheck; ends without doing anything when secrets are missing (BLOCKERS 4)
 - 2026-12-24 P6-10 (793ac1b): slow-network.spec.ts holds the scripts back; forms.test.ts rejects forms without a method
+- 2026-12-25 P7-03 (2949628): test with two instances: a change is visible on both at once; DEPLOYMENT section 9
+- 2026-12-25 P7-04 (2949628): header tests; ETag answers 304; CDN table in DEPLOYMENT
+- 2026-12-25 P7-05 (4d0dcd8): deprecation test on /healthz; ADR-018
+- 2026-12-25 P7-06 (eabbddf): static test of all SQL, repository and route isolation tests, two real sites in a browser; ADR-019
+- 2026-12-25 P7-07 (125e630): second review by a separate agent; one test per fix, and the one for deleted sites was seen to fail without it
+- 2026-12-25 P8-01 (bce0256): npm run lighthouse: / 98-100-100-100, admin pages 100
+- 2026-12-25 P8-02 (571d0d8): axe on every route, editor and conversation; a test tabs through every page
+- 2026-12-25 P8-03 (bce0256): sizes per route measured; recharts loads on demand, dnd-kit on three pages; a test limits the public page
+- 2026-12-25 P8-04 (bce0256): EXPLAIN on 1.3 million rows; TestNoRouteRunsAQueryPerRow
+- 2026-12-25 P8-05 (315fc89): check-coverage.py and vitest thresholds in CI
+- 2026-12-25 P8-06 (bce0256): k6 up to 2,000 requests per second; docs/PERFORMANCE.md
+- 2026-12-25 P8-07 (f5c8bb1): regression tests on PostgreSQL
+- 2026-12-25 P9-04 (cabca28): screenshots in three variants; unit and e2e test
+- 2026-12-25 P9-01 (adc7fe0): every document read against the code; link checker; CHANGELOG v2.0.0
+- 2026-12-25 P9-02 (adc7fe0): bootstrap in a clean environment and browser; 51 screenshots; production stack test; gates on the final commit
+- 2026-12-25 P9-03 (adc7fe0): docs/RELEASE-v2.0.0.md

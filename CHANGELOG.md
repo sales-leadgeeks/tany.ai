@@ -3,7 +3,10 @@
 Dates are the commit dates in this repository. Versions up to 1.4 were not
 tagged.
 
-## [Unreleased] - v2.0.0
+## v2.0.0 - 2026-12-25
+
+How to update, and what to check, is in
+[`docs/RELEASE-v2.0.0.md`](docs/RELEASE-v2.0.0.md).
 
 ### Added
 - `docs/DATA-MODEL.md`, `docs/DATA-PRIVACY.md` and `SECURITY.md`.
@@ -13,7 +16,6 @@ tagged.
 - `migrate down`, `migrate version` and `migrate force`.
 - `make verify` runs every CI gate locally.
 - A test that fails when `docs/openapi.yaml` and the registered routes differ.
-
 - Contact requests: `POST /api/v1/leads`, and admin endpoints to list, search,
   export and delete leads and visitor conversations.
 - Visitors see the list of their own conversations. Each belongs to a random
@@ -30,18 +32,15 @@ tagged.
 - axe accessibility checks on every route, on desktop and phone, light and dark, and a
   test that walks through every page with the Tab key.
 - Lighthouse limits, a load test and test coverage limits. See `docs/PERFORMANCE.md`.
-
 - Chat with OpenAI, Anthropic and Ollama besides Gemini, and embeddings with Gemini
   and Ollama besides OpenAI. When a provider fails, the next configured one answers.
 - Admin page for the AI settings: provider, model, limits, fallbacks and a test
   prompt. API keys stay in the environment.
 - Tokens and estimated costs of every AI call, per model and per day.
-
 - English besides Indonesian: the public site at `/en`, and the login page and admin
   panel with a switch. Dates, numbers and prices follow the language.
 - The assistant answers in the language of the question. Answers without an AI
   provider follow the page (`locale` in the chat request).
-
 - Prometheus metrics at `/metrics` when `METRICS_TOKEN` is set, and OpenTelemetry
   traces when an OTLP endpoint is configured.
 - `/readyz` also reports storage and the selected AI provider, checked in the
@@ -72,6 +71,8 @@ tagged.
 - The default models are current ones; `gemini-1.5-pro` no longer exists.
 - After this update, run **Personalisasi → Perbarui data** once. Existing vectors do
   not say which model computed them and are ignored until then.
+- The knowledge base allows 300 requests in 5 minutes per address instead of 30. Change
+  `KB_RATE_LIMIT_PER_5MIN` if you copied the old value.
 - One admin header, one set of controls and consistent Indonesian copy.
 - Animations are plain CSS. `framer-motion` is gone, and the page is complete
   without JavaScript or with reduced motion.
@@ -80,8 +81,8 @@ tagged.
 - When the AI provider fails, the chat answers from the knowledge base instead of
   only apologizing, and marks the response with `fallback`.
 - The backend needs Go 1.27; the frontend uses Next.js 16.5 and zod 4.
-- CI runs on Node 22 and PostgreSQL with pgvector, applies migrations, and adds
-  type checking, the race detector, govulncheck and npm audit.
+- CI runs PostgreSQL with pgvector, applies the migrations, and adds type checking,
+  the race detector, govulncheck and npm audit.
 - The Playwright suite signs in through the login form and no longer skips the
   admin flows.
 - One PRD, one set of decision records and one deployment guide.
@@ -98,6 +99,7 @@ tagged.
 - The public page no longer breaks when a synchronized project is visible, and a new
   site no longer claims that its profile was updated in the year 1.
 - The main buttons of the public page show the keyboard focus.
+- The four buttons of a table row in the admin panel stay on one line.
 - The event list of analytics works with events that have no user agent, and a period
   that ends the day before it begins is refused instead of empty.
 - An edit made through one API instance is visible on all others at once. It used to

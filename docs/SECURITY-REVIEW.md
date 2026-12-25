@@ -3,7 +3,8 @@
 A review of the code against OWASP ASVS 5.0, level 2, done on 2026-12-24 for the
 v2.0.0 release. It covers the API, the web server and the build. It is a review
 by the developer, not an independent penetration test, and says nothing about a
-particular deployment.
+particular deployment. The code for several sites was reviewed a second time on
+2026-12-25, which led to findings 22 and 23.
 
 [`SECURITY.md`](../SECURITY.md) describes how the controls work today. This page
 records what was checked, what was wrong and what is still open.
@@ -33,6 +34,8 @@ records what was checked, what was wrong and what is still open.
 | 19 | Low | CSV exports could contain spreadsheet formulas | Such cells are escaped | `csvexport_test.go` |
 | 20 | Low | Client-supplied request IDs, user agents and source names were stored unchecked | Restricted characters and length | `request_id_test.go`, `chat_handler_test.go` |
 | 21 | High | On a slow connection, submitting the login or contact form before the scripts had loaded put the password or message into the address, and so into histories and access logs | The login form posts to a Server Action, other forms use `method="post"` and stay locked until they work | `slow-network.spec.ts`, `forms.test.ts` |
+| 22 | High | With several sites, one admin's saves could use up the rate limit of all of them and take every site down | The limit counts per site, and is ten times higher | `isolation_test.go` |
+| 23 | High | A deleted site stayed public, with the profile of its owner, as long as the web server had a copy | Deleting expires the copies; none lives longer than an hour | `sites.spec.ts`, `knowledge.test.ts` |
 
 ## Checked, by ASVS chapter
 
@@ -70,7 +73,7 @@ V10 (OAuth) and V17 (WebRTC) do not apply.
 | Point | Why it is open | Mitigation until then |
 |---|---|---|
 | No second factor for admins (ASVS 6.3.3) | A product decision with its own recovery process; listed in the [roadmap](../ROADMAP.md) | Long passwords, account lock, reuse detection, alerts on `security_event` |
-| Sessions cannot be viewed individually (ASVS 7.5.2) | There is a single admin role and "log out everywhere" covers the emergency | Use "log out everywhere" |
+| Sessions cannot be viewed individually (ASVS 7.5.2) | Each site has few admins, and "log out everywhere" covers the emergency | Use "log out everywhere" |
 | The role in an access token is trusted until it expires | Roles change rarely | End the user's sessions after changing a role |
 | `style-src 'unsafe-inline'` | Needed for style attributes | Scripts cannot run inline |
 | Chat text is stored as typed | Removing personal data reliably from free text is not possible | Retention, deletion by visitor and admin |

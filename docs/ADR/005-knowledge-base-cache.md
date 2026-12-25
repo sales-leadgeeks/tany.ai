@@ -13,7 +13,7 @@ price must not find the old one in an answer.
 
 - Each instance keeps the assembled knowledge base in memory. Requests that need the
   same version share one load.
-- The table `knowledge_base_cache_version` holds a number that every change
+- `tenants.knowledge_version` holds a number that every change of the owner's content
   advances. **Each read compares it** with the version in memory, which is one lookup
   by primary key. A change through any instance is therefore visible on all of them.
 - The TTL (`KB_CACHE_TTL_SECONDS`) only matters for changes nobody announced, such

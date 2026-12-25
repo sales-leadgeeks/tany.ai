@@ -9,14 +9,18 @@ panel.
 
 ## Features
 
-- **Public chat** with streamed answers, conversation memory and a fallback that
-  works without an AI provider.
-- **Admin panel** for the profile, skills, services and projects, with
-  reordering, visibility and image upload.
-- **External content sync** from allowlisted sites, on a schedule or on demand.
-- **Personalization** with `pgvector` embeddings and an adjustable weight.
-- **Analytics** for chat volume, response time, success rate and leads.
-- **Privacy**: no stored IP addresses, configurable data retention.
+- **Public site and chat** in Indonesian and English. Answers stream in, remember the
+  conversation, and come from the owner's data even when no AI provider is available.
+- **Admin panel** for the profile, skills, services and projects; leads and
+  conversations with search and CSV export; images; analytics.
+- **AI models of your choice**: Gemini, OpenAI, Anthropic or Ollama, with backups when
+  one fails, a test page and the cost of every call.
+- **External content** synchronized from sites you allow, on a schedule or on demand.
+- **Personalization** with `pgvector`: the assistant picks up how the owner writes.
+- **Several owners in one installation**, each with their own domain, if you want that.
+- **Privacy**: no stored IP addresses, no text in logs, and data that expires.
+- **Made to be operated**: container images, probes, metrics, traces, alerts, backups
+  with a restore drill, and runbooks.
 
 ## Stack
 
@@ -29,8 +33,8 @@ panel.
 
 ## Quick start
 
-You need [Go](https://go.dev/) 1.27, [Node.js](https://nodejs.org/) 22 and Docker
-(only for the database).
+You need [Go](https://go.dev/) 1.27, [Node.js](https://nodejs.org/) 22 or newer, `make`,
+and Docker (only for the database).
 
 1. **Clone and install**
 
@@ -74,7 +78,8 @@ You need [Go](https://go.dev/) 1.27, [Node.js](https://nodejs.org/) 22 and Docke
 
    The site is on <http://localhost:3000> and the API on <http://localhost:8080>.
    Sign in at <http://localhost:3000/login> as `admin@example.com` with the
-   password from step 4.
+   password from step 4. Uploading images needs an object storage; until one is set in
+   `backend/.env`, `/readyz` reports `degraded` and everything else works.
 
 To run everything in containers instead, see
 [Docker Compose in the deployment guide](docs/DEPLOYMENT.md#5-production-di-satu-server).
