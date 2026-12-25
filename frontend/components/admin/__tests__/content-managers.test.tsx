@@ -24,7 +24,11 @@ const project = (id: string, changes: Partial<Project> = {}): Project => ({
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 /** Clicks a button once it can be clicked. While something is being saved, it cannot. */
 async function press(user: UserEvent, name: string | RegExp) {
-  await waitFor(() => expect(button(name)).toBeEnabled());
+  await waitFor(() => {
+    expect(button(name)).toBeEnabled();
+    // Buttons that would lose the focus are not disabled while they are busy, they only say so.
+    expect(button(name)).not.toHaveAttribute("aria-disabled", "true");
+  });
   await user.click(button(name));
 }
 /** The names in the order in which the table shows them. */
