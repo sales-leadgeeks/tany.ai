@@ -1,4 +1,4 @@
-import { expect, expectAccessible, expectEnglish, expectNoHorizontalOverflow, login, test } from "./fixtures";
+import { API_BASE_URL, expect, expectAccessible, expectEnglish, expectNoHorizontalOverflow, login, test } from "./fixtures";
 
 const PUBLIC_ROUTES = ["/", "/login", "/403"];
 const ADMIN_ROUTES = [
@@ -65,6 +65,30 @@ for (const variant of VARIANTS) {
         await expectNoHorizontalOverflow(page);
         await expectAccessible(page);
       }
+    });
+
+    test("what opens inside the admin pages renders cleanly", async ({ adminPage: page, consoleErrors }) => {
+      for (const [route, button] of [["/admin/services", "Tambah layanan"], ["/admin/projects", "Tambah proyek"], ["/admin/skills", /^Edit /]] as const) {
+        await page.goto(route);
+        await page.getByRole("button", { name: button }).first().click();
+        await expect(page.getByRole("textbox").first()).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+        await expectAccessible(page);
+      }
+      await page.request.post(`${API_BASE_URL}/api/v1/chat`, {
+        headers: { "X-Visitor-Token": "a".repeat(43) },
+        data: { question: "Berapa harga website?" },
+      });
+      await page.goto("/admin/chats");
+      await page.getByRole("main").getByRole("listitem").getByRole("link").first().click();
+      await expect(page.getByRole("button", { name: "Hapus percakapan" })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+
+      await page.goto("/admin/tidak-ada");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+      await expectAccessible(page);
+      consoleErrors.splice(0); // the 404 itself
     });
 
     if (!ENGLISH_VARIANTS.includes(variant.name)) return;

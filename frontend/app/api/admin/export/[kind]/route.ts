@@ -5,14 +5,14 @@ import { getI18n } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
-const EXPORTS: Record<string, string> = {
-  leads: "/api/admin/leads/export",
-  chats: "/api/admin/chats/export",
-};
+const EXPORTS = new Map([
+  ["leads", "/api/admin/leads/export"],
+  ["chats", "/api/admin/chats/export"],
+]);
 
 /** Streams a CSV export from the API, adding the admin session on the server. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ kind: string }> }) {
-  const path = EXPORTS[(await params).kind];
+  const path = EXPORTS.get((await params).kind);
   if (!path) {
     return NextResponse.json({ error: { message: "unknown export" } }, { status: 404 });
   }

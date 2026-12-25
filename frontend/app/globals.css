@@ -113,15 +113,18 @@
   backdrop-filter: blur(18px);
 }
 
-/* White text needs a dark enough gradient at both ends (4.5:1 or more). */
-.btn-accent {
-  background: linear-gradient(90deg, #5b4ad9, #0e7490);
-  color: #fff;
-  box-shadow: 0 12px 30px color-mix(in srgb, hsl(var(--accent)) 30%, transparent);
-}
+/* In a layer, because the focus ring of the utilities is a shadow too and has to win. */
+@layer components {
+  /* White text needs a dark enough gradient at both ends (4.5:1 or more). */
+  .btn-accent {
+    background: linear-gradient(90deg, #5b4ad9, #0e7490);
+    color: #fff;
+    box-shadow: 0 12px 30px color-mix(in srgb, hsl(var(--accent)) 30%, transparent);
+  }
 
-.btn-accent:hover {
-  filter: brightness(1.05);
+  .btn-accent:hover {
+    filter: brightness(1.05);
+  }
 }
 
 /* Decoration. Everything below is optional: without JavaScript, with reduced
