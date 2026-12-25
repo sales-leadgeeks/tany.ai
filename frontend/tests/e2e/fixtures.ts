@@ -71,6 +71,10 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 
 /** Asserts that axe finds no serious or critical accessibility problem. */
 export async function expectAccessible(page: Page): Promise<void> {
+  // Halfway through a transition the colours are neither the old nor the new ones.
+  await page.evaluate(() =>
+    Promise.allSettled(document.getAnimations().filter((animation) => animation instanceof CSSTransition).map(({ finished }) => finished)),
+  );
   const { violations } = await new AxeBuilder({ page }).analyze();
   const problems = violations
     .filter(({ impact }) => impact === "serious" || impact === "critical")

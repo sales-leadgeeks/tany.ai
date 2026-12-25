@@ -14,7 +14,8 @@ export function buttonClass({ variant = "primary", size = "md", className }: But
     "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
     "disabled:cursor-not-allowed disabled:opacity-60",
     {
-      primary: "bg-primary text-primary-foreground hover:bg-primary/90",
+      // Darker, not transparent: over a white page that would be too light for the text.
+      primary: "bg-primary text-primary-foreground hover:bg-[color-mix(in_srgb,var(--color-primary),black_12%)]",
       secondary: "border border-border bg-secondary text-secondary-foreground hover:bg-secondary/80",
       ghost: "border border-transparent bg-transparent text-foreground hover:bg-muted",
       danger: "bg-red-700 text-white hover:bg-red-800",

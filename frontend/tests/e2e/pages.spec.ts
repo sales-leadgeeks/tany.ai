@@ -67,6 +67,23 @@ for (const variant of VARIANTS) {
       }
     });
 
+    test("buttons stay readable under the mouse", async ({ page }) => {
+      await page.goto("/login");
+      await page.getByRole("button", { name: "Masuk" }).hover();
+      await expectAccessible(page);
+      await login(page);
+      await page.goto("/admin/personalization");
+      for (const button of ["Perbarui data", "Hapus data"]) {
+        await page.getByRole("button", { name: button }).hover();
+        await expectAccessible(page);
+      }
+      await page.goto("/");
+      for (const link of ["Mulai chat", "Hubungi"]) {
+        await page.getByRole("link", { name: link, exact: true }).first().hover();
+        await expectAccessible(page);
+      }
+    });
+
     test("what opens inside the admin pages renders cleanly", async ({ adminPage: page, consoleErrors }) => {
       for (const [route, button] of [["/admin/services", "Tambah layanan"], ["/admin/projects", "Tambah proyek"], ["/admin/skills", /^Edit /]] as const) {
         await page.goto(route);
