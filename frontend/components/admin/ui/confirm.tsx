@@ -2,6 +2,7 @@
 
 import { type ReactNode, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { clsx } from "clsx";
 
 import { useI18n } from "@/lib/i18n/client";
 
@@ -24,9 +25,9 @@ type Question = {
 /**
  * Asks before something that cannot be undone. `confirm` resolves to the answer; render
  * `dialog` anywhere in the component. The browser keeps the focus inside, closes it with
- * Escape and gives the focus back.
+ * Escape and gives the focus back. On the public page it is a raised card.
  */
-export function useConfirm() {
+export function useConfirm({ raised = false }: { raised?: boolean } = {}) {
   const { t } = useI18n();
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
@@ -60,7 +61,11 @@ export function useConfirm() {
         // A click on the backdrop targets the dialog itself.
         if (event.target === event.currentTarget) close(false);
       }}
-      className="dialog m-auto w-[26rem] max-w-[calc(100vw-2.5rem)] rounded-control bg-sheet text-left text-text font-normal text-ink shadow-float"
+      className={clsx(
+        "dialog m-auto w-[26rem] max-w-[calc(100vw-2.5rem)] text-left text-text font-normal text-ink",
+        // The material sets a position of its own, but the browser centres only what is fixed.
+        raised ? "ls-card fixed" : "rounded-control bg-sheet shadow-float",
+      )}
     >
       {question ? (
         // Not a form: the dialog is often inside of one, and answering would submit that.
@@ -89,10 +94,10 @@ export function useConfirm() {
           ) : null}
           <div className="flex flex-wrap justify-end gap-2 pt-1">
             {/* First in the order of the keyboard, so Enter does not delete anything. */}
-            <Button variant="secondary" onClick={() => close(false)}>
+            <Button variant={raised ? "pill" : "secondary"} onClick={() => close(false)}>
               {question.cancel ?? t("common.cancel")}
             </Button>
-            <Button variant={question.danger ? "destructive" : "primary"} disabled={locked} onClick={() => close(true)}>
+            <Button variant={question.danger ? "destructive" : "primary"} className={raised ? "min-h-11 rounded-[99px] px-5" : undefined} disabled={locked} onClick={() => close(true)}>
               {question.action}
             </Button>
           </div>

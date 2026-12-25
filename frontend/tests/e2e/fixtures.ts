@@ -73,7 +73,7 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 export async function expectAccessible(page: Page): Promise<void> {
   // Halfway through a transition the colours are neither the old nor the new ones.
   await page.evaluate(() =>
-    Promise.allSettled(document.getAnimations().filter((animation) => animation instanceof CSSTransition).map(({ finished }) => finished)),
+    Promise.allSettled(document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity).map(({ finished }) => finished)),
   );
   const { violations } = await new AxeBuilder({ page }).analyze();
   const problems = violations

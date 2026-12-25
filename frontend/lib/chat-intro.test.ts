@@ -15,8 +15,9 @@ const base: KnowledgeBase = {
 
 describe("buildChatIntro", () => {
   it("names the owner and says who answers", () => {
-    const { greeting, suggestions } = buildChatIntro(base, t);
-    expect(greeting).toBe("Tanya langsung soal Tanya. Asisten AI menjawab dari data yang ditulisnya sendiri.");
+    const { greeting, promise, suggestions } = buildChatIntro(base, t);
+    expect(greeting).toBe("<em>Tanya</em> langsung soal Tanya.");
+    expect(promise).toBe("Asisten AI menjawab dari data yang ditulisnya sendiri.");
     expect(suggestions).toEqual([
       { topic: "price", question: "Berapa harga layanannya?" },
       { topic: "time", question: "Berapa lama pengerjaannya?" },
@@ -25,9 +26,9 @@ describe("buildChatIntro", () => {
   });
 
   it("speaks English on the English page", () => {
-    const { greeting, suggestions } = buildChatIntro(base, i18nFor("en").t);
-    expect(greeting).toContain("Tanya");
-    expect(greeting).toContain("AI assistant");
+    const { greeting, promise, suggestions } = buildChatIntro(base, i18nFor("en").t);
+    expect(greeting).toBe("<em>Ask</em> about Tanya right here.");
+    expect(promise).toContain("AI assistant");
     expect(suggestions[0].question).toBe("What do the services cost?");
   });
 

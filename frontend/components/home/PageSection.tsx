@@ -6,8 +6,8 @@ type PageSectionProps = { id: string; question: string; children: ReactNode };
 export function PageSection({ id, question, children }: PageSectionProps) {
   const headingId = `${id}-heading`;
   return (
-    <section id={id} aria-labelledby={headingId} className="@container space-y-8">
-      <h2 id={headingId} className="q-2 max-w-[12em]">
+    <section id={id} aria-labelledby={headingId} className="@container space-y-8 lg:space-y-10">
+      <h2 id={headingId} className="q-1 max-w-[9.5em] short:q-2">
         {question}
       </h2>
       {children}

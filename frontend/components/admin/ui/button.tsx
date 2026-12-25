@@ -2,13 +2,23 @@ import { forwardRef } from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
 
-type ButtonVariant = "primary" | "secondary" | "quiet" | "danger" | "destructive";
+type ButtonVariant = "primary" | "secondary" | "quiet" | "danger" | "destructive" | "gloss" | "pill";
 type ButtonSize = "sm" | "md";
 
 type ButtonStyle = { variant?: ButtonVariant; size?: ButtonSize; className?: string };
 
 /** Classes shared by every button-like element, so links and buttons look the same. */
 export function buttonClass({ variant = "primary", size = "md", className }: ButtonStyle = {}): string {
+  // The two of the public page are materials of living-surface.css, so they must not get any
+  // of the flat classes below. "gloss" is the main action, "pill" every other one.
+  if (variant === "gloss" || variant === "pill") {
+    return clsx(
+      "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 text-small whitespace-nowrap",
+      "disabled:pointer-events-none disabled:opacity-45 aria-disabled:cursor-default aria-disabled:opacity-45",
+      variant === "gloss" ? "ls-btn px-5 py-0" : "ls-card ls-lift rounded-[99px] px-5 font-semibold text-ink active:scale-[.98]",
+      className,
+    );
+  }
   return clsx(
     "inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-small font-semibold",
     "transition-[background-color,color,border-color,transform] active:translate-y-px motion-reduce:active:translate-y-0",

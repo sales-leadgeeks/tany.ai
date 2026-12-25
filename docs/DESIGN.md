@@ -4,6 +4,10 @@ How tany.ai looks, moves and speaks, and why. The problems it answers are in the
 [UI audit](UI_AUDIT.md). The values live in
 [`globals.css`](../frontend/app/globals.css); this page gives their reasons.
 
+**Two looks.** The admin panel, the login and the pages for errors are flat and quiet: they
+are for work. The public page has to win somebody over within seconds, so it is made of
+glossy, dimensional [materials](#the-public-page). Both share type, words and behaviour.
+
 ## 1. The concept
 
 **The page is a conversation that has already begun: its headings are the questions
@@ -47,8 +51,10 @@ list next to it, and a portfolio has no answers. Without both, the marker has no
 ## 2. Where the look comes from
 
 The desk on which such deals are made in Indonesia: the pastel cardboard folder that every
-proposal arrives in (*stopmap*), a printed price list, and a highlighter. The things are
-drawn flat, see [section 7](#7-the-signature); nothing imitates paper or handwriting.
+proposal arrives in (*stopmap*), a printed price list, and a highlighter. At the login and on
+error pages these things are drawn flat ([`Desk.tsx`](../frontend/components/Desk.tsx)); on
+the public page the highlighter is an object with light and shadow
+([`Marker.tsx`](../frontend/components/home/Marker.tsx)).
 
 - **Pink is the asker's side.** The chat, and in the admin panel the questions of visitors.
 - **White is what the owner has written.**
@@ -123,53 +129,78 @@ capitals for effect, no letter spacing for effect, no italics.
 - **Grid of 4 px.** Rows are separated by 1 px rules, sections by space (96 px on the
   public page, 48 px in the admin panel). A frame is only for something that floats or
   takes input.
-- **Radius:** 4 px for controls, 2 px for marks and bars, 0 for areas. Round only where
-  the thing is round: switch and radio button.
-- **Depth:** one shadow, for menus, dialogs and messages above the page. Nothing else
-  leaves the sheet.
+- **Radius:** 4 px for controls, 2 px for marks and bars, 0 for areas. Round only where the
+  thing is round: switch and radio button. The public page has its own radii, see below.
+- **Depth:** one shadow, for menus, dialogs and messages above the page. Nothing else leaves
+  the sheet, except on the public page.
 - **Density:** the public page breathes. The admin panel is for work: rows of 44 to 56 px
   for one line of text, more with a description.
 
+### The public page
+
+**Your question turns into a clear price that you could almost pick up.** Everything on this
+page is made of a material from
+[`living-surface.css`](../frontend/app/living-surface.css), which is used as it was given: only
+the variables at its top are ours.
+
+| Material | Where | Why there |
+|---|---|---|
+| `.ls-ground` | Behind everything, a fixed layer as large as the window | Light in the corners of what is seen. Scrolling does not paint it again |
+| `.ls-color` | The card with name and chat. There is only one | This is where to ask |
+| `.ls-glass` | The conversation, nested in it | Calm enough for text, still part of the card |
+| `.ls-card` | Price list, projects, contact form, question field, dialogs. As a pill: every button but the main one | What the owner has written |
+| `.ls-well` | Rows of prices, single projects, fields | Data and long text stay calm |
+| `.ls-stack` | The projects | A collection |
+| `.ls-night` with `.is-lit` | The menu | Focus: the tile lies under the section that is read |
+| `.ls-btn` | "Tanya" | The one main action |
+| `.ls-icon`, `.ls-tube` | Topics and contacts; price ranges | |
+| `.ls-ink` | The price of the first service | The one key number |
+
+- **Colours:** three neighbours around the pink of the brand. `--c1` `#FFBE78` apricot, `--c2`
+  `#FF86A1` rose, `--c3` `#EE9BEA` orchid; shadows in dark plum (`--tint`), never black. Yellow
+  stays reserved for the marker. The lowest contrast measured on the pixels behind a text is
+  4.8.
+- **Order of size:** the first service is large, because the owner put it first; the others lie
+  in a well below it. The same with projects.
+- **Type:** the same two voices, and one word of one sentence in an italic serif (`.accent`, DM
+  Serif Display): *Tanya*, "ask". It is `<em>` in the message.
+- **Scopes:** `.surface`, `.on-color` and `.on-night` in `globals.css` give the shared controls
+  colours that belong to the material they lie on.
+- **In the dark** the ground is almost black with the same lights, raised cards are night glass,
+  and the colour card stays as it is.
+- **Restyling a control** for this page means a variant (`gloss`, `pill`, `well`), not more
+  classes: a flat utility such as `bg-sheet` or `rounded-control` would win over the material.
+- **Cost:** no `backdrop-filter`, no WebGL, five large shadows at most in one window. Without
+  a graphics card it scrolls at 60 frames per second on four cores; on a wide screen that
+  takes about half as much processor time again as the flat page did.
+
 ## 6. Templates
 
-**Public page, from 1024 px.** The asker's side stays in view while the page scrolls.
+**Public page, from 1024 px.** The colour card stays in view while the page scrolls. The
+highlighter lies over its corner, and the menu floats above everything.
 
 ```
-┌ ask, 31 rem ───────────────┬ sheet ───────────────────────────────────────┐
-│                            │            Layanan  Portofolio  Kontak  EN ◐ │
-│ John Doe                   │                                              │
-│                            │ Berapa harganya,                             │
-│ what, where, bio, desk     │ dan berapa lama?                             │
-│                            │                       Lama     0   10   20 jt│
-│ ────────────────────────── │ ───────────────────────────────────────────  │
-│ A question, large          │ ▒Website Development▒ 3-6      ▪▪▪▪▪▪▪▪▪▪▪▪   │
-│ The answer names ▒Website▒ │ description           minggu   IDR 5 – 20 jt │
-│                            │ ───────────────────────────────────────────  │
-│ ┌────────────────────────┐ │ Landing Page Sprint   …                      │
-│ │ Tanya harga…    [Tanya]│ │                                              │
-│ └────────────────────────┘ │ Pernah mengerjakan apa?                      │
-│ Riwayat   Percakapan baru  │                                              │
-└────────────────────────────┴──────────────────────────────────────────────┘
+╭ colour card, 32 rem ─────⟋⟋─╮              ╭ night ─────────────────────╮
+│ John Doe               ⟋⟋   │              │ (Layanan) Portofolio … EN ◐│
+│ what, where, bio            │              ╰────────────────────────────╯
+│ ╭ glass ──────────────────╮ │  Berapa harganya,
+│ │ Tanya langsung soal …   │ │  dan berapa lama?
+│ │                         │ │  ╭ card ──────────────────────────────────╮
+│ │ ▣ Berapa harga …?       │ │  │ ▣ ▒Website Development▒     3-6 minggu │
+│ │ ▣ Berapa lama …?        │ │  │ IDR 5.000.000 – 20.000.000  (Tanya …)  │
+│ │ ▣ Apa saja contoh …?    │ │  │ ⊂      ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰⊃  │
+│ │ ╭ card ───────────────╮ │ │  │ ╭ well ──────────────────────────────╮ │
+│ │ │ (Tanya harga…)(Tanya)│ │  │ │ Landing Page Sprint   1-2   ⊂▰▰  ⊃ │ │
+│ │ ╰─────────────────────╯ │ │  │ │ AI Chatbot …          2-3   ⊂  ▰▰⊃ │ │
+│ ╰─────────────────────────╯ │  │ ╰────────────────────────────────────╯ │
+╰─────────────────────────────╯  ╰────────────────────────────────────────╯
 ```
 
-**Public page on a phone.** One column. The asker's side fills the first screen and lets
-the next question peek in. The field sticks to the bottom; along the lists a bar in the
-same place leads back to it.
+While a conversation runs, what stands below the name makes room for it.
 
-```
-┌ ask ─────────────────┐
-│ Layanan Portofolio … │
-│ John Doe             │
-│ what, where, bio     │
-│ ──────────────────── │
-│ Berapa harganya?     │  suggested questions, one per line
-│ Berapa lama?         │
-│ ┌──────────────────┐ │
-│ │ Tanya…    [Tanya]│ │
-│ └──────────────────┘ │
-├ sheet ───────────────┤
-│ Berapa harganya,     │
-```
+**Public page on a phone.** One column: the menu, the colour card, the lists. The field sticks
+to the bottom of the window until it has its place; along the lists a pill in the same place
+leads back to it.
 
 **Admin page.** The menu is grouped by what things are, not sorted by age.
 
@@ -213,32 +244,17 @@ one: one sentence, and what to do.
 
 ## 7. The signature
 
-**The desk that tidies itself.** Six things from section 2 lie loosely around the question
-field: folder, price list, calendar, envelope, a card with a question mark, highlighter.
-While the visitor scrolls through the prices and projects, they gather into one finished
-quotation in the folder, and the highlighter marks a row of it. That is what the product
-does: loose questions in, one clear answer out.
-
-- One file, [`Desk.tsx`](../frontend/components/Desk.tsx), flat SVG, no outlines, light from
-  the top left. Every thing has a loose and a tidy pose; CSS moves it from one to the other.
-- Scrolling drives it (`animation-timeline`), so it runs at the visitor's speed and backwards.
-  Browsers without that, and visitors with reduced motion, see the loose desk and nothing
-  is missing: the picture is decoration and hidden from screen readers.
-- Pointing at a suggested question lifts the thing that belongs to it: the price list, the
-  calendar or the folder.
-- It takes the height that the texts leave free, from about 710 px of window height, and it
-  leaves when a conversation begins. The space is needed for answers.
-
 ### Ask, then see where the answer stands
 
-The quieter half of the same idea. It runs once per question.
+It runs once per question.
 
 1. The question leaves the field, or the button that asked it, and becomes a heading in
    the conversation: it is the same sentence, so it travels.
 2. The answer arrives as text, at the speed of the network. Nothing is played for effect.
 3. As soon as a name from the page is complete in the answer, the marker runs over it. In
    the list it does so when the line is in view, so a visitor who scrolls down later still
-   sees it, left to right, in the order of the text.
+   sees it, left to right, in the order of the text. In the tube of a service the marker then
+   fills its price.
 4. The next question lifts the marks.
 
 An older answer can be marked again: following one of its names makes it the current one.
@@ -250,6 +266,36 @@ was *named*, which is true, and not that it was the source, which the browser ca
 
 Everything survives without it. The marked name is a link to its line; without JavaScript
 the page is complete; with reduced motion the marks are simply there.
+
+### The opening
+
+On the first visit of a session the page shows once what it does, with its own parts. One of
+them leads at a time.
+
+| Moment | What moves | What to notice |
+|---|---|---|
+| First paint | The colour card and the price list land, 60 ms apart | What there is |
+| They have landed | A soft band of light crosses the colour card | This one matters most |
+| 1.2 s | A question about the first service types itself into the field, "Tanya" sinks and sends out a ring | This is where to ask |
+| | The highlighter flies to that service and pulls the marker across its name | The answer is over there |
+| | The price counts up while its tube fills | This is what it costs |
+| Last | The highlighter floats back, goes a little too far and settles | The page is as before |
+
+- The cards and the light are plain CSS: they need no script and come on every visit. Nothing
+  starts invisible, so the first frame can be read. The rest is once per session.
+- On a phone the list is out of sight. The question is typed and sent, and the service is
+  marked and counted when the visitor scrolls to it.
+- **It is an example and claims nothing.** No question is sent, no answer is written. It ends
+  with a clean page, and is hidden from screen readers.
+- **It never stands in the way.** The page is complete before, meanwhile and after. The first
+  key, click, touch or scroll ends it at once. Everything together takes less than five seconds
+  from the first paint, so it needs no button to pause it. The menu does not move.
+- It is left out with reduced motion, after the first time in a session, and when a conversation
+  is open. A field that is too narrow for the name of the service gets the question about prices.
+- [`ask-scene.ts`](../frontend/components/home/ask-scene.ts) says what happens when,
+  [`living-ui.js`](../frontend/src/motion/living-ui.js) how things move. Both are loaded after
+  the page. The kit has only what the scene needs: `typeIn`, `press`, `glide`,
+  `countUp`.
 
 ## 8. Motion
 
@@ -263,11 +309,16 @@ sight, direct attention once, or play the signature. Without a job it is not bui
 | `--t-move` | 400 ms | What travels: rows, a title, the marker, a drawn check |
 | `--e` | `cubic-bezier(0.23, 1, 0.32, 1)` | Everything: fast start, long settling |
 
-Scripts read the same tokens from the page (`lib/motion.ts`), so there is one source.
+Scripts read the same tokens from the page (`lib/motion.ts`), so there is one source. The
+opening is slower than the interface, because it is watched and not used: 0.6 to 0.8 s for
+big moves, with `cubic-bezier(.65, 0, .35, 1)` for what travels or fills.
 
 | Where | What moves | Job | How |
 |---|---|---|---|
-| Public page | The desk gathers | Signature | Scroll-driven, transform |
+| Public page | The cards land, the light crosses | Attention, once | `.land`, `.sheen` in CSS |
+| Public page, first visit | The opening | Signature | `ask-scene.ts`, Web Animations |
+| Public page, menu | The lit tile glides to the section that is read | Continuity | `SectionNav`, transform |
+| Public page, under the pointer | The light in the colour card follows, the sheets behind the projects fan out | Feedback | `--mx`, `--my`; CSS |
 | Asking | The question travels, names get marked | Signature | Web Animations; marker in CSS |
 | Table rows and lists | Rows glide to their new place, a new one fades in | Continuity | `useListMotion`, transform only |
 | List to detail | The name travels from its row to the heading, and back | Continuity | `Morph`, a React `ViewTransition` |
@@ -301,12 +352,12 @@ There is no motion library for the interface.
 
 ### The two small pictures
 
-`message-sent` (contact form) and `sleeping-envelope` (lead list without leads) are
+`message-sent` (contact form, in the materials of the public page) and `sleeping-envelope` (lead list without leads) are
 Lottie files, because their parts move one after the other in a way that is tedious in CSS.
 
 - `npm run lottie` writes them to `assets/lottie/` from
   [`scripts/lottie/build.mjs`](../frontend/scripts/lottie/build.mjs). Change the script, not
-  the JSON. Shape layers only, in the colours of this page, under 15 kB each.
+  the JSON. Shape layers and gradients only, in the colours of this page, under 15 kB each.
 - [`Lottie.tsx`](../frontend/components/ui/Lottie.tsx) loads the player when a picture is
   needed, so no page starts with it. Its space is reserved, and without the player the text
   next to it still says everything.
@@ -337,7 +388,7 @@ Controls are in `components/admin/ui/` and serve both sides.
 
 | Component | Notes |
 |---|---|
-| `Button`, `ButtonLink`, `buttonClass()` | `primary` is ink, one per screen; `secondary` has an outline, `quiet` is text, `danger` is red text until it is hovered, `destructive` is red and only in dialogs. `pending` shows a ring |
+| `Button`, `ButtonLink`, `buttonClass()` | `primary` is ink, one per screen; `secondary` has an outline, `quiet` is text, `danger` is red text until it is hovered, `destructive` is red and only in dialogs. `gloss` and `pill` are for the public page. `pending` shows a ring |
 | `Field` | Label, hint and error, connected to the control inside it |
 | `Section` | A titled group. `layout="side"` puts the title to the left of forms |
 | `OrderedTable` | Rows that can be moved, on a phone as blocks |

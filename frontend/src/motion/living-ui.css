@@ -1,0 +1,52 @@
+/* What the motion kit in living-ui.js adds to the page while something moves. */
+.lu-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The caret takes no room, so the line does not grow. */
+.lu-typed::after {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 1em;
+  margin: 0 -0.55em 0 0.1em;
+  translate: 0 0.15em;
+  background-color: currentColor;
+}
+.lu-rest {
+  visibility: hidden;
+}
+
+/* An amount that is counted up keeps the room of its final figures. */
+.lu-amount {
+  display: inline-block;
+  text-align: right;
+}
+
+.lu-ring {
+  position: fixed;
+  z-index: 40;
+  border: 2px solid var(--ink);
+  pointer-events: none;
+}
+
+/* The point where a guide touches things is its origin. */
+.lu-guide {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.lu-guide > * {
+  position: absolute;
+  max-width: none;
+  overflow: visible;
+}

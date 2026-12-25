@@ -9,11 +9,11 @@ import { getI18n } from "@/lib/i18n/server";
 export async function AskBar() {
   const { t } = await getI18n();
   return (
-    <div className="pointer-events-none absolute -inset-x-5 top-[72dvh] bottom-0 z-20 flex flex-col justify-end sm:-inset-x-8 lg:hidden">
-      <a href="#question" className="pointer-events-auto sticky bottom-0 bg-ask px-5 py-3 -outline-offset-2 sm:px-8">
-        <span className="flex items-center justify-between gap-3 rounded-control border border-ink bg-ask-field p-1 pl-4">
+    <div className="pointer-events-none absolute -inset-x-1 top-[72dvh] bottom-0 z-20 flex flex-col justify-end lg:hidden">
+      <a href="#question" className="pointer-events-auto sticky bottom-3 block rounded-[99px]">
+        <span className="ls-card flex items-center justify-between gap-3 rounded-[99px] p-1.5 pl-5">
           <span className="truncate text-ink-2">{t("chat.input.placeholder")}</span>
-          <span className={buttonClass({ className: "min-w-20" })}>{t("chat.input.send")}</span>
+          <span className={buttonClass({ variant: "gloss" })}>{t("chat.input.send")}</span>
         </span>
       </a>
     </div>

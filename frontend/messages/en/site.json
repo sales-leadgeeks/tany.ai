@@ -22,7 +22,6 @@
   "services": {
     "title": "What does it cost, and how long does it take?",
     "duration": "Time",
-    "price": "Price",
     "ask": "Ask about this"
   },
   "portfolio": {
@@ -56,8 +55,10 @@
     "updated": "Profile updated {date}"
   },
   "intro": {
-    "greetingNamed": "Ask about {name} right here. The AI assistant answers from what they have written.",
-    "greeting": "Ask right here. The AI assistant answers from what the owner of this site has written.",
+    "greetingNamed": "<em>Ask</em> about {name} right here.",
+    "promiseNamed": "The AI assistant answers from what they have written.",
+    "greeting": "<em>Ask</em> right here.",
+    "promise": "The AI assistant answers from what the owner of this site has written.",
     "askPrice": "What do the services cost?",
     "askDuration": "How long does it take?",
     "askProjects": "Which projects have you done?",

@@ -1,7 +1,8 @@
 "use client";
 
-import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { type PointerEvent, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { clsx } from "clsx";
+import { CalendarDays, FolderOpen, Tag, X } from "lucide-react";
 
 import { Button } from "@/components/admin/ui/button";
 import { useConfirm } from "@/components/admin/ui/confirm";
@@ -22,6 +23,7 @@ import {
 } from "@/lib/chat";
 import type { ChatIntro } from "@/lib/chat-intro";
 import { useI18n } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import type { MessageKey } from "@/lib/i18n/translator";
 import { createMarker, createPageMarks, type Line, lineAnchor, namedLines } from "@/lib/marks";
 import { type Origin, originOf, travel } from "@/lib/motion";
@@ -76,16 +78,29 @@ type ChatWindowProps = {
   intro: ChatIntro;
   /** What the page lists; an answer that names one of them gets it marked. */
   lines?: Line[];
-  /** A picture for as long as nothing has been asked. It gives way to the conversation. */
-  scene?: ReactNode;
+  /** What lies over the corner of the card. */
+  object?: ReactNode;
   /** Who the visitor is talking to. */
   children?: ReactNode;
 };
 
 const NO_LINES: Line[] = [];
 
+const TOPICS = {
+  price: { icon: Tag, colors: "" },
+  time: { icon: CalendarDays, colors: "[--a:var(--c2)] [--b:var(--c3)]" },
+  projects: { icon: FolderOpen, colors: "[--a:var(--c3)] [--b:var(--c1)]" },
+} as const;
+
+/** The light inside the card follows the pointer. */
+function moveLight({ currentTarget, clientX, clientY }: PointerEvent<HTMLElement>) {
+  const { left, top } = currentTarget.getBoundingClientRect();
+  currentTarget.style.setProperty("--mx", `${Math.round(clientX - left)}px`);
+  currentTarget.style.setProperty("--my", `${Math.round(clientY - top)}px`);
+}
+
 /** The asker's side of the page: who answers, the conversation, and the field to ask in. */
-export function ChatWindow({ intro, lines = NO_LINES, scene, children }: ChatWindowProps) {
+export function ChatWindow({ intro, lines = NO_LINES, object, children }: ChatWindowProps) {
   const { t, locale } = useI18n();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isAnswering, setIsAnswering] = useState(false);
@@ -305,7 +320,7 @@ export function ChatWindow({ intro, lines = NO_LINES, scene, children }: ChatWin
     }
   };
 
-  const { confirm, dialog } = useConfirm();
+  const { confirm, dialog } = useConfirm({ raised: true });
   const retry = notice?.retry;
   const isEmpty = messages.length === 0;
 
@@ -313,7 +328,7 @@ export function ChatWindow({ intro, lines = NO_LINES, scene, children }: ChatWin
     <section
       id="chat"
       aria-label={t("site.nav.chat")}
-      className="flex min-h-[calc(100dvh-6rem)] scroll-mt-0 flex-col bg-ask px-5 pb-4 sm:px-8 lg:sticky lg:top-0 lg:h-dvh lg:min-h-0 lg:pb-5"
+      className="relative m-3 scroll-mt-3 lg:sticky lg:top-5 lg:my-5 lg:mr-0 lg:ml-5 lg:h-[calc(100dvh-2.5rem)]"
     >
       <dialog
         ref={drawerRef}
@@ -322,7 +337,7 @@ export function ChatWindow({ intro, lines = NO_LINES, scene, children }: ChatWin
           // A click on the backdrop targets the dialog itself.
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
-        className="drawer m-0 h-dvh max-h-none w-[22rem] max-w-[88vw] bg-sheet text-ink"
+        className="drawer ls-card fixed m-0 my-3 ml-3 h-[calc(100dvh-1.5rem)] max-h-none w-[22rem] max-w-[88vw] text-ink"
       >
         <div className="flex h-full flex-col gap-5 px-5 pt-3 pb-5">
           <div className="flex items-center justify-between">
@@ -345,93 +360,105 @@ export function ChatWindow({ intro, lines = NO_LINES, scene, children }: ChatWin
       </dialog>
       {dialog}
 
-      <div
-        ref={scrollRef}
-        onScroll={(event) => {
-          const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-          following.current = scrollHeight - scrollTop - clientHeight < STICKY_DISTANCE;
-        }}
-        role="region"
-        aria-label={t("chat.conversation")}
-        tabIndex={0}
-        className="-mx-5 flex flex-1 flex-col px-5 -outline-offset-2 sm:-mx-8 sm:px-8 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"
-      >
+      {/* Clipped and not hidden: a hidden overflow would keep the field from sticking. */}
+      <div onPointerMove={moveLight} data-talking={isEmpty ? undefined : ""} className="ls-color on-color land flex h-full flex-col overflow-clip p-2.5 sm:p-3">
+        <span aria-hidden="true" className="sheen" />
         {children}
-        {/* Beside the page the scene takes the height that is left; with a long text there is none. */}
-        {isEmpty ? <div className="hidden min-h-0 flex-1 pt-6 short:pt-3 lg:grid">{scene}</div> : null}
-        {isEmpty ? (
-          <div className="mt-auto pt-12 lg:pt-6 short:pt-5">
-            <p className="max-w-[27em] pb-4 short:pb-3">{intro.greeting}</p>
-            <ul>
-              {intro.suggestions.map(({ topic, question }) => (
-                <li key={topic} className="border-t border-ask-rule">
-                  <button
-                    type="button"
-                    data-topic={topic}
-                    onClick={(event) => sendFromButton(question, originOf(event.currentTarget))}
-                    className="q-4 min-h-12 w-full py-2.5 text-left short:min-h-10 short:py-1.5 hover:underline hover:decoration-2 hover:underline-offset-4"
-                  >
-                    {question}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : (
-          <div className="pt-12">
-            {messages.map((message) =>
-              message.role === "user" ? (
-                <Question key={message.id} message={message} />
-              ) : (
-                <Answer key={message.id} message={message} mark={mark} onLineChosen={() => setCurrentId(message.id)} />
-              ),
+        <div className="ls-glass flex flex-col lg:min-h-[58%] lg:flex-1">
+          <div
+            ref={scrollRef}
+            onScroll={(event) => {
+              const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+              following.current = scrollHeight - scrollTop - clientHeight < STICKY_DISTANCE;
+            }}
+            role="region"
+            aria-label={t("chat.conversation")}
+            tabIndex={0}
+            className="flex flex-1 flex-col rounded-[20px] px-4 -outline-offset-2 sm:px-5 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"
+          >
+            {isEmpty ? (
+              <div className="flex flex-1 flex-col justify-between gap-5 pt-5 pb-2 short:gap-2 short:pt-4">
+                <div className="space-y-1.5">
+                  <p className={clsx("q-3", intro.greeting.length < 48 && "lg:q-2 short:q-3")}>{rich(intro.greeting, { em: (word) => <em className="accent mr-[0.04em] text-[1.42em]">{word}</em> })}</p>
+                  <p className="text-small text-ink-2">{intro.promise}</p>
+                </div>
+                <ul className="-mx-2">
+                  {intro.suggestions.map(({ topic, question }) => {
+                    const { icon: Icon, colors } = TOPICS[topic];
+                    return (
+                      <li key={topic}>
+                        <button
+                          type="button"
+                          data-topic={topic}
+                          onClick={(event) => sendFromButton(question, originOf(event.currentTarget.lastElementChild ?? event.currentTarget))}
+                          className="q-4 flex min-h-14 w-full items-center gap-3.5 rounded-[18px] px-2 py-1.5 text-left transition-colors hover:bg-shade active:translate-y-px short:min-h-12 short:py-1"
+                        >
+                          <span aria-hidden="true" className={clsx("ls-icon h-10.5 w-10.5 shrink-0 rounded-[14px] short:h-9.5 short:w-9.5", colors)}>
+                            <Icon className="h-5 w-5" strokeWidth={2.25} />
+                          </span>
+                          <span>{question}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : (
+              <div className="pt-5">
+                {messages.map((message) =>
+                  message.role === "user" ? (
+                    <Question key={message.id} message={message} />
+                  ) : (
+                    <Answer key={message.id} message={message} mark={mark} onLineChosen={() => setCurrentId(message.id)} />
+                  ),
+                )}
+              </div>
             )}
+            <div ref={endRef} />
           </div>
-        )}
-        <div ref={endRef} />
-      </div>
 
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
-      <div ref={composerRef} className="sticky bottom-0 z-20 -mx-5 space-y-2 bg-ask px-5 pt-3 pb-2 sm:-mx-8 sm:px-8 lg:static lg:mx-0 lg:border-t lg:border-ask-rule lg:px-0">
-        <div role="alert">
-          {notice ? (
-            // Red on pink is too faint to read, so messages get the ground of the page.
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-control bg-sheet px-4 py-2">
-              <NoticeLine tone={notice.tone === "error" ? "error" : "info"} className="bg-transparent px-0 py-1">
-                {notice.text}
-              </NoticeLine>
-              {retry ? (
-                <Button variant="secondary" size="sm" onClick={() => sendFromButton(retry.question, undefined, retry.messageIds)}>
-                  {t("common.retry")}
-                </Button>
+          <p role="status" className="sr-only">
+            {announcement}
+          </p>
+          <div ref={composerRef} className="sticky bottom-3 z-20 space-y-2 px-1.5 pt-2 sm:px-2.5 lg:static">
+            <div role="alert">
+              {notice ? (
+                <div className="ls-card flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[20px] py-2 pr-2 pl-4">
+                  <NoticeLine tone={notice.tone === "error" ? "error" : "info"} className="bg-transparent px-0 py-1">
+                    {notice.text}
+                  </NoticeLine>
+                  {retry ? (
+                    <Button variant="pill" onClick={() => sendFromButton(retry.question, undefined, retry.messageIds)}>
+                      {t("common.retry")}
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
-          ) : null}
-        </div>
-        <ChatInput
-          onSend={(question) => {
-            const field = composerRef.current?.querySelector("textarea");
-            return send(question, field ? originOf(field) : undefined);
-          }}
-          answering={isAnswering}
-        />
-        <div className="-ml-2.5 flex flex-wrap items-center">
-          <Button variant="quiet" size="sm" className="hover:bg-ask-field" onClick={() => drawerRef.current?.showModal()}>
-            {t("chat.historyShort")}
-          </Button>
-          {messages.length > 0 ? (
-            <Button variant="quiet" size="sm" className="hover:bg-ask-field" onClick={startNewChat}>
-              {t("chat.new")}
+            <ChatInput
+              onSend={(question) => {
+                const field = composerRef.current?.querySelector("textarea");
+                return send(question, field ? originOf(field) : undefined);
+              }}
+              answering={isAnswering}
+            />
+          </div>
+          <div className="flex flex-wrap items-center px-2.5 pt-1.5 pb-1.5">
+            <Button variant="quiet" size="sm" onClick={() => drawerRef.current?.showModal()}>
+              {t("chat.historyShort")}
             </Button>
-          ) : (
-            <span className="hidden px-2.5 text-fine text-ask-ink-2 sm:block">{t("chat.input.hint")}</span>
-          )}
+            {messages.length > 0 ? (
+              <Button variant="quiet" size="sm" onClick={startNewChat}>
+                {t("chat.new")}
+              </Button>
+            ) : (
+              <span className="hidden px-2.5 text-fine text-ink-2 sm:block">{t("chat.input.hint")}</span>
+            )}
+          </div>
         </div>
+        <p className="px-4 pt-3 pb-1.5 text-fine sm:px-5">{t("site.chat.notice")}</p>
       </div>
-      <p className="max-w-[62ch] text-fine text-ask-ink-2">{t("site.chat.notice")}</p>
-      {isEmpty ? <div className="-mx-2 mt-8 mb-4 grid h-60 lg:hidden">{scene}</div> : null}
+      {object}
     </section>
   );
 }

@@ -21,7 +21,7 @@ const ask = vi.mocked(chat.askAssistantStream);
 const listSessions = vi.mocked(chat.listSessions);
 const getSessionMessages = vi.mocked(chat.getSessionMessages);
 
-const intro = { greeting: "Halo! Saya asisten AI Tanya.", suggestions: [{ topic: "price" as const, question: "Berapa harga layanannya?" }] };
+const intro = { greeting: "Halo! Saya asisten AI Tanya.", promise: "Jawabannya dari data pemilik.", suggestions: [{ topic: "price" as const, question: "Berapa harga layanannya?" }] };
 
 function answerWith(text: string, fallback = false) {
   ask.mockImplementationOnce(async (_request, { onDelta, onComplete }) => {

@@ -14,7 +14,7 @@ import { Markdown, settleMarkdown } from "./Markdown";
 export function Question({ message }: { message: ChatMessage }) {
   const { t } = useI18n();
   return (
-    <div className="border-t border-ask-rule pt-4">
+    <div className="border-t border-rule pt-4">
       <span className="sr-only">{t("chat.you")}: </span>
       <p data-question={message.id} className="q-3 whitespace-pre-wrap">
         {message.content}
@@ -50,11 +50,11 @@ export function Answer({ message, mark, onLineChosen }: AnswerProps) {
         {message.content ? (
           <Markdown text={isDone ? message.content : settleMarkdown(message.content)} mark={mark} drawn={arrives} />
         ) : null}
-        {message.streaming && !message.content ? <p className="text-ask-ink-2">{t("chat.typing")}</p> : null}
+        {message.streaming && !message.content ? <p className="text-ink-2">{t("chat.typing")}</p> : null}
       </div>
-      {message.stopped ? <p className="text-fine text-ask-ink-2">{t("chat.stopped")}</p> : null}
+      {message.stopped ? <p className="text-fine text-ink-2">{t("chat.stopped")}</p> : null}
       {isDone ? (
-        <div className="flex flex-wrap items-center gap-x-4 text-fine text-ask-ink-2">
+        <div className="flex flex-wrap items-center gap-x-4 text-fine text-ink-2">
           <span>
             {t("chat.assistant")}, {format.time(message.createdAt)}
           </span>
@@ -62,7 +62,7 @@ export function Answer({ message, mark, onLineChosen }: AnswerProps) {
           {named.length > 0 ? (
             <a
               href={`#${lineAnchor(named[0])}`}
-              className="inline-flex min-h-11 items-center font-semibold text-ink underline decoration-ask-rule underline-offset-4 hover:decoration-ink md:min-h-8"
+              className="inline-flex min-h-11 items-center font-semibold text-ink underline decoration-control underline-offset-4 hover:decoration-ink md:min-h-8"
             >
               {t("chat.marked", { count: named.length })}
             </a>

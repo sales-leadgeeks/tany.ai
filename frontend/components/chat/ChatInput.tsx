@@ -1,6 +1,8 @@
 "use client";
 
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { clsx } from "clsx";
+
 import { buttonClass } from "@/components/admin/ui/button";
 import { useI18n } from "@/lib/i18n/client";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -35,6 +37,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
   const send = async () => {
     const question = textareaRef.current?.value.trim();
     // The ref is set synchronously; the state updates too late to stop a double Enter.
+    if (!question) textareaRef.current?.focus();
     if (!question || answering || sendingRef.current) return;
     sendingRef.current = true;
     setIsSending(true);
@@ -91,7 +94,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setShowShortcuts(false);
           }}
-          className="absolute inset-x-0 bottom-full z-30 mb-2 rounded-control border border-ink bg-sheet px-4 pt-3 pb-1 shadow-float transition-[opacity,transform] duration-(--t-ui) motion-safe:starting:translate-y-1.5 starting:opacity-0"
+          className="ls-card absolute inset-x-0 bottom-full z-30 mb-3 px-5 pt-4 pb-2 transition-[opacity,transform] duration-(--t-ui) motion-safe:starting:translate-y-1.5 starting:opacity-0"
         >
           <p id="chat-shortcuts" className="pb-2 text-fine text-ink-2">
             {t("chat.shortcuts.title")}
@@ -105,7 +108,7 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
                     write(t(`chat.shortcuts.${shortcut}.question`));
                     closeShortcuts();
                   }}
-                  className="flex w-full items-baseline gap-3 py-2.5 text-left hover:underline hover:underline-offset-4"
+                  className="-mx-2 flex w-[calc(100%+1rem)] items-baseline gap-3 rounded-[12px] px-2 py-2.5 text-left hover:underline hover:underline-offset-4"
                 >
                   <span className="w-24 shrink-0 text-small font-semibold">{t(`chat.shortcuts.${shortcut}.label`)}</span>
                   <span className="text-small text-ink-2">{t(`chat.shortcuts.${shortcut}.description`)}</span>
@@ -121,8 +124,10 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           event.preventDefault();
           void send();
         }}
-        className="flex w-full items-end gap-2 rounded-control border border-ink bg-ask-field p-1 pl-4 outline-ink focus-within:outline-2"
+        data-ask-field=""
+        className="ls-card flex w-full items-end gap-2 p-1.5 outline-offset-2 outline-ink focus-within:outline-2"
       >
+        <span data-example="" aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-22 left-5 sm:right-25 sm:left-5.5 my-auto h-6 overflow-hidden leading-6 whitespace-nowrap max-lg:text-small max-lg:leading-6" />
         <textarea
           ref={textareaRef}
           // The bar below the price list leads here. On a phone the field then stands at the
@@ -134,14 +139,18 @@ export function ChatInput({ onSend, answering = false }: ChatInputProps) {
           rows={1}
           maxLength={MAX_LENGTH}
           enterKeyHint="send"
-          className="max-lg:scroll-mt-[calc(100dvh-16rem)] max-h-40 min-h-11 min-w-0 flex-1 resize-none self-center bg-transparent py-2.5 text-text leading-6 outline-none [field-sizing:content] placeholder:text-ink-2"
+          className="max-lg:scroll-mt-[calc(100dvh-16rem)] ls-well max-h-40 min-h-11 min-w-0 flex-1 resize-none self-center rounded-[22px] px-3.5 py-2.5 sm:px-4 text-text leading-6 outline-none [field-sizing:content] placeholder:text-ink-2"
         />
         <button
           type="submit"
           disabled={!hydrated}
           // Not disabled, or the button would lose the focus while the answer arrives.
           aria-disabled={busy || undefined}
-          className={buttonClass({ className: "min-w-20 md:min-h-11" })}
+          onClick={({ currentTarget }) => {
+            void import("@/src/motion/living-ui").then(({ press }) => press(currentTarget), () => {});
+          }}
+          // While the scripts load it is only for a moment, and it should not look broken.
+          className={buttonClass({ variant: "gloss", className: clsx("max-sm:px-4", !hydrated && "disabled:opacity-100") })}
         >
           {t("chat.input.send")}
         </button>

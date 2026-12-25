@@ -9,6 +9,9 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
 }));
 
+// Only a build of Next.js turns this into a font.
+vi.mock("next/font/local", () => ({ default: () => ({ variable: "font-accent", className: "font-accent" }) }));
+
 // jsdom knows the element but not how to open it. This does what the page relies on:
 // the focus goes in, comes back, and closing is announced.
 if (typeof HTMLDialogElement !== "undefined") {
