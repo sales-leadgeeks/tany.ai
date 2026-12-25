@@ -1,251 +1,297 @@
-# tany.ai Design Document
+# Design
 
-This document captures the UI/UX design decisions, component architecture, and visual patterns implemented in the tany.ai frontend.
+How tany.ai looks, moves and speaks, and why. The problems it answers are in the
+[UI audit](UI_AUDIT.md). The values live in
+[`globals.css`](../frontend/app/globals.css); this page gives their reasons.
 
----
+## 1. The concept
 
-## 1. Design Philosophy
+**The page is a conversation that has already begun: its headings are the questions
+clients ask, and whatever a visitor asks next is set the same way, right beside them. A
+marker then runs over the lines of the page that the answer names, so nobody has to take
+an assistant's word for it.**
 
-tany.ai's interface serves two audiences with different goals:
+It fits because of who reads it. A founder or a recruiter comes to a freelancer's site
+with three questions: how much, how long, have you done this before. They do not trust
+a chatbot with prices. tany.ai answers only from what the owner has written down, and
+this layout shows it instead of claiming it. The name helps: *tanya* is Indonesian for
+"ask".
 
-- **Visitors (public homepage):** Should feel premium, engaging, and trustworthy — like talking to a sophisticated professional. Heavy use of motion, ambient effects, and polish.
-- **Admins (dashboard):** Should feel efficient, familiar, and reliable — like a well-organized content management tool. Minimal decoration, clear feedback, functional density.
+### Assumptions
 
-### Principles
+The brief came without a product section, so these are inferred from the repository.
 
-1. **Clarity over cleverness** — interfaces are immediately understandable.
-2. **Feedback on every action** — optimistic updates, status messages, loading skeletons.
-3. **Consistency** — all admin pages use the same Component Library patterns.
-4. **Performance** — animations never compromise page load or responsiveness.
-5. **Accessibility** — respect `prefers-reduced-motion`, provide ARIA labels, support keyboard navigation.
-
----
-
-## 2. Visual Identity
-
-### Typography
-
-Two Google Fonts loaded via Next.js font optimization in [`app/layout.tsx`](../frontend/app/layout.tsx):
-
-| Purpose | Font | CSS Variable |
-|---|---|---|
-| Headings / Display | Plus Jakarta Sans | `--font-display` |
-| Body / UI | Inter | `--font-body` |
-
-### Color system
-
-HSL tokens in [`globals.css`](../frontend/app/globals.css), mapped to Tailwind
-utilities with `@theme inline`. That file holds the values for both themes; these
-are the roles:
-
-| Token | Use |
+| Question | Assumption |
 |---|---|
-| `--background`, `--foreground` | Page and primary text |
-| `--card`, `--popover`, `--muted` | Raised, floating and subdued surfaces |
-| `--muted-foreground` | Secondary text; at least 4.5:1 on every surface above |
-| `--primary` | Filled buttons and the active menu item |
-| `--link` | Indigo text; `--primary` is too light for text in dark mode |
-| `--destructive` | Error text and delete icons |
-| `--border`, `--input` | Dividers; control outlines (at least 3:1) |
-| `--chart-1` … `--chart-3` | Chart series, checked for color-vision deficiencies |
+| Audience | Clients of a freelancer or consultant in Indonesia; the owner in the admin panel |
+| The one action | Ask a question. Sending a message comes second |
+| Feel, in three words | Direct, open, tidy |
+| Brand assets that must stay | The name, written "tany.ai". The gradient "ta" was a placeholder |
+| Out of scope | API, behaviour, routes, the owner's own texts |
+| Skill `frontend-design` | Not available in this environment |
 
-Success, warning and error messages use the pairs in
-[`status-message.tsx`](../frontend/components/admin/ui/status-message.tsx).
+### Directions that were considered
 
-### Theming
+1. **Question and answer.** Chosen, described here.
+2. **The quotation.** The page is a *surat penawaran* in progress: letterhead, numbered
+   items, a total that changes with the lines a client picks. Strong and familiar, but it
+   needs a configurator that the product does not have, and it makes the price the hero
+   instead of the question.
+3. **The work calendar.** Services and past projects as bars on a ruler of weeks,
+   because time is what a freelancer sells. Durations are free text ("3-6 minggu",
+   "Bulanan"), and there is no data on availability, so half the ruler would be made up.
 
-- Light, dark and system mode with `next-themes`, for the public site and the
-  admin panel alike. `useThemeMode()` in
-  [`theme-provider.tsx`](../frontend/components/theme-provider.tsx) reads and sets it.
-- The choice is also stored in the `ta_theme` cookie, so the server knows it.
+Could a competitor use the chosen one after changing the logo? A chat widget has no price
+list next to it, and a portfolio has no answers. Without both, the marker has nothing to do.
 
-### Iconography
+## 2. Where the look comes from
 
-- **Lucide React** (`lucide-react`) for all icons — clean, consistent line icons.
-- No custom icon sprites or SVG icon systems.
+The desk on which such deals are made in Indonesia: the pastel cardboard folder that every
+proposal arrives in (*stopmap*), a printed price list, and a highlighter. Nothing is
+imitated: no paper texture, no torn edges, no handwriting. Only the logic is taken over.
 
----
+- **Pink is the asker's side.** Everything a visitor says is on it: the chat, and in the
+  admin panel their questions.
+- **White is what the owner has written.**
+- **The marker says what kind of line an answer names**, with the same colour in the
+  answer, on the page and in the admin menu.
 
-## 3. Public Experience
+## 3. Colour
 
-### Homepage (`/`)
+Roles, never names of hues, in the code. Ratios are for WCAG 2.2: 4.5 for text, 3 for
+controls and focus.
 
-A Server Component that loads the knowledge base. Only the chat, the contact form,
-the theme button and the pointer effects ship JavaScript. Sections without data
-are left out.
+| Token | Light | Dark | Use | Contrast light / dark |
+|---|---|---|---|---|
+| `sheet` | `#FFFFFF` | `#1F2124` | Page | |
+| `shade` | `#F3F4F3` | `#2A2C30` | Admin menu, hovered rows, code | |
+| `ask` | `#F2BFC8` | `#4A2B33` | The asker's side | |
+| `ask-field` | `#FFFFFF` | `#2F1B21` | The question field on it | |
+| `ink` | `#191A1E` | `#F1EFEA` | Text, buttons, focus, chart bars | on sheet 17.4 / 14.0, on ask 10.8 / 10.9 |
+| `ink-2` | `#5A5C63` | `#B2B4BA` | Secondary text on sheet and shade | 6.7 / 7.8 |
+| `ask-ink-2` | `#54383F` | `#DCC5CA` | Secondary text on ask | 6.5 / 7.7 |
+| `rule` | `#DADBD8` | `#3E4146` | Lines between rows; not needed to understand anything | |
+| `control` | `#7B7D84` | `#868990` | Outline of fields | 4.1 / 4.6 |
+| `mark-service` | `#FFE14A` | `#7A6710` | Marker: a service | ink on it 13.4 / 4.8 |
+| `mark-project` | `#9CD3F5` | `#1D5A80` | Marker: a project | 10.8 / 6.5 |
+| `mark-skill` | `#BFE08F` | `#47631F` | Marker: a skill | 11.8 / 6.0 |
+| `danger` | `#B3261E` | `#FF9F97` | Errors, deleting | 6.5 / 8.2 |
+| `ok` | `#1E6B3A` | `#93D5A5` | Saved, running | 6.5 / 9.5 |
 
-1. **Header** — name, links to the sections, language switch, theme button and a contact button.
-2. **Hero** — name, title, bio, location and the first featured project.
-3. **Chat** ([`ChatWindow`](../frontend/components/chat/ChatWindow.tsx)):
-   - greeting and example questions built from the knowledge base;
-   - answers stream in as a safe Markdown subset ([`Markdown`](../frontend/components/chat/Markdown.tsx)), with a typing indicator, a copy button and a retry after a failure;
-   - quick commands with `/` (`/harga`, `/konsultasi`, `/durasi`);
-   - a history of the visitor's own conversations, in a dialog on small screens.
-4. **Services** and **portfolio** — cards with duration, price and technology.
-5. **Contact** — a form that creates a lead, plus email and WhatsApp buttons.
-6. **Footer** — the same links and contact details.
+- Red on pink reaches only 4.1. Errors on `ask` therefore sit in a box with `sheet` as
+  its ground.
+- No gradients, no transparency, no colour without a meaning. A new colour needs a role.
+- Colour is never the only sign: a marked name is also a link, and a state has a word.
 
-### Languages
+## 4. Type
 
-Indonesian at `/`, English at `/en`, with a switch in the header. The login page
-and the admin panel remember the choice in a cookie. What the owner writes is
-shown as written. See [ADR-017](ADR/017-internationalization.md).
+**Special Gothic** by Alistair McCready, SIL Open Font License 1.1, from Google Fonts. One
+variable file of about 40 kB with weight 400–700 and width 75–125 %. The two voices are
+two widths of the same family:
 
-- English text is often a third shorter or longer. Never fix a width to one language.
-- Do not build a sentence from parts; use one message with placeholders.
-
-### Visual effects
-
-All decoration lives at the end of `globals.css` and is optional. Without
-JavaScript, with reduced motion, or in a browser without scroll-driven
-animations, the content is simply visible.
-
-| Effect | How | Runs when |
+| Voice | Width, weight | Use |
 |---|---|---|
-| Entrance on scroll (`.reveal`) | CSS `animation-timeline: view()` | No reduced motion, browser support |
-| Drifting background (`.ambient-orb`) | CSS keyframes | Mouse, no reduced motion |
-| Pointer glow, card tilt, button pull | [`PointerEffects`](../frontend/components/ui/PointerEffects.tsx) sets `--px`/`--py`; CSS does the rest | Mouse, no reduced motion |
+| Question | 75 %, 700 | Everything that is asked, and names |
+| Answer | 100 %, 400 and 600 | Everything else |
 
----
+It was chosen by setting real lines of this product in nine families. Long Indonesian
+questions fit in two lines at a size that carries a page, it reads like a printed price
+list rather than an app, and its figures align without gaps around the dots.
 
-## 4. Admin Panel Experience
+| Step | Size | Line height | Where |
+|---|---|---|---|
+| `q-1` | 44–76 px, fluid | 0.92 | The owner's name |
+| `q-2` | 36–58 px, fluid | 0.94 | Questions on the page |
+| `q-3` | 30 px | 1.04 | A visitor's question; title of an admin page; project |
+| `q-4` | 22 px | 1.15 | Suggested questions; section of a form |
+| `text` | 16 px | 1.5 | Answers, fields |
+| `small` | 14 px | 1.45 | Descriptions, table rows |
+| `fine` | 13 px | 1.4 | Axis, dates, hints. Nothing is smaller |
 
-### Layout
+Answers run at most 62 characters wide, form fields 34 rem. Figures are tabular. No
+capitals for effect, no letter spacing for effect, no italics.
 
-- **Desktop:** Persistent left sidebar (`w-64`) with active state indicator + top header.
-- **Mobile/Tablet:** Top header bar with hamburger menu opening a slide-over drawer.
-- Skip-to-content link for accessibility.
+## 5. Space, shape, depth
 
-### Admin pages
+- **Grid of 4 px.** Rows are separated by 1 px rules, sections by space (96 px on the
+  public page, 48 px in the admin panel). A frame is only for something that floats or
+  takes input.
+- **Radius:** 4 px for controls, 2 px for marks and bars, 0 for areas. Round only where
+  the thing is round: switch and radio button.
+- **Depth:** one shadow, for menus, dialogs and messages above the page. Nothing else
+  leaves the sheet.
+- **Density:** the public page breathes. The admin panel is for work: rows of 44 to 56 px.
 
-Labels, descriptions and page titles come from
-[`admin-nav.ts`](../frontend/lib/admin-nav.ts). The header shows the title once;
-pages do not repeat it.
+## 6. Templates
 
-| Page | Component | Key interactions |
+**Public page, from 1024 px.** The asker's side stays in view while the page scrolls.
+
+```
+┌ ask, 31 rem ───────────────┬ sheet ───────────────────────────────────────┐
+│ Riwayat   Percakapan baru  │            Layanan  Portofolio  Kontak  EN ◐ │
+│                            │                                              │
+│ John Doe                   │ Berapa harganya,                             │
+│ what, where, bio           │ dan berapa lama?                             │
+│                            │                       Lama     0   10   20 jt│
+│ ────────────────────────── │ ───────────────────────────────────────────  │
+│ A question, large          │ ▒Website Development▒ 3-6      ▪▪▪▪▪▪▪▪▪▪▪▪   │
+│ The answer names ▒Website▒ │ description           minggu   IDR 5 – 20 jt │
+│                            │ ───────────────────────────────────────────  │
+│ ┌────────────────────────┐ │ Landing Page Sprint   …                      │
+│ │ Tanya harga…    [Tanya]│ │                                              │
+│ └────────────────────────┘ │ Pernah mengerjakan apa?                      │
+└────────────────────────────┴──────────────────────────────────────────────┘
+```
+
+**Public page on a phone.** One column. The asker's side fills the first screen and lets
+the next question peek in; the field sticks to the bottom while it is in view.
+
+```
+┌ ask ─────────────────┐
+│ Layanan Portofolio … │
+│ John Doe             │
+│ what, where, bio     │
+│ ──────────────────── │
+│ Berapa harganya?     │  suggested questions, one per line
+│ Berapa lama?         │
+│ ┌──────────────────┐ │
+│ │ Tanya…    [Tanya]│ │
+│ └──────────────────┘ │
+├ sheet ───────────────┤
+│ Berapa harganya,     │
+```
+
+**Admin page.** The menu is grouped by what things are, not sorted by age.
+
+```
+┌ shade, 15 rem ─┬ sheet ─────────────────────────────────────────────────┐
+│ tany.ai        │ Layanan                                     ◐  Keluar  │
+│                │ what this page is for                                  │
+│ Dasbor         │                                                        │
+│ From visitors  │ [Cari layanan      ] [Semua status]   [Tambah layanan] │
+│   Percakapan   │ ────────────────────────────────────────────────────── │
+│   Lead         │ ⠿ Website Development   IDR 5 – 20 jt   (on)   ↑ ↓ ✎ ⌫ │
+│ Answers        │ ⠿ …                                                    │
+│ ▌ Layanan      │                                                        │
+└────────────────┴────────────────────────────────────────────────────────┘
+```
+
+**Admin form.** What a group is about stands to its left, the fields to its right.
+
+```
+│ Kontak               │ Email      [                         ]           │
+│ shown on the site    │ Telepon    [                         ]           │
+```
+
+**Page that stands alone** (login, 403, 404, errors): the asker's side on the left with one
+sentence, what to do on the right.
+
+## 7. The signature
+
+**Ask, then see where the answer stands.** It runs once per question and carries all the
+boldness; everything around it stays quiet.
+
+1. The question leaves the field, or the button that asked it, and becomes a heading in
+   the conversation. 380 ms on a spring: it is the same sentence, so it travels.
+2. The answer arrives as text, at the speed of the network. Nothing is played for effect.
+3. As soon as a name from the page is complete in the answer, the marker runs over it,
+   there and in the list at the same time. 260 ms, left to right, in the order of the text.
+4. The next question lifts the marks within 130 ms.
+
+What stays still: the page, the list, the scroll position. What it needs: names in the
+answer that match the page. When there are none, nothing is marked. It states that a line
+was *named*, which is true, and not that it was the source, which the browser cannot know.
+
+Everything survives without it. The marked name is a link to its line; without JavaScript
+the page is complete; with reduced motion the marks are simply there.
+
+## 8. Motion
+
+An animation has one of five jobs: answer an action, show what changed, keep something in
+sight, direct attention once, or play the signature. Without a job it is not built.
+
+| Token | Value | Use |
 |---|---|---|
-| Dasbor (`/admin`) | `AdminDashboardPage` | Counts, latest leads, top services and projects |
-| Profil | `ProfileForm` | Sticky save bar, unsaved-changes guard, avatar upload |
-| Keahlian, Layanan, Proyek | `SkillsManager`, `ServicesManager`, `ProjectsManager` | Search and filter, inline editor, drag or arrow reorder, switches |
-| Lead | `LeadsList` | Search, pages, CSV export, delete |
-| Percakapan | `ConversationsList` | Search, pages, CSV export, read and delete a conversation |
-| Integrasi | `ExternalIntegrationView` | Sync with progress, search, filter, visibility switches |
-| Pengaturan AI | `AISettingsForm` | Providers, models, backups, test with the settings on the page. Installation admin only |
-| Personalisasi | `PersonalizationPanel` | Weight slider, reindex, reset |
-| Analitik | `AnalyticsDashboard`, `UsageSection` | Date, provider and source filters, charts, AI costs, event log |
-| Situs | `SitesManager` | Owners and their domains; deleting asks for the name. Only with `MULTI_TENANT` |
-| Pengaturan | `SettingsSecurity`, `SettingsTheme` | Password, sessions, theme, language |
+| `--t-feedback` | 120 ms | Press, hover, copy |
+| `--t-state` | 200 ms | Switch, message, menu |
+| `--t-state-out` | 130 ms | The same, leaving |
+| `--t-move` | 340 ms | Rows that move, drawer |
+| `--t-move-out` | 220 ms | The same, leaving |
+| `--t-travel` | 380 ms | The question in the signature |
+| `--t-mark` | 260 ms | The marker |
+| `--e-out` | `cubic-bezier(0.2, 0.7, 0.2, 1)` | Things that arrive |
+| `--e-in` | `cubic-bezier(0.5, 0, 0.9, 0.4)` | Things that leave |
+| `--e-spring` | `linear(…)`, damping 0.82 | Things that travel; about 1 % past the target |
 
-While a page loads, a `loading.tsx` skeleton shaped like it is shown. `error.tsx`
-keeps the menu usable when one page fails.
+Scripts read the same tokens from the page (`lib/motion.ts`), so there is one source.
 
----
+| Where | What moves | Job | How |
+|---|---|---|---|
+| Asking | The question travels, names get marked | Signature | Web Animations; marker in CSS |
+| Table rows and lists | Rows glide to their new place, a new one fades in | Continuity | `useListMotion`, transform only |
+| Admin pages | Content cross-fades, the menu stays | Continuity | View Transitions through React |
+| Active menu item | The bar moves to the new item | Continuity | transform |
+| Drawer, menu, message | Comes from where it belongs, leaves faster | Continuity | `@starting-style`, `allow-discrete` |
+| Buttons | 1 px down while pressed | Feedback | transform |
+| Switch | The knob slides | Feedback | transform |
 
-## 5. Component Library
+- **Only transform and opacity**, with two exceptions. The marker inside an answer grows
+  its `background-size`, because a name can wrap over two lines and only a background
+  follows it; it repaints one line of text. Colours change on hover.
+- **Nothing blocks.** Every animation can be interrupted by the next action, clicks go
+  through a running view transition, and no text waits for one.
+- **Nothing starts hidden.** The largest element of every page is in the HTML and visible.
+- **Without support** for View Transitions or `@starting-style` things appear at once.
+- **With reduced motion** nothing travels. Marks, rows and pages are at their place at
+  once; only colour and opacity still change, within 120 ms.
 
-`components/admin/ui/` holds the controls for both the admin panel and the public
-site.
+There is no motion library. The browser covers all of this in about 100 lines.
+
+## 9. Voice
+
+Plain and specific, in Indonesian first. The page speaks as the owner's desk, not as a
+brand.
+
+- Headings on the public page are questions a client would type. "Berapa harganya, dan
+  berapa lama?", not "Yang bisa saya bantu".
+- A button says what happens: "Tanya", "Kirim pesan", "Simpan layanan", "Unduh CSV".
+- An error says what happened and what to do next. No "Oops", no blame.
+- An empty state says what will appear and how to make it appear.
+- Never: "solusi", "seamless", "unlock", exclamation marks after a success.
+
+## 10. Languages
+
+Indonesian at `/`, English at `/en`; login and the admin panel remember the choice in a
+cookie. What the owner writes is shown as written. See
+[ADR-017](ADR/017-internationalization.md). English is often a third shorter or longer, so
+nothing has a width made for one language, and a sentence is one message with placeholders.
+
+## 11. Building with it
+
+Controls are in `components/admin/ui/` and serve both sides.
 
 | Component | Notes |
 |---|---|
-| `Button`, `ButtonLink`, `buttonClass()` | `variant`: primary, secondary, ghost, danger. `size`: sm, md. At least 44 px high on small screens. |
-| `Field` | Connects a label, hint and error to the control inside it. |
-| `Input`, `Textarea`, `Select`, `Switch`, `SearchInput` | Read their id and error state from the surrounding `Field`. |
-| `Card`, `Badge`, `EmptyState`, `Pagination`, `Skeleton` | Layout pieces. |
-| `StatusMessage` | Result of the last action, in a live region that stays mounted. |
+| `Button`, `ButtonLink`, `buttonClass()` | `primary` is ink, `secondary` has an outline, `quiet` is text, `danger` is red text until it is hovered |
+| `Field` | Label, hint and error, connected to the control inside it |
+| `Section` | A titled group. `layout="side"` puts the title to the left of forms |
+| `OrderedTable` | Rows that can be moved, on a phone as blocks |
+| `StatusMessage` | Result of the last action, in a live region that stays in place |
+| `Mark` | A name in the colour of its kind |
 
-Larger building blocks in `components/admin/`: `OrderedTable` (sortable table that
-becomes cards on phones), `SaveBar`, `ListToolbar` (search and CSV export) and
-`ImageUploader` (progress, drag and drop, preview, manual URL).
+Rules that are easy to break:
 
----
+- Element defaults go in `@layer base`; a rule outside a layer beats every utility.
+- Focus is an outline of 2 px in `ink`, never a shadow, so nothing can hide it.
+- Use [`Form`](../frontend/components/ui/Form.tsx) instead of `<form>`: it locks the fields
+  until the submit handler works.
+- Server Actions run through
+  [`runValidatedAction`](../frontend/lib/server-action.ts) and return an `ActionResult`.
+- Charts have one measure, one axis, bars in `ink`, and a table with the exact numbers.
 
-## 6. Interaction Patterns
+## 12. Accessibility
 
-### Reordering
-
-[`useOrderedList`](../frontend/components/admin/useOrderedList.ts) moves the row at
-once, saves the new order, and restores the old one with an error message when
-saving fails. Reordering is off while a filter hides rows.
-
-### Forms
-
-Server Actions run through [`runValidatedAction`](../frontend/lib/server-action.ts):
-validate with Zod, call the API, translate its messages, and refresh the affected
-pages and the cached knowledge base. They return:
-
-```typescript
-type ActionResult<T> =
-  | { success: true; data: T; message?: string }
-  | { success: false; error: string; fieldErrors?: Record<string, string> };
-```
-
-Use [`Form`](../frontend/components/ui/Form.tsx) instead of `<form>`. It locks the
-fields until the submit handler works, so nothing typed early gets lost or ends up
-in the address.
-
-Field errors appear next to their field, general errors in a `StatusMessage`. Long
-forms ask before unsaved changes are lost
-([`useUnsavedChanges`](../frontend/components/admin/useUnsavedChanges.ts)).
-
-### Background Job Status
-
-Long-running operations (reindex, sync) return a `jobId`. The UI polls `GET /api/admin/jobs/:id` and shows status (running, then succeeded or failed).
-
----
-
-## 7. Responsive Design Strategy
-
-- **Mobile-first Tailwind** — breakpoints: `sm:`, `md:`, `lg:`, `xl:`.
-- **Grid adaptation:** `sm:grid-cols-2`, `lg:grid-cols-3`, `xl:grid-cols-4`.
-- **Admin sidebar:** Collapses into a drawer on `< lg` screens.
-- **Chat widget:** Adapts fluidly from full-width mobile to constrained desktop panel.
-- **Touch targets:** buttons and fields are at least 44 px high on small screens.
-
----
-
-## 8. Accessibility
-
-The Playwright suite runs axe on every route in four variants (desktop and phone,
-light and dark), and in English in two of them. It fails on any serious or critical problem.
-Another test walks through every page with Tab. Everything has to be reachable, in view,
-and look different while it has the focus.
-
-| Area | Implementation |
-|---|---|
-| Skip link | First element on the public page and in the admin layout |
-| Announcements | Live regions stay mounted; a chat answer is announced once, when complete |
-| Dialogs | Focus stays inside, Escape closes, focus returns to the trigger |
-| Reordering | Arrow buttons as well as drag and drop, both with a keyboard |
-| Motion | See the visual effects above |
-
----
-
-## 9. CSS Architecture
-
-Tailwind CSS v4 utilities plus the tokens in `globals.css`; `clsx` for conditional
-classes. Element defaults belong in `@layer base`: a rule outside a layer
-overrides every utility.
-
-- `.bg-app` — page background gradient.
-- `.btn-accent` — call-to-action gradient, dark enough for white text. It is in
-  `@layer components`, or its shadow would hide the focus ring.
-
----
-
-## 10. Data Visualization
-
-The analytics page uses Recharts. Each chart has one measure, one axis and one
-color, and a table below holds the exact numbers.
-
-| Chart | Purpose |
-|---|---|
-| Bars | Chats per day |
-| Line | Share of chats answered by the AI provider, per day |
-| Stacked bars | Estimated cost per provider and day |
-| Bars | Leads per day |
-| Table with bars | Chats, success and response time per provider |
-
-Formatting utilities in `analytics/utils.ts` handle latency display (ms → s), percentage formatting, and date formatting.
-
-Auto-refresh interval: 5 minutes.
+WCAG 2.2 AA. axe runs on every route in four variants, and a test walks through every page
+with Tab: everything has to be reachable, in view, and look different with focus. Fields
+and buttons are at least 44 px high on small screens. A chat answer is announced once,
+when it is complete.
