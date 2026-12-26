@@ -21,6 +21,7 @@ tagged.
 - The first service and the first project of the owner are shown large.
 
 ### Added
+- A short video of the app and screenshots in the README (`docs/media/`).
 - Several leads, conversations, services, projects or skills can be selected and deleted,
   shown, hidden or featured together.
 - The public page opens with a short example of what the chat does. It plays once per session,
