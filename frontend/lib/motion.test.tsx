@@ -63,6 +63,20 @@ describe("travel", () => {
     expect(target.isConnected).toBe(true);
   });
 
+  it("keeps the colour that the text has on its own surface", () => {
+    const { container } = render(
+      <>
+        <style>{"body { color: rgb(246, 243, 255); } .on-color p { color: rgb(36, 16, 31); }"}</style>
+        <div className="on-color">
+          <p>Berapa harganya?</p>
+        </div>
+      </>,
+    );
+    const target = container.querySelector("p")!;
+    travel(target, originOf(target));
+    expect(getComputedStyle(document.body.lastElementChild!).color).toBe("rgb(36, 16, 31)");
+  });
+
   it("can be ended early", () => {
     const { container } = render(<p>Berapa lama?</p>);
     const target = container.querySelector("p")!;
