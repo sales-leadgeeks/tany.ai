@@ -7,6 +7,17 @@ assistant that answers from the owner's own data: profile, skills, services,
 projects and synchronized articles. The owner manages that data in an admin
 panel.
 
+<a href="docs/media/tour.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/tour-still.webp">
+    <img src="docs/media/tour.webp" width="880" alt="A visitor asks what a website costs. The answer appears word by word, and a highlighter marks the services on the page that it names.">
+  </picture>
+</a>
+
+**[Watch the whole tour](docs/media/tour.mp4)** (34 seconds, no sound): the opening, a question
+and its answer, dark mode, a message from a visitor, the phone and the admin panel. Why things
+move the way they do is in [Design](docs/DESIGN.md).
+
 ## Features
 
 - **Public site and chat** in Indonesian and English. Answers stream in, remember the
@@ -21,6 +32,30 @@ panel.
 - **Privacy**: no stored IP addresses, no text in logs, and optional expiry of old data.
 - **Made to be operated**: container images, probes, metrics, traces, alerts, backups
   with a restore drill, and runbooks.
+
+## Screenshots
+
+An answer marks the lines of the page that it is about.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/page-dark.webp">
+  <img src="docs/media/page-light.webp" width="880" alt="The public page: the chat with an answer on the left, and on the right the price list, where the two services from the answer are marked in yellow.">
+</picture>
+
+On a phone the chat comes first, and a bar for questions stays at the bottom.
+
+<img src="docs/media/phone.webp" width="880" alt="Three phone screens: the chat with ready-made questions, the price list, and an answer about projects in dark mode.">
+
+In the admin panel the owner looks after everything that the answers use.
+
+| Dashboard | Analytics |
+|---|---|
+| <img src="docs/media/admin-dashboard.webp" width="430" alt="Dashboard with the latest conversations and leads, and a list of what the answers use."> | <img src="docs/media/admin-analytics.webp" width="430" alt="Analytics with the number of chats and leads, the response time and three charts by day."> |
+| **Services** | **AI settings** |
+| <img src="docs/media/admin-services.webp" width="430" alt="List of services with duration, price, a switch for each, and handles to change the order."> | <img src="docs/media/admin-ai.webp" width="430" alt="AI settings with the provider, the model, its limits and a test question."> |
+
+The pictures and the video show the real app with made-up data in English. A script stands in
+for the AI model, so the answers are examples.
 
 ## Stack
 
