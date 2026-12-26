@@ -241,8 +241,10 @@ test("the buttons of a table row stay on one line", async ({ adminPage: page }) 
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const route of ["/admin/skills", "/admin/services", "/admin/projects"]) {
     await page.goto(route);
-    const boxes = await page.getByRole("row").nth(1).getByRole("button", { name: /^(Pindahkan|Edit|Hapus)/ }).evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
-    expect(boxes, route).toHaveLength(4);
+    const buttons = page.getByRole("row").nth(1).getByRole("button", { name: /^(Pindahkan|Edit|Hapus)/ });
+    // The table comes after the page, and evaluateAll does not wait for it.
+    await expect(buttons, route).toHaveCount(4);
+    const boxes = await buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect().top));
     expect(new Set(boxes).size, route).toBe(1);
   }
 });
