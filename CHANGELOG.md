@@ -6,6 +6,13 @@ tagged.
 ## Unreleased
 
 ### Changed
+- **Needs action:** the containers use PostgreSQL 18 instead of 16. A database with data has to
+  be moved first, see `docs/RUNBOOKS.md`; until then the container refuses to start and
+  leaves the data alone. `pg_dump` for backups has to be version 18 or newer.
+  A hosted database can stay on 16 or 17.
+- Node.js 26 replaces 24 in the web image and in CI. TypeScript 6, ESLint 10 and the newest
+  stable versions of all packages, among them gin, pgx, `lib/pq`, `pgvector-go`, Tailwind CSS,
+  Recharts, `lucide-react` 1 and `@dnd-kit/sortable` 10.
 - New design for the public site, the chat, sign-in and the admin panel. The chat stands
   beside the price list, and an answer marks the lines of the page that it names. See
   `docs/DESIGN.md`; what it replaces is in `docs/UI_AUDIT.md`.

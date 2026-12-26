@@ -1,6 +1,6 @@
 # Data model
 
-PostgreSQL 16 with `pgcrypto` and `pgvector`. The SQL files in
+PostgreSQL 18 with `pgcrypto` and `pgvector`. The SQL files in
 `backend/migrations/` are the source of truth for columns and types. This page
 explains what each table is for. **PII** marks columns that hold personal data;
 retention is described in [`DATA-PRIVACY.md`](DATA-PRIVACY.md).

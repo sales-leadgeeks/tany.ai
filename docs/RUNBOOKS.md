@@ -205,6 +205,16 @@ setelah setiap migrasi besar:
 POSTGRES_URL='postgres://tanyai:<password>@127.0.0.1:5432/tanyai' scripts/restore-drill.sh
 ```
 
+`pg_dump` di komputer itu harus versi 18 atau lebih baru. Kalau tidak ada, pakai yang
+ada di container database:
+
+```bash
+docker compose cp ../scripts postgres:/tmp/scripts
+docker compose exec --user postgres \
+  --env POSTGRES_URL='postgres://tanyai:<password>@127.0.0.1:5432/tanyai' \
+  postgres /tmp/scripts/restore-drill.sh
+```
+
 Script itu membuat backup, memulihkannya ke database sementara di server yang sama,
 membandingkan isi setiap tabel, lalu menghapusnya lagi. Database asli hanya dibaca.
 Catat tanggal dan lamanya:
@@ -215,6 +225,48 @@ Catat tanggal dan lamanya:
 
 Setahun sekali, pulihkan juga salinan yang disimpan di luar server ke server lain,
 supaya terbukti bahwa Anda tidak bergantung pada server yang hilang.
+
+### Pindah ke versi besar PostgreSQL yang baru
+
+PostgreSQL tidak bisa membuka file dari versi besar sebelumnya. Kalau image diganti
+begitu saja, container `postgres` berhenti dengan pesan "there appears to be PostgreSQL
+data in"; datanya tidak berubah. Langkah di bawah memindahkan data dari 16 ke 18. Situs
+mati selama itu, jadi lakukan saat sepi, dan coba dulu di salinan.
+
+Di folder `deploy/` dari versi yang **lama**:
+
+```bash
+# Tidak ada lagi yang menulis. Lalu backup dengan pg_dump dari server lama.
+docker compose stop caddy web api
+(umask 077; docker compose exec -T postgres \
+  sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > ../sebelum-pg18.dump)
+docker compose exec -T postgres pg_restore --list < ../sebelum-pg18.dump | tail -3
+docker compose down
+
+# Simpan file lama sebagai jalan kembali, lalu kosongkan tempatnya.
+docker volume create tanyai_postgres16
+docker run --rm --entrypoint cp -v tanyai_postgres:/dari:ro -v tanyai_postgres16:/ke \
+  pgvector/pgvector:pg16 -a /dari/. /ke/ && docker volume rm tanyai_postgres
+```
+
+Ambil versi yang baru, lalu:
+
+```bash
+docker compose up -d --wait postgres
+docker compose exec -T postgres sh -c 'pg_restore --no-owner --no-acl --exit-on-error \
+  --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB" &&
+  vacuumdb --analyze-only -U "$POSTGRES_USER" "$POSTGRES_DB"' < ../sebelum-pg18.dump
+docker compose up -d --wait
+```
+
+Jalankan `scripts/smoke-test.sh` dan bandingkan jumlah lead dan percakapan di admin.
+**Kembali:** `docker compose down`, ambil versi lama, hapus volume `tanyai_postgres`,
+salin `tanyai_postgres16` ke volume `tanyai_postgres` yang baru dengan cara yang sama,
+lalu `docker compose up -d --wait`. Data yang masuk setelah pindah tidak ikut. Hapus
+`tanyai_postgres16` dan file dump setelah semuanya terbukti berjalan.
+
+Untuk database pengembangan, membuat volume baru dan menjalankan `make migrate` dan
+`make seed` lebih cepat.
 
 ### Permintaan hapus data
 
