@@ -36,6 +36,8 @@ export function travel(target: HTMLElement, from: Origin, onEnd?: () => void): (
     left: `${to.left}px`,
     top: `${to.top}px`,
     width: `${to.width}px`,
+    // The surface of the text sets its colour, and the copy is not on it.
+    color: getComputedStyle(target).color,
     margin: "0",
     zIndex: "60",
     pointerEvents: "none",
