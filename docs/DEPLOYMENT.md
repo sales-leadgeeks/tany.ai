@@ -17,7 +17,7 @@ Nilai yang wajib diisi:
 | Komponen | Variabel | Keterangan |
 | --- | --- | --- |
 | API | `APP_ENV=production` | Mengaktifkan log JSON ke stdout |
-| API | `POSTGRES_URL` | PostgreSQL 16 dengan ekstensi `pgvector` |
+| API | `POSTGRES_URL` | PostgreSQL 16 atau lebih baru dengan ekstensi `pgvector`. Container di repository ini memakai 18 |
 | API | `JWT_SECRET` | Minimal 32 karakter; harus sama dengan frontend |
 | API | `FRONTEND_ORIGIN` | Origin frontend, dipisah koma, tanpa garis miring di akhir |
 | API | `TRUSTED_PROXIES` | Jaringan proxy di depan API, misalnya `private`. Kosongkan kalau klien terhubung langsung |

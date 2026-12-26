@@ -26,12 +26,12 @@ jobs:
             echo "::notice::EXTERNAL_SYNC_POSTGRES_URL is not set; skipping."
           fi
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: steps.config.outputs.ready
 
       - name: Set up Go
         if: steps.config.outputs.ready
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum

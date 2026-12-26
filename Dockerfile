@@ -2,7 +2,7 @@
 
 # The frontend. The API has its own file: backend/Dockerfile.
 
-FROM node:24-trixie-slim AS build
+FROM node:26-trixie-slim AS build
 
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
@@ -34,7 +34,7 @@ ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
 RUN npm run build
 
 # Only Node.js and the files the server needs. No shell, no npm. Runs as user 65532.
-FROM gcr.io/distroless/nodejs24-debian13:nonroot
+FROM gcr.io/distroless/nodejs26-debian13:nonroot
 
 WORKDIR /app
 # The server writes optimized images and cached data to .next/cache.

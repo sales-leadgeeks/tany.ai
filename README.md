@@ -61,7 +61,7 @@ for the AI model, so the answers are examples.
 
 | Part | Technology |
 |---|---|
-| Backend | Go 1.27, Gin, sqlx, PostgreSQL 16 with `pgvector` |
+| Backend | Go 1.27, Gin, sqlx, PostgreSQL 18 with `pgvector` |
 | Frontend | Next.js 16, React 19, Tailwind CSS v4 |
 | AI | Gemini, OpenAI, Anthropic or Ollama, with automatic fallback |
 | Storage | Supabase Storage or any S3-compatible service |
@@ -84,7 +84,7 @@ and Docker (only for the database).
    ```bash
    docker run -d --name tanyai-db -p 5432:5432 \
      -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=tanyai_dev \
-     pgvector/pgvector:pg16
+     pgvector/pgvector:pg18
    ```
 
 3. **Create the environment files**

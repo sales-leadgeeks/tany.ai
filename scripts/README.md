@@ -55,8 +55,10 @@ set +a
 scripts/backup-db.sh --dry-run
 ```
 
-The host running the script needs `pg_dump` installed. Keep the client major
-version compatible with the PostgreSQL server where possible.
+The host running the script needs `pg_dump` in the major version of the server
+(18) or a newer one: `pg_dump` refuses to read a server that is newer than itself.
+Many distributions ship an older version; the
+[packages of PostgreSQL](https://www.postgresql.org/download/) have all of them.
 
 ## systemd timer
 

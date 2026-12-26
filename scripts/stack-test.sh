@@ -10,7 +10,7 @@
 #                          the web image has to be built for https://api.localhost.
 #   POSTGRES_PORT          A free port for the database (default 5432).
 #
-# Needs Docker, curl, psql and pg_dump, and the ports 80 and 443.
+# Needs Docker and curl, and the ports 80 and 443.
 
 set -euo pipefail
 
@@ -125,6 +125,8 @@ printf '%s of %s requests succeeded during the update; the longest took %s s\n' 
 [[ "$good" == "$total" && "$total" -gt 20 ]] || { cut -d' ' -f1 "$work/answers" | sort | uniq -c; sort "$work/errors" | uniq -c; exit 1; }
 
 printf '\n==> restore drill\n'
-POSTGRES_URL="postgres://tanyai:$password@127.0.0.1:${POSTGRES_PORT:-5432}/tanyai" "$root/scripts/restore-drill.sh"
+# With the tools of the database's own version: pg_dump refuses a server that is newer than itself.
+compose cp "$root/scripts" postgres:/tmp/scripts
+compose exec -T --user postgres --env "POSTGRES_URL=postgres://tanyai:$password@127.0.0.1:5432/tanyai" postgres /tmp/scripts/restore-drill.sh
 
 printf '\nThe production stack works.\n'
